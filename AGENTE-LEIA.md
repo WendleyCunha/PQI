@@ -34,3 +34,21 @@ Toda alteração fica no **Histórico**, e cada artigo guarda as últimas 20 ver
 - `pqi-agente.js` — botão e popup (carregado pelo `index.html` depois do login).
 - `testes_agente.py` — `python testes_agente.py`.
 - Firestore: `agente_artigos`, `agente_pendencias`, `agente_perguntas`, `agente_historico`.
+
+## [v7.6] Texto da base vira FLUXOGRAMA sozinho (`fluxo_auto.py`)
+- Todo artigo **manual** criado ou editado na ⚙️ vira, em segundo plano e sem clique, um processo no
+  **Fluxo interno › Processos**: IT (TO BE) + fluxograma em raias (uma raia por "quem faz"), com início, fim e
+  decisões em losango com saídas **Sim / Não**. O artigo sai de cena e o Agente passa a responder pela IT.
+- Os artigos que **já estavam** na base são convertidos logo depois que o servidor liga (e de novo a cada 3 h, até dar certo).
+- Nada se perde: o que não é passo (prazos, regras, "nunca fazer", perguntas frequentes) vai para as **regras gerais** da IT.
+- Processo com o **mesmo nome** já no Fluxo interno: sem IT → recebe passos e fluxograma; com IT → só é ligado (nada sobrescrito).
+- **Quem organiza o texto:**
+  - `GEMINI_API_KEY` no Render (IA **gratuita** do Google — aistudio.google.com › Get API key). Opcional: `GEMINI_MODEL` (padrão `gemini-2.5-flash`).
+  - Sem a chave (ou se a IA falhar): leitura por regras. Escreva assim para sair perfeito:
+    - `Etapa 1 — Abrir o caso (CX)` → passo na raia CX (lista `1.` `2.` `3.` também serve)
+    - linhas abaixo da etapa → detalhe/regra do passo
+    - `Decisão: Conferência OK? Sim → Etapa 6 / Não → Etapa 4` → losango com as duas saídas
+    - passo terminado em `?` → losango (Sim segue, Não vai ao fim)
+- Desligar o automático: `FLUXO_AUTO=0`. Rotas (⚙️): `GET /api/agente/fluxo/status`, `POST /api/agente/fluxo/previa`,
+  `POST /api/agente/fluxo/converter` ({artigo_id}), `POST /api/agente/fluxo/converter-todos`.
+- Testes: `python testes_fluxo_auto.py`.

@@ -54,6 +54,7 @@ import db_diario as db
 
 router = APIRouter(prefix="/api/agente")
 H: dict = {}   # funções do main.py: usuario_atual, nome_perfil
+GANCHOS_ARTIGO: list = []   # [v7.6] chamados quando um artigo manual é criado/editado (fluxo_auto.py: vira fluxograma sozinho)
 
 COL_ART = "agente_artigos"
 COL_PEN = "agente_pendencias"
@@ -1186,7 +1187,19 @@ def agente_artigo_criar(payload: Artigo, request: Request):
     credito = _fechar_pendencia(payload.pendencia_id, u, aid)
     _historico(u, "criou", art, payload.motivo or credito or ("respondeu uma pendência" if payload.pendencia_id else ""))
     esquecer_cache()
+    _avisar_ganchos(art)
     return art
+
+
+def _avisar_ganchos(art: dict) -> None:
+    """[v7.6] artigo manual ativo salvo → ganchos (ex.: virar fluxograma no Fluxo interno). Nunca derruba a gravação."""
+    if not art.get("ativo", True):
+        return
+    for g in GANCHOS_ARTIGO:
+        try:
+            g(art)
+        except Exception as e:  # noqa: BLE001
+            print(f"[agente] gancho de artigo falhou: {e}")
 
 
 @router.put("/artigos/{aid}")
@@ -1207,6 +1220,7 @@ def agente_artigo_editar(aid: str, payload: Artigo, request: Request):
     credito = _fechar_pendencia(payload.pendencia_id, u, aid)
     _historico(u, acao, art, " · ".join(x for x in (payload.motivo or "", credito) if x))
     esquecer_cache()
+    _avisar_ganchos(art)
     return art
 
 

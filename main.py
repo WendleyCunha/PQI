@@ -3530,6 +3530,11 @@ agt.ligar(app, usuario_atual=usuario_atual, nome_perfil=_nome_perfil,
           fontes=lambda: {"setores": _todos_setores(), "diag": db.diagdep_todos(), "processos": db.mapa_listar(),
                           "melhoria_cards": db.docs_listar("melhoria_cards"), "melhoria_indicadores": db.docs_listar("melhoria_indicadores")})
 
+# [v7.6] Texto da base de conhecimento vira FLUXOGRAMA sozinho (fluxo_auto.py): artigo manual → processo no
+# Fluxo interno com IT + fluxograma em raias amarrados. GEMINI_API_KEY (grátis) organiza texto livre; sem ela, lê por regras.
+import fluxo_auto
+fluxo_auto.ligar(app)
+
 # [v7.3] Gravou em qualquer fonte? o agente refaz o que sabe na próxima pergunta (sem esperar o cache vencer)
 _FONTES_DO_AGENTE = ("/api/organograma", "/api/diagnostico", "/api/mapa", "/api/melhoria", "/api/agente/ajustar")
 
