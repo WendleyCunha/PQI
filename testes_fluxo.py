@@ -120,6 +120,7 @@ def teste_processos(t):
     ok(r.status_code == 200 and r.json()["area"] == "Marketplace" and "Marketplace" in r.json()["raias"] and "CX" not in r.json()["raias"],
        "trocar o setor dono renomeia a raia do dono")
     # processo feito à mão vira gerado do texto
+    FL.esquecer()
     man = criar({"codigo": "PROC-050", "nome": "Manual", "area": "CX", "passos_real": [{"id": "a", "descricao": "Fazer algo", "quem": "CX"}]}, "x")
     fi = t.get(f"/api/fluxo/processos/{man['id']}").json()
     ok(fi["texto_de"] == "passos" and "Fazer algo" in fi["texto"], "processo à mão: texto montado dos passos")
@@ -149,6 +150,7 @@ def teste_reuniao(t, p):
     ok(r.status_code == 200, "reunião anotada")
     rid = r.json()["id"]
     cod = next(x for x in PROCS if x["id"] == p["id"])["dados"]["codigo"]
+    FL.esquecer()
     respostas = iter([json.dumps({"propostas": [
         {"tipo": "ajuste", "processo": cod, "resumo": "Fiscal confere antes", "mudancas": "o Fiscal confere a nota antes de trocar"},
         {"tipo": "novo", "nome": "Devolução de pedido", "setor": "Fiscal", "resumo": "processo novo",

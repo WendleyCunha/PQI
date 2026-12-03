@@ -44,12 +44,40 @@ COL_REU = "fluxo_reunioes"
 COL_VAL = "fluxo_validacoes"
 
 
+# [v8.5] economia de leituras: o que a tela pede muitas vezes fica 90 s na memória (qualquer gravação daqui limpa)
+_CACHE: dict = {}
+TTL = 90
+
+
+def _memo(chave, fn):
+    import time
+    v = _CACHE.get(chave)
+    if v and time.time() - v[0] < TTL:
+        return v[1]
+    r = fn()
+    _CACHE[chave] = (time.time(), r)
+    return r
+
+
+def esquecer():
+    _CACHE.clear()
+
+
 def ligar(app, usuario_atual: Callable, setores_do: Callable, inventario_ler: Callable, inventario_salvar: Callable,
           processos: Callable, criar_processo: Callable, salvar_processo: Callable, excluir_processo: Callable,
           nome: Callable, nivel_aba: Callable) -> None:
-    H.update(usuario_atual=usuario_atual, setores_do=setores_do, inv_ler=inventario_ler, inv_salvar=inventario_salvar,
-             processos=processos, criar=criar_processo, salvar=salvar_processo, excluir=excluir_processo, nome=nome,
+    def limpa(fn):   # toda gravação esquece o que estava na memória
+        def f(*a, **k):
+            try:
+                return fn(*a, **k)
+            finally:
+                esquecer()
+        return f
+    H.update(usuario_atual=usuario_atual, setores_do=setores_do, inv_ler=inventario_ler, inv_salvar=limpa(inventario_salvar),
+             processos=processos, criar=limpa(criar_processo), salvar=limpa(salvar_processo), excluir=limpa(excluir_processo), nome=nome,
              nivel_aba=nivel_aba)
+    if not getattr(A.P.get("gravar"), "_fluxo", False):
+        g = limpa(A.P["gravar"]); g._fluxo = True; A.P["gravar"] = g
     app.include_router(router)
 
 
@@ -97,7 +125,7 @@ def _setores(u: dict) -> list:
 
 
 def _procs() -> list:
-    return [p for p in (H["processos"]() or []) if not (p.get("dados") or {}).get("_tipo")]
+    return [p for p in _memo("procs", lambda: H["processos"]() or []) if not (p.get("dados") or {}).get("_tipo")]
 
 
 def _proc(pid: str) -> dict:
@@ -166,7 +194,7 @@ def resumo(reg: dict, setores: list) -> dict:
 
 
 def _inv(dep: str) -> list:
-    return [x for x in (H["inv_ler"](dep, "inventario") or []) if isinstance(x, dict)]
+    return [x for x in json.loads(json.dumps(_memo("inv:" + dep, lambda: H["inv_ler"](dep, "inventario") or []))) if isinstance(x, dict)]
 
 
 def _pessoas_de(item: dict) -> List[str]:
@@ -223,8 +251,7 @@ def base(request: Request):
             lst.append({"atividade": nome, "subsetor": tx(i.get("subsetor")), "pessoas": _pessoas_de(i), "descricao": tx(i.get("descricao")),
                         "categoria": tx(i.get("categoria")), "processo_id": p["id"] if p else ""})
         ativs[s["id"]] = lst
-    vals = [v for v in A.P["listar"](COL_VAL) if v.get("status") in ("dono", "admin")]
-    eu = (u.get("email") or "").lower()
+    vals = [v for v in _memo("vals", lambda: A.P["listar"](COL_VAL)) if v.get("status") in ("dono", "admin")]
     try:
         pend = len(A._abertas()) if _admin(u) else 0
     except Exception:  # noqa: BLE001
@@ -242,9 +269,9 @@ def ficha(pid: str, request: Request):
     reg = _proc(pid)
     d = reg.get("dados") or {}
     texto, de_onde = texto_do_processo(reg)
-    hist = [h for h in A.P["listar"](A.COL_HIS) if h.get("artigo_id") in (A.PREFIXO_MAPA + pid, (d.get("origem_agente") or {}).get("artigo_id"))]
+    hist = [h for h in _memo("hist", lambda: A.P["listar"](A.COL_HIS)) if h.get("artigo_id") in (A.PREFIXO_MAPA + pid, (d.get("origem_agente") or {}).get("artigo_id"))]
     hist.sort(key=lambda h: h.get("em") or "", reverse=True)
-    vals = [v for v in A.P["listar"](COL_VAL) if v.get("processo_id") == pid]
+    vals = [v for v in _memo("vals", lambda: A.P["listar"](COL_VAL)) if v.get("processo_id") == pid]
     vals.sort(key=lambda v: v.get("criado_em") or "", reverse=True)
     return {**resumo(reg, _setores(u)), "texto": texto, "texto_de": de_onde,
             "passos_real": [{k: x.get(k) for k in ("id", "descricao", "rotulo", "quem", "sistema", "decisao", "obs")} for x in d.get("passos_real") or [] if tx(x.get("descricao"))],

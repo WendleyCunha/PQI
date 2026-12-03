@@ -122,7 +122,88 @@ def get_db() -> firestore.Client:
         creds = service_account.Credentials.from_service_account_info(key_dict)
         _db_client = firestore.Client(credentials=creds, project=PROJETO_FIRESTORE)
         _db_pid = os.getpid()
+    if pqi_no_banco_novo():
+        novo = _banco_novo()
+        if novo is not None:
+            return novo
     return _db_client
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# [v8.5] BANCO PRÓPRIO DO PQI — sai do projeto que divide a cota com o hub da Wendley.
+# Render: FIRESTORE_KEY_JSON_NOVO = chave do projeto novo  ·  PQI_BANCO = novo
+# Na 1ª vez, copia TODAS as coleções do PQI (mesmos ids) do banco de sempre para o novo, confere as quantidades
+# e marca _migracao/pqi. Se a cópia falhar (ex.: cota do banco de sempre acabou), continua no banco de sempre e
+# tenta de novo em 10 min. O banco de sempre fica intacto (é o backup); para voltar, apague PQI_BANCO.
+# ══════════════════════════════════════════════════════════════════════════
+PREFIXOS_PQI = ("diario_", "cartas_", "carteira_", "pqi_", "diagnostico", "mapa_processos", "organograma_", "agente_",
+                "melhoria_", "qld_", "pto_", "fluxo_")
+_novo = {"cli": None, "pid": None, "pronto": False, "tentou": 0.0, "erro": "", "copia": {}}
+
+
+def pqi_no_banco_novo() -> bool:
+    return os.environ.get("PQI_BANCO", "").strip().lower() == "novo" and bool(os.environ.get("FIRESTORE_KEY_JSON_NOVO", "").strip())
+
+
+def colecoes_pqi(cli) -> list:
+    return sorted(c.id for c in cli.collections() if c.id.startswith(PREFIXOS_PQI))
+
+
+def _copiar_para_o_novo(velho, novo) -> dict:
+    contas = {}
+    for nome in colecoes_pqi(velho):
+        lote, n = novo.batch(), 0
+        for d in velho.collection(nome).stream(timeout=600):
+            lote.set(novo.collection(nome).document(d.id), d.to_dict() or {})
+            n += 1
+            if n % 300 == 0:
+                lote.commit(timeout=120); lote = novo.batch()
+        if n % 300:
+            lote.commit(timeout=120)
+        contas[nome] = n
+    for nome, n in contas.items():
+        if n and novo.collection(nome).count().get(timeout=60)[0][0].value < n:
+            raise RuntimeError(f"cópia não conferiu em {nome}")
+    return contas
+
+
+def _banco_novo():
+    """Cliente do banco novo — só depois que a cópia terminou e conferiu. None = ainda no banco de sempre."""
+    import threading
+    import time as _t
+    if _novo["cli"] is not None and _novo["pid"] != os.getpid():
+        _novo["cli"] = None
+    if _novo["cli"] is None:
+        info = json.loads(os.environ["FIRESTORE_KEY_JSON_NOVO"], strict=False)
+        cred = service_account.Credentials.from_service_account_info(info)
+        _novo["cli"], _novo["pid"] = firestore.Client(credentials=cred, project=info["project_id"]), os.getpid()
+    if _novo["pronto"]:
+        return _novo["cli"]
+    if _t.time() - _novo["tentou"] < 600:
+        return None
+    trava = _novo.setdefault("trava", threading.Lock())
+    if not trava.acquire(blocking=False):
+        return None
+    try:
+        _novo["tentou"] = _t.time()
+        marca = _novo["cli"].collection("_migracao").document("pqi")
+        if not marca.get(timeout=30).exists:
+            _novo["copia"] = _copiar_para_o_novo(_db_client, _novo["cli"])
+            marca.set({"feito_em": _now_iso(), "colecoes": _novo["copia"]}, timeout=30)
+        _novo["pronto"], _novo["erro"] = True, ""
+        print(f"[db] PQI agora no banco próprio ({_novo['cli'].project}).")
+        return _novo["cli"]
+    except Exception as e:  # noqa: BLE001
+        _novo["erro"] = f"{type(e).__name__}: {str(e)[:200]}"
+        print(f"[db] cópia para o banco novo do PQI falhou (segue no de sempre): {_novo['erro']}")
+        return None
+    finally:
+        trava.release()
+
+
+def estado_banco() -> dict:
+    return {"banco_novo_ligado": pqi_no_banco_novo(), "no_banco_novo": bool(_novo["pronto"]), "erro": _novo["erro"],
+            "copia": _novo["copia"], "projeto": (_novo["cli"].project if _novo["cli"] is not None else PROJETO_FIRESTORE)}
 
 
 def _col():

@@ -1465,9 +1465,9 @@ STATUS_VALIDOS = [
 def diagnostico():
     try:
         qtd = len(db.atividades_listar(excluido=False))
-        return {"firestore": "ok", "atividades_ativas": qtd, "pid": os.getpid()}
+        return {"firestore": "ok", "atividades_ativas": qtd, "pid": os.getpid(), "banco": db.estado_banco()}
     except Exception as e:
-        return {"firestore": "ERRO", "erro": repr(e), "detalhe": traceback.format_exc()[-1500:]}
+        return {"firestore": "ERRO", "erro": repr(e), "detalhe": traceback.format_exc()[-1500:], "banco": db.estado_banco()}
 
 
 class AtividadeCreate(BaseModel):
