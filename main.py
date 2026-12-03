@@ -3528,7 +3528,8 @@ agt.ligar(app, usuario_atual=usuario_atual, nome_perfil=_nome_perfil,
           salvar_processo=db.mapa_salvar,
           # [v7.3] TUDO o que está escrito vira base do agente: Organograma, Atividades/Diagnóstico, Processos e Melhoria
           fontes=lambda: {"setores": _todos_setores(), "diag": db.diagdep_todos(), "processos": db.mapa_listar(),
-                          "melhoria_cards": db.docs_listar("melhoria_cards"), "melhoria_indicadores": db.docs_listar("melhoria_indicadores")})
+                          "melhoria_cards": db.docs_listar("melhoria_cards"), "melhoria_indicadores": db.docs_listar("melhoria_indicadores"),
+                          "reunioes": agt.P["listar"]("fluxo_reunioes")})   # [v8.2] o que ficou alinhado em reunião
 
 # [v7.6] Texto da base de conhecimento vira FLUXOGRAMA sozinho (fluxo_auto.py): artigo manual → processo no
 # Fluxo interno com IT + fluxograma em raias amarrados. GEMINI_API_KEY (grátis) organiza texto livre; sem ela, lê por regras.

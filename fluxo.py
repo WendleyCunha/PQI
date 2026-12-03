@@ -531,13 +531,14 @@ Devolva SOMENTE um JSON:
   {"tipo": "novo", "nome": "nome curto do processo novo", "setor": "setor dono", "resumo": "uma frase",
    "texto": "o processo completo como é feito, um passo por linha, com quem faz cada passo (setor) entre parênteses, decisões com 'Sim →' / 'Não →' e as regras no fim"}
 ]}
-Regras: só proponha o que as anotações dizem; ajuste só em processo da lista (use o código); um processo novo só quando o
+Regras: NUNCA invente passos, sistemas, campos, status, registros ou automações que as anotações não dizem — se faltar
+detalhe, escreva só o que foi dito (é melhor um processo curto e fiel do que um completo e inventado); só proponha o que as anotações dizem; ajuste só em processo da lista (use o código); um processo novo só quando o
 assunto não cabe em nenhum existente; sem proposta se for só informação. Escreva em português do Brasil."""
 
 INSTR_AJUSTE = """Você reescreve o texto de um processo de trabalho incorporando o que foi alinhado em reunião.
 Devolva SOMENTE o texto completo e atualizado do processo (sem comentários, sem markdown de código), no mesmo estilo:
 um passo por linha, com quem faz (setor) entre parênteses, decisões com "Sim →" / "Não →", e as regras gerais no fim.
-Mantenha tudo o que continua valendo; mude só o que o alinhamento muda; não invente."""
+Mantenha tudo o que continua valendo; mude só o que o alinhamento muda; NUNCA invente passos, sistemas ou detalhes que não foram ditos."""
 
 
 def _dono_email(reg: Optional[dict]) -> Optional[dict]:

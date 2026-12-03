@@ -16,6 +16,7 @@ Nada aqui é digitado à mão — muda a fonte, muda o artigo (o agente refaz a 
   • proc-<processo>         a FICHA do processo: todos os campos (identificação, como é feito hoje, confronto,
                             oportunidades, TO BE, validação, implantação, anotações…). O passo a passo continua no mapa-<id>.
   • mlh-<card> / ind-<id>   Melhoria Contínua: cada melhoria e cada indicador, campo a campo
+  • reu-<id>                [v8.2] Fluxo interno › Reuniões: o que ficou alinhado (decisões, datas, responsáveis)
 
 A versão de um artigo gerado é um resumo (hash) do conteúdo: mudou o texto, mudou a versão
 (é assim que a resposta guardada de uma pergunta sabe que precisa ser refeita).
@@ -393,6 +394,27 @@ def artigos_melhoria(cards: List[dict], indicadores: List[dict]) -> List[dict]:
     return out
 
 
+def artigos_reunioes(reunioes: List[dict]) -> List[dict]:
+    """[v8.2] Fluxo interno › Reuniões: o que ficou alinhado vira base do agente na hora (decisões, datas,
+    responsáveis, eventos como um saldão) — mesmo o que não vira processo."""
+    out = []
+    for r in reunioes:
+        if not isinstance(r, dict) or r.get("excluida") or not tx(r.get("texto")):
+            continue
+        tit, data = tx(r.get("titulo")) or "Reunião", tx(r.get("data"))
+        m = re.match(r"^(\d{4})-(\d{2})-(\d{2})", data)
+        data_br = f"{m.group(3)}/{m.group(2)}/{m.group(1)}" if m else data
+        lin = [f"Reunião “{tit}”" + (f" de {data_br}" if data_br else "") + " — o que ficou alinhado (Fluxo interno › Reuniões)."]
+        if tx(r.get("participantes")):
+            lin.append("Participantes: " + tx(r.get("participantes")) + ".")
+        lin += [tx(l) for l in str(r.get("texto") or "").replace("\r", "").split("\n") if tx(l)]
+        out.append(_art(f"reu-{r.get('id')}", f"Reunião: {tit}" + (f" ({data_br})" if data_br else ""), lin,
+                        [tit, tx(r.get("participantes")), "reuniao ata alinhamento decisao combinado ficou alinhado",
+                         tx(r.get("texto"))[:3000]],   # o texto da ata é o assunto: cada palavra conta como palavra-chave
+                        "", {"tipo": "reuniao", "reuniao_id": r.get("id")}))
+    return out
+
+
 # ══════════════════════════════════════════════════════════════════════════
 def gerar(fontes: dict) -> List[dict]:
     """fontes = {setores, diag:{dep:{secao:dados}}, processos, melhoria_cards, melhoria_indicadores}."""
@@ -403,6 +425,7 @@ def gerar(fontes: dict) -> List[dict]:
     arts += artigos_atividades(setores, diag, procs)
     arts += artigos_processos(procs)
     arts += artigos_melhoria(fontes.get("melhoria_cards") or [], fontes.get("melhoria_indicadores") or [])
+    arts += artigos_reunioes(fontes.get("reunioes") or [])
     vistos, unicos = set(), []
     for a in arts:
         if a["id"] not in vistos:

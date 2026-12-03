@@ -239,6 +239,8 @@ def buscar(pergunta: str, limite: int = 5) -> list:
     notas = sorted(((pontuar(pergunta, a), a) for a in ativos), key=lambda x: (-x[0], -no_titulo(x[1])))
     minimo = MIN_PONTOS_IA if provedor() else MIN_PONTOS
     minimo = max(1, min(minimo, 2 * len(ws)))   # [v7.3] pergunta de uma palavra só ("o que é agrupamento?"): basta achá-la no título
+    if provedor() and len(ws) == 1:   # [v8.2] "tem saldão?": uma palavra só, achada em qualquer parte do texto — a IA confere se responde
+        minimo = 1
     return [a for n, a in notas if n >= minimo][:limite]
 
 
@@ -260,7 +262,8 @@ INSTRUCOES = (   # [v6.4] mais humano: um colega experiente, com as próprias pa
     "se o artigo não diz o nome exato, descreva o que fazer sem inventar um nome. "
     "As CORREÇÕES escritas num artigo valem mais que o resto do texto dele. "
     "Os artigos vêm de TUDO o que está escrito no sistema: Organograma (setores, gestor no topo, pessoas, quem responde a quem), "
-    "Atividades (o que é, quem executa), Processos (IT, como é feito hoje, TO BE, ficha completa) e Melhoria Contínua (melhorias e indicadores). "
+    "Atividades (o que é, quem executa), Processos (IT, como é feito hoje, TO BE, ficha completa), Melhoria Contínua (melhorias e indicadores) "
+    "e Reuniões (o que ficou alinhado: decisões, datas, eventos, responsáveis — diga a data da reunião quando usar). "
     "Cruze as informações entre eles para responder (ex.: quem é o gestor de um setor = quem está no topo do organograma daquele setor; "
     "o que uma pessoa faz = as atividades em que ela é executora e os processos em que é responsável). "
     "Se houver CONVERSA ANTERIOR, continue o mesmo assunto. EXEMPLOS APROVADOS são respostas que a equipe validou: use como referência de conteúdo e de jeito de responder. "
