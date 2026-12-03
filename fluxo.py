@@ -85,7 +85,7 @@ def _setores(u: dict) -> list:
     out = []
     for s in H["setores_do"](u) or []:
         d = s.get("dados") or {}
-        if d.get("_tipo") or not tx(d.get("nome")):
+        if d.get("_tipo") == "niveis" or not tx(d.get("nome")):
             continue
         pessoas = [{"id": p.get("id") or "", "nome": tx(p.get("nome")), "cargo": tx(p.get("cargo")), "subsetor": tx(p.get("subsetor")),
                     "email": tx(p.get("email")).lower(), "nivel": tx(p.get("nivel"))}
