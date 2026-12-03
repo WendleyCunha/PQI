@@ -366,7 +366,10 @@
   var css = document.createElement("style");
   css.textContent = "html.pqi-embed .doc-foot,html.pqi-embed #btnTema{display:none!important}" +
     "html.pqi-embed-areas .side-rg,html.pqi-embed-areas #btnVoltar{display:none!important}" +
-    "html.pqi-embed-areas .shell-item{grid-template-columns:1fr!important;display:block!important}";
+    "html.pqi-embed-areas .shell-item{grid-template-columns:1fr!important;display:block!important}" +
+    // [v8.0] modo "peça": uma seção de um processo dentro da ficha do Fluxo interno (sem barra, menu lateral nem cabeçalho)
+    "html.pqi-embed-peca .bar,html.pqi-embed-peca .side-rg,html.pqi-embed-peca .ctx-proc,html.pqi-embed-peca .conteudo-item>section>header{display:none!important}" +
+    "html.pqi-embed-peca .shell-item{display:block!important}html.pqi-embed-peca .wrap{padding:14px 18px 40px!important}";
   (document.head || raiz).appendChild(css);
   // [v7.2] (i) explicativo em cada campo do Fluxo interno
   var aj = document.createElement("script"); aj.src = "/pqi-ajuda.js"; aj.defer = true; (document.head || raiz).appendChild(aj);

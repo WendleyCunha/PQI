@@ -3535,8 +3535,15 @@ agt.ligar(app, usuario_atual=usuario_atual, nome_perfil=_nome_perfil,
 import fluxo_auto
 fluxo_auto.ligar(app)
 
+# [v8.0] FLUXO INTERNO num sistema só (fluxo.py): pessoas, atividades, processos (texto → IA → passos, IT, fluxograma),
+# reuniões → IA propõe → dono valida → administrador aplica. Usa os mesmos dados de sempre.
+import fluxo as flx
+flx.ligar(app, usuario_atual=usuario_atual, setores_do=_setores_do, inventario_ler=db.diagdep_ler, inventario_salvar=db.diagdep_salvar,
+          processos=db.mapa_listar, criar_processo=db.mapa_criar, salvar_processo=db.mapa_salvar, excluir_processo=db.mapa_excluir,
+          nome=_nome_de, nivel_aba=_nivel_aba)
+
 # [v7.3] Gravou em qualquer fonte? o agente refaz o que sabe na próxima pergunta (sem esperar o cache vencer)
-_FONTES_DO_AGENTE = ("/api/organograma", "/api/diagnostico", "/api/mapa", "/api/melhoria", "/api/agente/ajustar")
+_FONTES_DO_AGENTE = ("/api/organograma", "/api/diagnostico", "/api/mapa", "/api/melhoria", "/api/agente/ajustar", "/api/fluxo")
 
 
 @app.middleware("http")

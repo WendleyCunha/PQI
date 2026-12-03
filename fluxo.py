@@ -1,0 +1,756 @@
+"""
+fluxo.py — FLUXO INTERNO v8 (um sistema só, amarrado)
+
+  Pessoas (Organograma) ─┐
+  Atividades da área ────┼─ uma atividade pode ser um PROCESSO (mesmo nome, mesma área) e tem PESSOAS ligadas
+  Processos ─────────────┘   └ "Como é hoje" (texto) → a IA monta passos, IT (revisões) e fluxograma em raias
+  Reuniões  → anota o que foi alinhado → a IA propõe AJUSTE de processo ou PROCESSO NOVO
+  Validações → o dono do processo valida (pode editar) → o administrador aplica → tudo se refaz
+
+Nada de dado novo para o que já existia: pessoas = organograma_setores; atividades = inventário do antigo
+Diagnóstico (diagnostico_dep/<setor>/inventario); processos = mapa; texto do processo = artigo do Agente que o gera
+(fluxo_auto.py). Coleções novas: fluxo_reunioes e fluxo_validacoes.
+
+Rotas (/api/fluxo…, protegidas pela aba do Fluxo interno — ver modulos.py):
+  GET    /api/fluxo/base                         tudo o que a tela precisa (setores, pessoas, atividades, processos, contadores)
+  GET    /api/fluxo/processos/{pid}              ficha do processo (texto, passos, IT, fonte)
+  POST   /api/fluxo/processos                    novo processo (com o texto: a IA monta tudo) — cria/liga a atividade
+  PUT    /api/fluxo/processos/{pid}              nome, setor dono, responsável, criticidade, atividade
+  PUT    /api/fluxo/processos/{pid}/texto        corrigiu o texto → IA refaz passos, IT (nova revisão) e fluxograma
+  DELETE /api/fluxo/processos/{pid}              exclui (vai para a lixeira); ?atividade=1 apaga a atividade junto
+  POST/PUT/DELETE /api/fluxo/atividades          atividades da área, com as pessoas ligadas
+  GET/POST/PUT/DELETE /api/fluxo/reunioes        anotações de reunião; POST …/{id}/analisar → IA propõe
+  GET    /api/fluxo/validacoes                   propostas (minhas e todas)
+  POST   /api/fluxo/validacoes/{id}/dono         dono: aprovar (com texto ajustado) ou recusar
+  POST   /api/fluxo/validacoes/{id}/admin        administrador: aplicar, devolver ou recusar
+"""
+from __future__ import annotations
+
+import json
+import re
+import unicodedata
+import uuid
+from typing import Callable, List, Optional
+
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel
+
+import agente as A
+import fluxo_auto as F
+
+router = APIRouter(prefix="/api/fluxo", tags=["fluxo-interno"])
+H: dict = {}
+COL_REU = "fluxo_reunioes"
+COL_VAL = "fluxo_validacoes"
+
+
+def ligar(app, usuario_atual: Callable, setores_do: Callable, inventario_ler: Callable, inventario_salvar: Callable,
+          processos: Callable, criar_processo: Callable, salvar_processo: Callable, excluir_processo: Callable,
+          nome: Callable, nivel_aba: Callable) -> None:
+    H.update(usuario_atual=usuario_atual, setores_do=setores_do, inv_ler=inventario_ler, inv_salvar=inventario_salvar,
+             processos=processos, criar=criar_processo, salvar=salvar_processo, excluir=excluir_processo, nome=nome,
+             nivel_aba=nivel_aba)
+    app.include_router(router)
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# utilidades
+# ══════════════════════════════════════════════════════════════════════════
+def tx(v) -> str:
+    return re.sub(r"\s+", " ", str(v if v is not None else "")).strip()
+
+
+def norm(s) -> str:
+    s = unicodedata.normalize("NFD", str(s or "").lower())
+    return re.sub(r"\s+", " ", "".join(c for c in s if unicodedata.category(c) != "Mn")).strip()
+
+
+def uid() -> str:
+    return uuid.uuid4().hex[:12]
+
+
+def _eu(request: Request) -> dict:
+    return H["usuario_atual"](request)
+
+
+def _quem(u: dict) -> dict:
+    return {"nome": u.get("nome") or u.get("email") or "", "email": (u.get("email") or "").lower()}
+
+
+def _admin(u: dict) -> bool:
+    return A.pode_alimentar(u)
+
+
+def _setores(u: dict) -> list:
+    out = []
+    for s in H["setores_do"](u) or []:
+        d = s.get("dados") or {}
+        if d.get("_tipo") or not tx(d.get("nome")):
+            continue
+        pessoas = [{"id": p.get("id") or "", "nome": tx(p.get("nome")), "cargo": tx(p.get("cargo")), "subsetor": tx(p.get("subsetor")),
+                    "email": tx(p.get("email")).lower(), "nivel": tx(p.get("nivel"))}
+                   for p in d.get("pessoas") or [] if tx(p.get("nome")) and not p.get("vaga")]
+        subs = [s_ if isinstance(s_, str) else (s_ or {}).get("nome", "") for s_ in d.get("subsetores") or []]
+        out.append({"id": s["id"], "nome": tx(d.get("nome")), "cor": d.get("cor") or "", "responsavel": tx(d.get("responsavel")),
+                    "subsetores": sorted({tx(x) for x in subs + [p["subsetor"] for p in pessoas] if tx(x)}), "pessoas": pessoas})
+    return sorted(out, key=lambda x: norm(x["nome"]))
+
+
+def _procs() -> list:
+    return [p for p in (H["processos"]() or []) if not (p.get("dados") or {}).get("_tipo")]
+
+
+def _proc(pid: str) -> dict:
+    p = next((x for x in _procs() if x.get("id") == pid), None)
+    if not p:
+        raise HTTPException(status_code=404, detail="Processo não encontrado.")
+    return p
+
+
+def _fonte(reg: dict) -> Optional[dict]:
+    d = reg.get("dados") or {}
+    oa = (d.get("origem_agente") or {}).get("artigo_id")
+    if not oa:
+        return None
+    a = A.P["ler"](A.COL_ART, oa)
+    return a if a and a.get("virou_processo") == reg.get("id") and ((d.get("origem_agente") or {}).get("por") or {}).get("nome") == "Fluxo automático" else None
+
+
+def texto_do_processo(reg: dict) -> tuple:
+    """(texto, de_onde): o texto que gera o processo; sem texto de origem, monta a partir dos passos de hoje."""
+    f = _fonte(reg)
+    if f:
+        return "\n".join(str(x) for x in f.get("passos") or []), "fonte"
+    d = reg.get("dados") or {}
+    linhas = []
+    for i, x in enumerate([x for x in d.get("passos_real") or [] if tx(x.get("descricao"))] or
+                          [x for x in d.get("passos_it") or [] if tx(x.get("descricao"))], 1):
+        linhas.append(f"{i}. {tx(x.get('descricao'))}" + (f" ({tx(x.get('quem'))})" if tx(x.get("quem")) else ""))
+    regras = tx((d.get("it") or {}).get("regras"))
+    if regras:
+        linhas += ["", "Regras gerais:", (d.get("it") or {}).get("regras")]
+    return "\n".join(linhas), ("passos" if linhas else "vazio")
+
+
+def _setor_por_id(u: dict, dep: str) -> dict:
+    s = next((x for x in _setores(u) if x["id"] == dep), None)
+    if not s:
+        raise HTTPException(status_code=404, detail="Setor não encontrado (ou sem acesso a ele).")
+    return s
+
+
+def _setor_do_proc(setores: list, d: dict) -> Optional[dict]:
+    dep = (d.get("origem") or {}).get("dep")
+    return next((s for s in setores if s["id"] == dep), None) or next((s for s in setores if norm(s["nome"]) == norm(d.get("area"))), None)
+
+
+def resumo(reg: dict, setores: list) -> dict:
+    d = reg.get("dados") or {}
+    og = d.get("origem") or {}
+    st = _setor_do_proc(setores, d)
+    real = [x for x in d.get("passos_real") or [] if tx(x.get("descricao"))]
+    it = [x for x in d.get("passos_it") or [] if tx(x.get("descricao"))]
+    nos = len(((d.get("fluxo") or {}).get("asis") or {}).get("nos") or [])
+    oa = d.get("origem_agente") or {}
+    auto = (oa.get("por") or {}).get("nome") == "Fluxo automático"
+    situacao = ("Sem passos" if not real and not it else "Montado pela IA" if auto else "Em levantamento")
+    if str((d.get("validacao") or {}).get("parecer", "")).startswith("Validado"):
+        situacao = "Validado"
+    return {"id": reg["id"], "codigo": tx(d.get("codigo")), "nome": tx(d.get("nome")), "area": tx(d.get("area")),
+            "dep": st["id"] if st else (og.get("dep") or ""), "atividade": tx(og.get("atividade")) or tx(d.get("nome")),
+            "subsetor": tx(og.get("subsetor")), "dono": tx(d.get("dono")), "criticidade": tx(d.get("criticidade")) or "Média",
+            "passos": len(real or it), "fluxo_nos": nos, "it": {"codigo": tx((d.get("it") or {}).get("codigo")), "versao": tx((d.get("it") or {}).get("versao"))},
+            "auto": auto, "fonte_id": oa.get("artigo_id") if auto else "", "situacao": situacao,
+            "raias": [tx(r.get("nome")) for r in (((d.get("fluxo") or {}).get("asis") or {}).get("raias") or [])],
+            "atualizado_em": reg.get("atualizado_em"), "atualizado_por": reg.get("atualizado_por"), "versao": reg.get("versao")}
+
+
+def _inv(dep: str) -> list:
+    return [x for x in (H["inv_ler"](dep, "inventario") or []) if isinstance(x, dict)]
+
+
+def _pessoas_de(item: dict) -> List[str]:
+    return [tx(x) for x in re.split(r"\s*[,;]\s*", str(item.get("executores") or "")) if tx(x)]
+
+
+def _salvar_proc(reg: dict, d: dict, quem: str) -> dict:
+    res, novo = H["salvar"](reg["id"], d, None, quem)
+    if res != "ok":
+        raise HTTPException(status_code=409, detail="Não consegui gravar o processo agora. Tente de novo.")
+    A.sincronizar_processo(novo or {**reg, "dados": d}, quem)
+    A.esquecer_cache()
+    return novo or {**reg, "dados": d}
+
+
+def _garantir_atividade(u: dict, request: Request, dep: str, atividade: str, subsetor: str = "", pessoas: Optional[list] = None) -> None:
+    inv = _inv(dep)
+    alvo = next((i for i in inv if norm(i.get("atividade")) == norm(atividade)), None)
+    if alvo:
+        mudou = False
+        if subsetor and not tx(alvo.get("subsetor")):
+            alvo["subsetor"] = subsetor; mudou = True
+        if pessoas and not tx(alvo.get("executores")):
+            alvo["executores"] = ", ".join(pessoas); mudou = True
+        if not mudou:
+            return
+    else:
+        inv.append({"atividade": tx(atividade), "subsetor": tx(subsetor), "executores": ", ".join(pessoas or []), "modo": "Individual",
+                    "categoria": "", "descricao": "", "registrada": "", "_por": u.get("email")})
+        inv.sort(key=lambda i: norm(i.get("atividade")))
+    H["inv_salvar"](dep, "inventario", inv, H["nome"](request))
+
+
+def _linhas(texto: str) -> List[str]:
+    return [l.rstrip() for l in str(texto or "").replace("\r", "").split("\n")][:150]
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# base única
+# ══════════════════════════════════════════════════════════════════════════
+@router.get("/base")
+def base(request: Request):
+    u = _eu(request)
+    setores = _setores(u)
+    procs = [resumo(p, setores) for p in _procs()]
+    ativs = {}
+    for s in setores:
+        lst = []
+        for i in _inv(s["id"]):
+            nome = tx(i.get("atividade"))
+            if not nome:
+                continue
+            p = next((x for x in procs if x["dep"] == s["id"] and norm(x["atividade"]) == norm(nome)), None)
+            lst.append({"atividade": nome, "subsetor": tx(i.get("subsetor")), "pessoas": _pessoas_de(i), "descricao": tx(i.get("descricao")),
+                        "categoria": tx(i.get("categoria")), "processo_id": p["id"] if p else ""})
+        ativs[s["id"]] = lst
+    vals = [v for v in A.P["listar"](COL_VAL) if v.get("status") in ("dono", "admin")]
+    eu = (u.get("email") or "").lower()
+    try:
+        pend = len(A._abertas()) if _admin(u) else 0
+    except Exception:  # noqa: BLE001
+        pend = 0
+    niv = {a: int(H["nivel_aba"](request, "mapeamento", a)) for a in ("organograma", "atividades", "areas", "processos")}
+    return {"eu": {**_quem(u), "admin": _admin(u), "papel": u.get("papel")}, "niveis": niv, "setores": setores, "atividades": ativs,
+            "processos": sorted(procs, key=lambda x: x["codigo"]),
+            "contadores": {"validacoes": len(vals), "minhas": len([v for v in vals if _pode_validar(u, v)]), "pendencias_agente": pend},
+            "ia": {"ligada": bool(A.provedor() or F.gemini_ligado()), "provedor": "gemini" if F.gemini_ligado() else (A.provedor() or "")}}
+
+
+@router.get("/processos/{pid}")
+def ficha(pid: str, request: Request):
+    u = _eu(request)
+    reg = _proc(pid)
+    d = reg.get("dados") or {}
+    texto, de_onde = texto_do_processo(reg)
+    hist = [h for h in A.P["listar"](A.COL_HIS) if h.get("artigo_id") in (A.PREFIXO_MAPA + pid, (d.get("origem_agente") or {}).get("artigo_id"))]
+    hist.sort(key=lambda h: h.get("em") or "", reverse=True)
+    vals = [v for v in A.P["listar"](COL_VAL) if v.get("processo_id") == pid]
+    vals.sort(key=lambda v: v.get("criado_em") or "", reverse=True)
+    return {**resumo(reg, _setores(u)), "texto": texto, "texto_de": de_onde,
+            "passos_real": [{k: x.get(k) for k in ("id", "descricao", "rotulo", "quem", "sistema", "decisao", "obs")} for x in d.get("passos_real") or [] if tx(x.get("descricao"))],
+            "passos_it": [{k: x.get(k) for k in ("id", "descricao", "rotulo", "quem", "sistema", "regra", "decisao")} for x in d.get("passos_it") or [] if tx(x.get("descricao"))],
+            "it_dados": {k: (d.get("it") or {}).get(k, "") for k in ("codigo", "titulo", "versao", "data", "link", "obs", "regras")},
+            "objetivo": tx(d.get("objetivo")), "historico": hist[:40], "validacoes": vals[:20]}
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# processos
+# ══════════════════════════════════════════════════════════════════════════
+class NovoProcesso(BaseModel):
+    nome: str
+    dep: str
+    subsetor: str = ""
+    atividade: str = ""
+    dono: str = ""
+    criticidade: str = "Média"
+    texto: str = ""
+
+
+def criar_processo(u: dict, request: Optional[Request], nome: str, dep: str, texto: str, subsetor: str = "", atividade: str = "",
+                   dono: str = "", criticidade: str = "Média", quem: str = "") -> dict:
+    """Cria o processo (o texto vira passos, IT e fluxograma pela IA) e liga/cria a atividade da área."""
+    nome = tx(nome)[:120]
+    if not nome:
+        raise HTTPException(status_code=400, detail="Dê um nome ao processo.")
+    st = _setor_por_id(u, dep)
+    atividade = tx(atividade) or nome
+    quem = quem or _quem(u)["nome"]
+    procs = H["processos"]() or []
+    if any(norm((p.get("dados") or {}).get("nome")) == norm(nome) for p in _procs()):
+        raise HTTPException(status_code=409, detail="Já existe um processo com esse nome.")
+    reg = None
+    if len([l for l in _linhas(texto) if tx(l)]) >= F.MIN_PASSOS:
+        aid = A.novo_id()
+        art = {"id": aid, "titulo": nome, "setor": st["nome"], "passos": [l for l in _linhas(texto) if tx(l)] or [nome], "palavras": "",
+               "ativo": True, "fluxo": True, "versao": 1, "usos": 0, "criado_em": A.agora(), "criado_por": _quem(u),
+               "atualizado_em": A.agora(), "atualizado_por": _quem(u), "versoes": []}
+        A.P["gravar"](A.COL_ART, aid, art)
+        r = F.converter_artigo(art, procs)
+        if r.get("processo_id"):
+            reg = next((p for p in (H["processos"]() or []) if p.get("id") == r["processo_id"]), None)
+    if not reg:
+        dados = {"codigo": F._proximo_codigo(procs), "nome": nome, "area": st["nome"], "criticidade": criticidade, "status": "Em levantamento",
+                 "amarracao": {"asis": {"ativo": True, "espelho": None}, "tobe": {"ativo": True, "espelho": None}}}
+        reg = H["criar"](dados, quem, u.get("email"))
+    d = json.loads(json.dumps(reg.get("dados") or {}))
+    d.update(area=st["nome"], origem={**(d.get("origem") or {}), "dep": st["id"], "atividade": atividade, "subsetor": tx(subsetor)},
+             criticidade=criticidade or d.get("criticidade") or "Média")
+    if tx(dono):
+        d["dono"] = tx(dono)
+    reg = _salvar_proc(reg, d, quem)
+    if request is not None:
+        _garantir_atividade(u, request, st["id"], atividade, subsetor, [x for x in re.split(r"\s*,\s*", tx(dono)) if x])
+    return reg
+
+
+@router.post("/processos")
+def rota_criar(payload: NovoProcesso, request: Request):
+    u = _eu(request)
+    reg = criar_processo(u, request, payload.nome, payload.dep, payload.texto, payload.subsetor, payload.atividade, payload.dono, payload.criticidade)
+    return resumo(reg, _setores(u))
+
+
+class DadosProcesso(BaseModel):
+    nome: Optional[str] = None
+    dep: Optional[str] = None
+    dono: Optional[str] = None
+    criticidade: Optional[str] = None
+    atividade: Optional[str] = None
+    subsetor: Optional[str] = None
+    objetivo: Optional[str] = None
+
+
+@router.put("/processos/{pid}")
+def rota_dados(pid: str, payload: DadosProcesso, request: Request):
+    u = _eu(request)
+    reg = _proc(pid)
+    d = json.loads(json.dumps(reg.get("dados") or {}))
+    og = d.setdefault("origem", {})
+    if payload.nome is not None and tx(payload.nome):
+        if norm(og.get("atividade")) == norm(d.get("nome")) and og.get("dep"):   # atividade com o mesmo nome acompanha
+            _renomear_atividade(request, og["dep"], d.get("nome"), tx(payload.nome))
+            og["atividade"] = tx(payload.nome)
+        d["nome"] = tx(payload.nome)[:120]
+    if payload.dep is not None and payload.dep:
+        st = _setor_por_id(u, payload.dep)
+        antes = tx(d.get("area"))
+        if norm(antes) != norm(st["nome"]):
+            if antes and (d.get("origem_agente") or {}).get("artigo_id"):
+                F.trocar_raia(d, antes, st["nome"])   # a raia do setor dono acompanha
+            d["area"] = st["nome"]
+        if og.get("dep") != st["id"]:
+            og["dep"] = st["id"]
+            _garantir_atividade(u, request, st["id"], og.get("atividade") or d.get("nome"), tx(payload.subsetor or og.get("subsetor")))
+    for k in ("dono", "criticidade", "objetivo"):
+        v = getattr(payload, k)
+        if v is not None:
+            d[k] = tx(v)
+    if payload.atividade is not None and tx(payload.atividade):
+        og["atividade"] = tx(payload.atividade)
+        if og.get("dep"):
+            _garantir_atividade(u, request, og["dep"], og["atividade"], tx(payload.subsetor or og.get("subsetor")))
+    if payload.subsetor is not None:
+        og["subsetor"] = tx(payload.subsetor)
+    reg = _salvar_proc(reg, d, _quem(u)["nome"])
+    return resumo(reg, _setores(u))
+
+
+class Texto(BaseModel):
+    texto: str
+    pendencia_id: Optional[str] = None
+    motivo: Optional[str] = None
+
+
+def aplicar_texto(u: dict, reg: dict, texto: str, motivo: str = "") -> dict:
+    """O texto do processo mudou: grava o texto de origem e a IA refaz passos, IT (nova revisão) e fluxograma."""
+    linhas = [l for l in _linhas(texto) if tx(l)]
+    if len(linhas) < 2:
+        raise HTTPException(status_code=400, detail="Escreva o processo com pelo menos alguns passos.")
+    d = json.loads(json.dumps(reg.get("dados") or {}))
+    fonte = _fonte(reg)
+    if fonte:
+        anterior = {**A._conteudo(fonte), "versao": fonte.get("versao", 1), "em": fonte.get("atualizado_em"), "por": fonte.get("atualizado_por")}
+        fonte.update(passos=linhas, versao=int(fonte.get("versao", 1)) + 1, atualizado_em=A.agora(), atualizado_por=_quem(u),
+                     versoes=([anterior] + list(fonte.get("versoes") or []))[:A.MAX_VERSOES])
+        A.P["gravar"](A.COL_ART, fonte["id"], fonte)
+        A._historico(u, "editou", fonte, motivo or "texto do processo corrigido no Fluxo interno")
+    else:   # processo feito à mão: passa a ser gerado deste texto
+        aid = A.novo_id()
+        fonte = {"id": aid, "titulo": tx(d.get("nome")), "setor": tx(d.get("area")), "passos": linhas, "palavras": "", "ativo": False,
+                 "fluxo": True, "versao": 1, "usos": 0, "criado_em": A.agora(), "criado_por": _quem(u), "atualizado_em": A.agora(),
+                 "atualizado_por": _quem(u), "versoes": [], "virou_processo": reg["id"]}
+        A.P["gravar"](A.COL_ART, aid, fonte)
+        d["origem_agente"] = {**(d.get("origem_agente") or {}), "artigo_id": aid, "por": {"nome": "Fluxo automático", "email": ""},
+                              "em": A.agora(), "area_gerada": tx(d.get("area"))}
+        reg = _salvar_proc(reg, d, _quem(u)["nome"])
+    r = F.refazer(A.P["ler"](A.COL_ART, fonte["id"]))
+    if r.get("acao") != "refez":
+        raise HTTPException(status_code=502, detail=f"Não consegui refazer o processo ({r.get('acao')}). Tente de novo.")
+    return _proc(reg["id"])
+
+
+@router.put("/processos/{pid}/texto")
+def rota_texto(pid: str, payload: Texto, request: Request):
+    u = _eu(request)
+    reg = aplicar_texto(u, _proc(pid), payload.texto, payload.motivo or "")
+    if payload.pendencia_id:
+        try:
+            A._fechar_pendencia(payload.pendencia_id, _quem(u), A.PREFIXO_MAPA + pid)
+        except Exception:  # noqa: BLE001
+            pass
+    return resumo(reg, _setores(u))
+
+
+@router.delete("/processos/{pid}")
+def rota_excluir(pid: str, request: Request, atividade: int = 0):
+    u = _eu(request)
+    reg = _proc(pid)
+    d = reg.get("dados") or {}
+    if not H["excluir"](pid, H["nome"](request)):
+        raise HTTPException(status_code=404, detail="Processo não encontrado.")
+    A.remover_processo(pid)
+    og = d.get("origem") or {}
+    if atividade and og.get("dep") and tx(og.get("atividade")):
+        inv = _inv(og["dep"])
+        novo = [i for i in inv if norm(i.get("atividade")) != norm(og["atividade"])]
+        if len(novo) != len(inv):
+            H["inv_salvar"](og["dep"], "inventario", novo, H["nome"](request))
+    A.esquecer_cache()
+    return {"ok": True}
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# atividades (inventário da área) com pessoas
+# ══════════════════════════════════════════════════════════════════════════
+class Atividade(BaseModel):
+    dep: str
+    atividade: str
+    original: Optional[str] = None
+    subsetor: str = ""
+    pessoas: List[str] = []
+    descricao: str = ""
+
+
+def _renomear_atividade(request: Request, dep: str, de: str, para: str) -> None:
+    inv = _inv(dep)
+    alvo = next((i for i in inv if norm(i.get("atividade")) == norm(de)), None)
+    if alvo and norm(de) != norm(para):
+        alvo["atividade"] = tx(para)
+        H["inv_salvar"](dep, "inventario", inv, H["nome"](request))
+
+
+@router.post("/atividades")
+def ativ_criar(payload: Atividade, request: Request):
+    u = _eu(request)
+    _setor_por_id(u, payload.dep)
+    nome = tx(payload.atividade)
+    if not nome:
+        raise HTTPException(status_code=400, detail="Escreva a atividade.")
+    inv = _inv(payload.dep)
+    if any(norm(i.get("atividade")) == norm(nome) for i in inv):
+        raise HTTPException(status_code=409, detail="Essa atividade já existe nesta área.")
+    inv.append({"atividade": nome, "subsetor": tx(payload.subsetor), "executores": ", ".join(tx(p) for p in payload.pessoas if tx(p)),
+                "descricao": tx(payload.descricao), "modo": "Individual", "categoria": "", "registrada": "", "_por": u.get("email")})
+    inv.sort(key=lambda i: norm(i.get("atividade")))
+    H["inv_salvar"](payload.dep, "inventario", inv, H["nome"](request))
+    return {"ok": True}
+
+
+@router.put("/atividades")
+def ativ_editar(payload: Atividade, request: Request):
+    u = _eu(request)
+    _setor_por_id(u, payload.dep)
+    orig = tx(payload.original or payload.atividade)
+    inv = _inv(payload.dep)
+    alvo = next((i for i in inv if norm(i.get("atividade")) == norm(orig)), None)
+    if not alvo:
+        raise HTTPException(status_code=404, detail="Atividade não encontrada.")
+    novo_nome = tx(payload.atividade) or orig
+    if norm(novo_nome) != norm(orig) and any(norm(i.get("atividade")) == norm(novo_nome) for i in inv):
+        raise HTTPException(status_code=409, detail="Já existe outra atividade com esse nome.")
+    alvo.update(atividade=novo_nome, subsetor=tx(payload.subsetor), executores=", ".join(tx(p) for p in payload.pessoas if tx(p)),
+                descricao=tx(payload.descricao) if payload.descricao is not None else alvo.get("descricao", ""))
+    H["inv_salvar"](payload.dep, "inventario", inv, H["nome"](request))
+    if norm(novo_nome) != norm(orig):   # o processo da atividade acompanha o nome
+        for reg in _procs():
+            d = reg.get("dados") or {}
+            og = d.get("origem") or {}
+            if og.get("dep") == payload.dep and norm(og.get("atividade")) == norm(orig):
+                d2 = json.loads(json.dumps(d)); d2["origem"]["atividade"] = novo_nome
+                _salvar_proc(reg, d2, _quem(u)["nome"])
+    return {"ok": True}
+
+
+@router.delete("/atividades")
+def ativ_excluir(dep: str, atividade: str, request: Request):
+    u = _eu(request)
+    _setor_por_id(u, dep)
+    inv = _inv(dep)
+    novo = [i for i in inv if norm(i.get("atividade")) != norm(atividade)]
+    if len(novo) == len(inv):
+        raise HTTPException(status_code=404, detail="Atividade não encontrada.")
+    H["inv_salvar"](dep, "inventario", novo, H["nome"](request))
+    return {"ok": True}
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# IA — pedidos do Fluxo interno (Gemini grátis primeiro; senão a IA do Agente)
+# ══════════════════════════════════════════════════════════════════════════
+def ia(sistema: str, texto: str, max_tokens: int = 4000) -> Optional[str]:
+    if F.gemini_ligado():
+        orig = F.INSTRUCAO_IA
+        try:
+            F.INSTRUCAO_IA = sistema
+            r = F._gemini(texto)
+        finally:
+            F.INSTRUCAO_IA = orig
+        if r:
+            return r
+    return A.ia_texto(sistema, texto[:30000], max_tokens=max_tokens) if A.provedor() else None
+
+
+def _json(resp: Optional[str]) -> Optional[dict]:
+    if not resp:
+        return None
+    s = re.sub(r"^```(?:json)?\s*|\s*```$", "", resp.strip())
+    i, j = s.find("{"), s.rfind("}")
+    if i < 0 or j <= i:
+        return None
+    try:
+        v = json.loads(s[i:j + 1])
+        return v if isinstance(v, dict) else None
+    except ValueError:
+        return None
+
+
+INSTR_REUNIAO = """Você ajuda a manter os processos de uma empresa atualizados a partir de anotações de reunião.
+Recebe: a lista de processos que já existem (código, nome, setor e um resumo) e as anotações da reunião.
+Devolva SOMENTE um JSON:
+{"propostas": [
+  {"tipo": "ajuste", "processo": "PROC-010", "resumo": "uma frase: o que muda", "mudancas": "o que foi alinhado e muda neste processo, com todos os detalhes"},
+  {"tipo": "novo", "nome": "nome curto do processo novo", "setor": "setor dono", "resumo": "uma frase",
+   "texto": "o processo completo como é feito, um passo por linha, com quem faz cada passo (setor) entre parênteses, decisões com 'Sim →' / 'Não →' e as regras no fim"}
+]}
+Regras: só proponha o que as anotações dizem; ajuste só em processo da lista (use o código); um processo novo só quando o
+assunto não cabe em nenhum existente; sem proposta se for só informação. Escreva em português do Brasil."""
+
+INSTR_AJUSTE = """Você reescreve o texto de um processo de trabalho incorporando o que foi alinhado em reunião.
+Devolva SOMENTE o texto completo e atualizado do processo (sem comentários, sem markdown de código), no mesmo estilo:
+um passo por linha, com quem faz (setor) entre parênteses, decisões com "Sim →" / "Não →", e as regras gerais no fim.
+Mantenha tudo o que continua valendo; mude só o que o alinhamento muda; não invente."""
+
+
+def _dono_email(reg: Optional[dict]) -> Optional[dict]:
+    if not reg:
+        return None
+    try:
+        return A._dono_do_artigo(A.PREFIXO_MAPA + reg["id"])
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def analisar_reuniao(u: dict, reu: dict) -> list:
+    procs = _procs()
+    lista = []
+    for p in procs:
+        d = p.get("dados") or {}
+        t, _ = texto_do_processo(p)
+        lista.append(f"- {tx(d.get('codigo'))} · {tx(d.get('nome'))} · setor {tx(d.get('area'))}: {tx(t)[:300]}")
+    pedido = "PROCESSOS QUE EXISTEM:\n" + "\n".join(lista) + "\n\nANOTAÇÕES DA REUNIÃO (" + tx(reu.get("titulo")) + ", " + tx(reu.get("data")) + "):\n" + str(reu.get("texto") or "")
+    j = _json(ia(INSTR_REUNIAO, pedido))
+    if j is None:
+        raise HTTPException(status_code=502, detail="A IA não respondeu agora (ou não está configurada). Tente de novo em instantes.")
+    criadas = []
+    for pr in (j.get("propostas") or [])[:12]:
+        if not isinstance(pr, dict):
+            continue
+        tipo = "novo" if norm(pr.get("tipo")).startswith("novo") else "ajuste"
+        v = {"id": uid(), "tipo": tipo, "reuniao_id": reu["id"], "reuniao_titulo": tx(reu.get("titulo")), "resumo": tx(pr.get("resumo"))[:300],
+             "criado_em": A.agora(), "criado_por": _quem(u), "historico": [{"em": A.agora(), "por": "IA", "acao": "propôs"}]}
+        if tipo == "ajuste":
+            reg = next((p for p in procs if norm((p.get("dados") or {}).get("codigo")) == norm(pr.get("processo"))), None)
+            if not reg:
+                continue
+            atual, _ = texto_do_processo(reg)
+            novo = ia(INSTR_AJUSTE, f"TEXTO ATUAL DO PROCESSO:\n{atual}\n\nO QUE FOI ALINHADO:\n{pr.get('mudancas') or pr.get('resumo')}", 6000)
+            novo = re.sub(r"^```[a-z]*\s*|\s*```$", "", (novo or "").strip())
+            if not tx(novo):
+                continue
+            d = reg.get("dados") or {}
+            v.update(processo_id=reg["id"], processo_codigo=tx(d.get("codigo")), processo_nome=tx(d.get("nome")), area=tx(d.get("area")),
+                     mudancas=tx(pr.get("mudancas"))[:2000], texto_atual=atual, texto_novo=novo)
+            dono = _dono_email(reg)
+        else:
+            if not tx(pr.get("texto")) or not tx(pr.get("nome")):
+                continue
+            v.update(nome=tx(pr.get("nome"))[:120], area=tx(pr.get("setor")), texto_novo=str(pr.get("texto")), texto_atual="")
+            dono = None
+        v["dono"] = {k: dono[k] for k in ("email", "nome")} if dono else None
+        v["status"] = "dono" if dono else "admin"
+        A.P["gravar"](COL_VAL, v["id"], v)
+        criadas.append(v)
+    reu.update(analisada_em=A.agora(), propostas=[c["id"] for c in criadas], status="analisada")
+    A.P["gravar"](COL_REU, reu["id"], reu)
+    return criadas
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# reuniões
+# ══════════════════════════════════════════════════════════════════════════
+class Reuniao(BaseModel):
+    titulo: str
+    data: str = ""
+    participantes: str = ""
+    setores: List[str] = []
+    texto: str = ""
+
+
+@router.get("/reunioes")
+def reu_listar(request: Request):
+    _eu(request)
+    lst = sorted([r for r in A.P["listar"](COL_REU) if not r.get("excluida")], key=lambda r: (r.get("data") or "", r.get("criado_em") or ""), reverse=True)
+    return {"reunioes": lst}
+
+
+@router.post("/reunioes")
+def reu_criar(payload: Reuniao, request: Request):
+    u = _eu(request)
+    if not tx(payload.titulo):
+        raise HTTPException(status_code=400, detail="Dê um título à reunião.")
+    r = {"id": uid(), **payload.model_dump(), "texto": str(payload.texto or "")[:30000], "status": "anotada",
+         "criado_em": A.agora(), "criado_por": _quem(u), "atualizado_em": A.agora()}
+    A.P["gravar"](COL_REU, r["id"], r)
+    return r
+
+
+@router.put("/reunioes/{rid}")
+def reu_editar(rid: str, payload: Reuniao, request: Request):
+    u = _eu(request)
+    r = A.P["ler"](COL_REU, rid)
+    if not r:
+        raise HTTPException(status_code=404, detail="Reunião não encontrada.")
+    r.update(payload.model_dump(), texto=str(payload.texto or "")[:30000], atualizado_em=A.agora(), atualizado_por=_quem(u))
+    A.P["gravar"](COL_REU, rid, r)
+    return r
+
+
+@router.delete("/reunioes/{rid}")
+def reu_excluir(rid: str, request: Request):
+    u = _eu(request)
+    r = A.P["ler"](COL_REU, rid)
+    if not r:
+        raise HTTPException(status_code=404, detail="Reunião não encontrada.")
+    r.update(excluida=True, excluida_em=A.agora(), excluida_por=_quem(u))
+    A.P["gravar"](COL_REU, rid, r)
+    return {"ok": True}
+
+
+@router.post("/reunioes/{rid}/analisar")
+def reu_analisar(rid: str, request: Request):
+    u = _eu(request)
+    r = A.P["ler"](COL_REU, rid)
+    if not r or r.get("excluida"):
+        raise HTTPException(status_code=404, detail="Reunião não encontrada.")
+    if len(tx(r.get("texto"))) < 20:
+        raise HTTPException(status_code=400, detail="Anote o que foi alinhado antes de pedir à IA.")
+    criadas = analisar_reuniao(u, r)
+    return {"propostas": criadas, "n": len(criadas)}
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# validações: dono do processo → administrador → aplica
+# ══════════════════════════════════════════════════════════════════════════
+def _pode_validar(u: dict, v: dict) -> bool:
+    if v.get("status") == "dono":
+        return ((v.get("dono") or {}).get("email") or "") == (u.get("email") or "").lower() or _admin(u)
+    if v.get("status") == "admin":
+        return _admin(u)
+    return False
+
+
+@router.get("/validacoes")
+def val_listar(request: Request, todas: int = 0):
+    u = _eu(request)
+    lst = A.P["listar"](COL_VAL)
+    if not todas:
+        lst = [v for v in lst if v.get("status") in ("dono", "admin")]
+    lst.sort(key=lambda v: v.get("criado_em") or "", reverse=True)
+    return {"validacoes": [{**v, "posso": _pode_validar(u, v)} for v in lst[:200]], "admin": _admin(u)}
+
+
+class Decisao(BaseModel):
+    acao: str                       # aprovar | recusar | aplicar | devolver
+    texto_novo: Optional[str] = None
+    obs: str = ""
+    dep: Optional[str] = None       # processo novo: setor dono escolhido na validação
+    nome: Optional[str] = None
+
+
+def _val(vid: str) -> dict:
+    v = A.P["ler"](COL_VAL, vid)
+    if not v:
+        raise HTTPException(status_code=404, detail="Validação não encontrada.")
+    return v
+
+
+def aplicar_validacao(u: dict, v: dict, request: Optional[Request]) -> dict:
+    if v["tipo"] == "ajuste":
+        reg = _proc(v["processo_id"])
+        aplicar_texto(u, reg, v["texto_novo"], f"alinhado em reunião: {v.get('reuniao_titulo')}")
+        return {"processo_id": reg["id"]}
+    setores = _setores(u)
+    st = next((s for s in setores if s["id"] == v.get("dep")), None) or next((s for s in setores if norm(s["nome"]) == norm(v.get("area"))), None)
+    if not st:
+        raise HTTPException(status_code=400, detail="Escolha o setor dono do processo novo.")
+    reg = criar_processo(u, request, v.get("nome"), st["id"], v["texto_novo"])
+    return {"processo_id": reg["id"]}
+
+
+@router.post("/validacoes/{vid}/dono")
+def val_dono(vid: str, payload: Decisao, request: Request):
+    u = _eu(request)
+    v = _val(vid)
+    if v.get("status") != "dono" or not _pode_validar(u, v):
+        raise HTTPException(status_code=403, detail="Esta validação não está com você.")
+    if payload.texto_novo is not None and tx(payload.texto_novo):
+        v["texto_novo"] = str(payload.texto_novo)
+    if payload.acao == "recusar":
+        v["status"] = "recusada"
+    else:
+        v["status"] = "admin"
+    v.setdefault("historico", []).append({"em": A.agora(), "por": _quem(u)["nome"], "acao": "dono " + ("recusou" if payload.acao == "recusar" else "aprovou"), "obs": tx(payload.obs)[:300]})
+    if v["status"] == "admin" and _admin(u) and payload.acao == "aplicar":   # admin que também é o dono: aprova e aplica de uma vez
+        return decidir_admin(u, v, Decisao(acao="aplicar", obs=payload.obs), request)
+    A.P["gravar"](COL_VAL, vid, v)
+    return v
+
+
+@router.post("/validacoes/{vid}/admin")
+def val_admin(vid: str, payload: Decisao, request: Request):
+    u = _eu(request)
+    if not _admin(u):
+        raise HTTPException(status_code=403, detail="Só o administrador aplica.")
+    return decidir_admin(u, _val(vid), payload, request)
+
+
+def decidir_admin(u: dict, v: dict, payload: Decisao, request: Optional[Request]) -> dict:
+    vid = v["id"]
+    if v.get("status") not in ("admin", "dono"):
+        raise HTTPException(status_code=409, detail="Esta validação já foi fechada.")
+    if payload.texto_novo is not None and tx(payload.texto_novo):
+        v["texto_novo"] = str(payload.texto_novo)
+    if payload.dep:
+        v["dep"] = payload.dep
+    if payload.nome and tx(payload.nome):
+        v["nome"] = tx(payload.nome)[:120]
+    if payload.acao == "recusar":
+        v["status"] = "recusada"
+    elif payload.acao == "devolver":
+        v["status"] = "dono" if v.get("dono") else "admin"
+    else:
+        r = aplicar_validacao(u, v, request)
+        v.update(status="aplicada", aplicada_em=A.agora(), aplicada_por=_quem(u), **r)
+    v.setdefault("historico", []).append({"em": A.agora(), "por": _quem(u)["nome"], "acao": {"recusar": "recusou", "devolver": "devolveu ao dono"}.get(payload.acao, "aplicou"),
+                                          "obs": tx(payload.obs)[:300]})
+    A.P["gravar"](COL_VAL, vid, v)
+    return v

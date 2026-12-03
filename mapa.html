@@ -623,6 +623,7 @@ async function enviar(p, forcar){
     if(!r.ok) throw new Error(j.detail||`HTTP ${r.status}`);
     p.versao=j.versao; p.atualizado_por=j.atualizado_por; p.atualizado_em=j.atualizado_em; p._conflito=null;
     if(!Object.keys(pend).length) setStatus("ok");
+    if(window.PQI_EMBED){ try{ window.parent.postMessage({pqi:"fluxo-salvo",id:p.id},location.origin); }catch(_){} }   // [v8.0] o Fluxo interno atualiza a ficha
   }catch(e){ if(e.message!=="sessão expirada") setStatus("erro", e.message); }
 }
 function soltarCelula(){ const a=document.activeElement; if(a&&a.closest&&a.closest(".tbl")&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) a.dispatchEvent(new Event("change")); }
@@ -2251,10 +2252,12 @@ const filtro={busca:"",area:"",status:"",cat:"",tipo:"",stOp:""};
 try{ const s=MODO_MELHORIA?{}:JSON.parse(sessionStorage.getItem("mapa_nav2")||"{}"); if(s.vista){ vista=s.vista; atual=s.atual||null; secProc=s.secProc||"linha"; secGeral=s.secGeral||"painel"; } }catch(_){}
 // [v6.4] MAPEAMENTO, passo 3 "Áreas": esta tela fica presa nas Áreas; abrir/criar um processo leva ao passo 4 (Processos)
 const EMB_AREAS=!!(window.PQI_EMBED&&window.PQI_EMBED.modo==="areas");
+// [v8.0] Fluxo interno novo: "peça" = só uma seção de um processo (ex.: o fluxograma), sem menus — a ficha do processo é a casca
+const EMB_PECA=!!(window.PQI_EMBED&&window.PQI_EMBED.modo==="peca");
 if(EMB_AREAS){ vista="geral"; secGeral="arquitetura"; }
 window.addEventListener("message",e=>{ if(e.origin!==location.origin||!e.data||e.data.pqi!=="mapa-abrir") return;   // [v6.1] o Agente abre a IT aqui
   if(PROCS.some(x=>x.id===e.data.id)) ir("processo",e.data.id,e.data.sec||"tobe"); });
-function guardarNav(){ if(EMB_AREAS||MODO_MELHORIA) return; try{ sessionStorage.setItem("mapa_nav2",JSON.stringify({vista,atual,secProc,secGeral})); }catch(_){} }
+function guardarNav(){ if(EMB_AREAS||EMB_PECA||MODO_MELHORIA) return; try{ sessionStorage.setItem("mapa_nav2",JSON.stringify({vista,atual,secProc,secGeral})); }catch(_){} }
 function ir(v, id, sec){
   if(EMB_AREAS){ if(v==="processo"&&id){ window.PQI_EMBED.ir(`/mapa?processo=${encodeURIComponent(id)}&sec=linha`); return; } v="geral"; sec="arquitetura"; }
   vista=v; if(id!==undefined&&id!==null) atual=id;

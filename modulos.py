@@ -68,10 +68,10 @@ MODULOS = [
         # Ninguém perdeu nem ganhou acesso na troca: ver PASSOS_LEGADO abaixo.
         "id": "mapeamento",
         "nome": "Fluxo interno",   # [v6.6] era "Mapeamento" (o id continua "mapeamento")
-        "descricao": "Organograma → Atividades → Áreas → Processos: como a empresa funciona por dentro, em sequência, num lugar só.",
+        "descricao": "Pessoas, atividades e processos amarrados: escreva como é feito e a IA monta passo a passo, IT e fluxograma; reuniões viram ajustes validados.",
         "url": "/mapeamento", "icone": "🧭", "tipo": "nuvem",
         "paginas": ["/mapeamento", "/organograma", "/mapa"],
-        "apis": ["/api/organograma", "/api/mapa"],
+        "apis": ["/api/organograma", "/api/mapa", "/api/fluxo"],   # [v8.0] /api/fluxo = o sistema novo (fluxo.py)
         "abas": [
             {"id": "organograma", "nome": "1 · Organograma (setores e pessoas)"},
             {"id": "atividades", "nome": "2 · Atividades (o que cada setor faz)"},
@@ -79,7 +79,10 @@ MODULOS = [
             {"id": "processos", "nome": "4 · Processos (como é feito hoje, fluxograma, IT)"},
         ],
         # cada endereço é protegido pelo nível da(s) aba(s) do passo (o maior deles)
-        "rotas_aba": {"/organograma": ["organograma"], "/api/organograma": ["organograma"],
+        "rotas_aba": {"/api/fluxo/base": ["organograma", "atividades", "areas", "processos"],
+                      "/api/fluxo/atividades": ["atividades"],
+                      "/api/fluxo": ["areas", "processos"],
+                      "/organograma": ["organograma"], "/api/organograma": ["organograma"],
                       "/mapa": ["areas", "processos"], "/api/mapa": ["areas", "processos"]},
     },
     {

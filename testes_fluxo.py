@@ -1,0 +1,194 @@
+"""
+testes_fluxo.py — Fluxo interno v8 (fluxo.py), SEM Firestore e SEM IA externa (IA simulada).
+
+    python testes_fluxo.py
+
+Cobre: base única (setores, pessoas, atividades ligadas a processos), processo novo com texto (atividade criada,
+passos, IT, fluxograma em raias), editar dados (setor dono → raia), corrigir o texto (refaz, nova revisão),
+atividades com pessoas (renomear leva o processo junto), reunião → IA propõe ajuste e processo novo →
+dono aprova → administrador aplica, e excluir processo (com a atividade).
+"""
+import json
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+os.environ.pop("AGENTE_IA", None)
+os.environ.pop("GEMINI_API_KEY", None)
+os.environ["FLUXO_AUTO"] = "0"
+
+from fastapi import FastAPI, Request  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+
+import agente as A  # noqa: E402
+import fluxo as FL  # noqa: E402
+import fluxo_auto as F  # noqa: E402
+
+FALHAS = []
+BANCO: dict = {}
+PROCS: list = []
+INV: dict = {}
+USUARIO = {"email": "adm@ks", "nome": "Adm", "papel": "admin"}
+SETORES = [{"id": "cx", "dados": {"nome": "CX", "subsetores": ["N1"], "pessoas": [
+              {"id": "p1", "nome": "Ana Lima", "cargo": "Analista", "subsetor": "N1", "email": "ana@ks"},
+              {"id": "p2", "nome": "Beto Reis", "cargo": "Coordenador", "email": "beto@ks"}]}},
+           {"id": "fis", "dados": {"nome": "Fiscal", "pessoas": [{"id": "p3", "nome": "Caio Dias", "cargo": "Analista fiscal", "email": "caio@ks"}]}},
+           {"id": "mkt", "dados": {"nome": "Marketplace", "pessoas": []}}]
+
+
+def ok(cond, txt):
+    print(("  ✔ " if cond else "  ✘ ") + txt)
+    if not cond:
+        FALHAS.append(txt)
+
+
+def salvar(pid, dados, versao, usuario):
+    for i, r in enumerate(PROCS):
+        if r["id"] == pid:
+            PROCS[i] = {**r, "dados": json.loads(json.dumps(dados)), "versao": r["versao"] + 1}
+            return "ok", PROCS[i]
+    return "nao_existe", None
+
+
+def criar(dados, usuario, email=None):
+    reg = {"id": f"P{len(PROCS) + 1}", "versao": 1, "dados": json.loads(json.dumps(dados))}
+    PROCS.append(reg)
+    return reg
+
+
+def excluir(pid, usuario):
+    n = len(PROCS)
+    PROCS[:] = [p for p in PROCS if p["id"] != pid]
+    return len(PROCS) != n
+
+
+def montar():
+    BANCO.clear(); PROCS.clear(); INV.clear()
+    A.P.update(listar=lambda col: [dict(v, id=k) for k, v in BANCO.get(col, {}).items()],
+               ler=lambda col, i: (dict(BANCO[col][i], id=i) if i in BANCO.get(col, {}) else None),
+               gravar=lambda col, i, d: BANCO.setdefault(col, {}).__setitem__(i, {k: v for k, v in d.items() if k != "id"}),
+               desde=lambda col, campo, de: [])
+    A.esquecer_cache()
+    app = FastAPI()
+    usuario = lambda request: dict(USUARIO)   # noqa: E731
+    A.ligar(app, usuario_atual=usuario, nome_perfil=lambda u: "Administrador", setores=lambda: SETORES,
+            usuarios=lambda: {"ana@ks": {"ativo": True}, "beto@ks": {"ativo": True}, "caio@ks": {"ativo": True}},
+            processos=lambda: list(PROCS), criar_processo=criar, salvar_processo=salvar)
+    F.ligar(app, automatico=False)
+    FL.ligar(app, usuario_atual=usuario, setores_do=lambda u: SETORES,
+             inventario_ler=lambda dep, sec: json.loads(json.dumps(INV.get(dep, []))),
+             inventario_salvar=lambda dep, sec, dados, quem: INV.__setitem__(dep, json.loads(json.dumps(dados))),
+             processos=lambda: list(PROCS), criar_processo=criar, salvar_processo=salvar, excluir_processo=excluir,
+             nome=lambda request: "Adm", nivel_aba=lambda request, mod, aba: 3)
+    return TestClient(app)
+
+
+TEXTO = """1. Receber a solicitação de troca de empenho do cliente (CX)
+2. Conferir o pedido e o empenho atual no Protheus (CX)
+3. Verificar a nota fiscal do pedido (Fiscal)
+4. A nota está correta? Sim → 5 / Não → 3
+5. Trocar o empenho e avisar o cliente (CX)
+
+Regras: nunca trocar empenho de pedido já faturado."""
+
+
+def teste_processos(t):
+    print("Processos")
+    INV["cx"] = [{"atividade": "Atender o cliente", "subsetor": "N1", "executores": "Ana Lima"}]
+    b = t.get("/api/fluxo/base").json()
+    ok([s["nome"] for s in b["setores"]] == ["CX", "Fiscal", "Marketplace"] and b["eu"]["admin"], "base: áreas, pessoas e eu")
+    ok(b["atividades"]["cx"][0]["pessoas"] == ["Ana Lima"], "atividade com as pessoas ligadas")
+    r = t.post("/api/fluxo/processos", json={"nome": "Troca de empenho", "dep": "cx", "dono": "Beto Reis", "texto": TEXTO})
+    ok(r.status_code == 200, f"processo novo com texto ({r.status_code} {r.text[:120]})")
+    p = r.json()
+    ok(p["passos"] == 5 and p["fluxo_nos"] >= 7 and p["it"]["codigo"].startswith("IT-PROC-") and p["it"]["versao"] == "1",
+       "o texto virou passos, IT rev. 1 e fluxograma")
+    ok(set(p["raias"]) == {"CX", "Fiscal"}, "passo do Fiscal na raia do Fiscal")
+    ok(p["dono"] == "Beto Reis" and p["area"] == "CX" and p["auto"], "setor dono e responsável gravados; gerado do texto")
+    b = t.get("/api/fluxo/base").json()
+    at = next((a for a in b["atividades"]["cx"] if a["atividade"] == "Troca de empenho"), None)
+    ok(at and at["processo_id"] == p["id"], "o processo entrou na lista de atividades da área (amarrado)")
+    ok(t.post("/api/fluxo/processos", json={"nome": "Troca de empenho", "dep": "cx", "texto": TEXTO}).status_code == 409, "nome repetido recusado")
+    fi = t.get(f"/api/fluxo/processos/{p['id']}").json()
+    ok("Receber a solicitação" in fi["texto"] and fi["texto_de"] == "fonte" and len(fi["passos_it"]) == 5 and "nunca trocar" in (fi["it_dados"]["regras"] + json.dumps(fi["passos_it"], ensure_ascii=False)),
+       "ficha: texto, IT (as regras não se perdem)")
+    # corrigir o texto → refaz
+    r = t.put(f"/api/fluxo/processos/{p['id']}/texto", json={"texto": TEXTO.replace("5. Trocar", "5. Registrar o motivo da troca (CX)\n6. Trocar"), "motivo": "teste"})
+    ok(r.status_code == 200 and r.json()["passos"] == 6 and r.json()["it"]["versao"] == "2", "corrigiu o texto → 6 passos, IT rev. 2")
+    # setor dono → Marketplace (raia acompanha)
+    r = t.put(f"/api/fluxo/processos/{p['id']}", json={"dep": "mkt"})
+    ok(r.status_code == 200 and r.json()["area"] == "Marketplace" and "Marketplace" in r.json()["raias"] and "CX" not in r.json()["raias"],
+       "trocar o setor dono renomeia a raia do dono")
+    # processo feito à mão vira gerado do texto
+    man = criar({"codigo": "PROC-050", "nome": "Manual", "area": "CX", "passos_real": [{"id": "a", "descricao": "Fazer algo", "quem": "CX"}]}, "x")
+    fi = t.get(f"/api/fluxo/processos/{man['id']}").json()
+    ok(fi["texto_de"] == "passos" and "Fazer algo" in fi["texto"], "processo à mão: texto montado dos passos")
+    r = t.put(f"/api/fluxo/processos/{man['id']}/texto", json={"texto": "1. Abrir (CX)\n2. Conferir (Fiscal)\n3. Fechar (CX)"})
+    ok(r.status_code == 200 and r.json()["auto"] and r.json()["passos"] == 3, "salvar texto num processo à mão: passa a ser gerado do texto")
+    return p
+
+
+def teste_atividades(t, p):
+    print("Atividades")
+    r = t.post("/api/fluxo/atividades", json={"dep": "cx", "atividade": "Fechar o caixa", "pessoas": ["Ana Lima", "Beto Reis"]})
+    ok(r.status_code == 200 and any(a["atividade"] == "Fechar o caixa" and a["executores"] == "Ana Lima, Beto Reis" for a in INV["cx"]),
+       "nova atividade com pessoas")
+    ok(t.post("/api/fluxo/atividades", json={"dep": "cx", "atividade": "fechar o CAIXA"}).status_code == 409, "atividade repetida recusada")
+    # a atividade do processo foi para o Marketplace junto com o setor dono
+    ok(any(a["atividade"] == "Troca de empenho" for a in INV.get("mkt", [])), "processo mudou de setor dono → atividade criada na área nova")
+    r = t.put("/api/fluxo/atividades", json={"dep": "mkt", "original": "Troca de empenho", "atividade": "Troca de empenho de pedido", "pessoas": ["Beto Reis"]})
+    reg = next(x for x in PROCS if x["id"] == p["id"])
+    ok(r.status_code == 200 and reg["dados"]["origem"]["atividade"] == "Troca de empenho de pedido", "renomear a atividade leva o processo junto")
+    ok(t.delete("/api/fluxo/atividades", params={"dep": "cx", "atividade": "Fechar o caixa"}).status_code == 200
+       and not any(a["atividade"] == "Fechar o caixa" for a in INV["cx"]), "excluir atividade")
+
+
+def teste_reuniao(t, p):
+    print("Reunião → IA → validação")
+    r = t.post("/api/fluxo/reunioes", json={"titulo": "Alinhamento CX × Fiscal", "data": "2026-12-03", "texto": "Ficou combinado que o Fiscal confere a nota antes; e vamos criar um processo de devolução."})
+    ok(r.status_code == 200, "reunião anotada")
+    rid = r.json()["id"]
+    cod = next(x for x in PROCS if x["id"] == p["id"])["dados"]["codigo"]
+    respostas = iter([json.dumps({"propostas": [
+        {"tipo": "ajuste", "processo": cod, "resumo": "Fiscal confere antes", "mudancas": "o Fiscal confere a nota antes de trocar"},
+        {"tipo": "novo", "nome": "Devolução de pedido", "setor": "Fiscal", "resumo": "processo novo",
+         "texto": "1. Receber a devolução (CX)\n2. Emitir a nota de entrada (Fiscal)\n3. Avisar o cliente (CX)"}]}),
+        "1. Receber a solicitação (CX)\n2. O Fiscal confere a nota antes (Fiscal)\n3. Trocar o empenho (Marketplace)"])
+    FL.ia = lambda sistema, texto, max_tokens=4000: next(respostas)
+    r = t.post(f"/api/fluxo/reunioes/{rid}/analisar")
+    ok(r.status_code == 200 and r.json()["n"] == 2, "a IA propôs 1 ajuste e 1 processo novo")
+    vs = {v["tipo"]: v for v in t.get("/api/fluxo/validacoes").json()["validacoes"]}
+    aj, nv = vs.get("ajuste"), vs.get("novo")
+    ok(aj and aj["status"] == "dono" and aj["dono"]["email"] == "beto@ks", "ajuste vai primeiro ao dono do processo")
+    ok(nv and nv["status"] == "admin", "processo novo vai direto ao administrador")
+    ok("Fiscal confere" in aj["texto_novo"] and "Receber a solicitação" in aj["texto_atual"], "proposta com o texto atual e o novo")
+    r = t.post(f"/api/fluxo/validacoes/{aj['id']}/dono", json={"acao": "aprovar", "obs": "ok"})
+    ok(r.status_code == 200 and r.json()["status"] == "admin", "dono aprovou → vai ao administrador")
+    r = t.post(f"/api/fluxo/validacoes/{aj['id']}/admin", json={"acao": "aplicar"})
+    reg = next(x for x in PROCS if x["id"] == p["id"])
+    ok(r.status_code == 200 and r.json()["status"] == "aplicada" and any("Fiscal confere" in x["descricao"] for x in reg["dados"]["passos_it"])
+       and reg["dados"]["it"]["versao"] == "3", "administrador aplicou → IT rev. 3 com o alinhamento, fluxograma refeito")
+    r = t.post(f"/api/fluxo/validacoes/{nv['id']}/admin", json={"acao": "aplicar", "dep": "fis"})
+    novo = next((x for x in PROCS if x["dados"].get("nome") == "Devolução de pedido"), None)
+    ok(r.status_code == 200 and novo and novo["dados"]["area"] == "Fiscal" and any(a["atividade"] == "Devolução de pedido" for a in INV.get("fis", [])),
+       "processo novo criado no setor escolhido, com a atividade")
+    ok(not [v for v in t.get("/api/fluxo/validacoes").json()["validacoes"]], "nada mais aberto")
+    ok(t.get(f"/api/fluxo/processos/{p['id']}").json()["validacoes"], "a ficha mostra as validações do processo")
+
+
+def teste_excluir(t, p):
+    print("Excluir")
+    reg = next(x for x in PROCS if x["id"] == p["id"])
+    dep, at = reg["dados"]["origem"]["dep"], reg["dados"]["origem"]["atividade"]
+    r = t.delete(f"/api/fluxo/processos/{p['id']}", params={"atividade": 1})
+    ok(r.status_code == 200 and not any(x["id"] == p["id"] for x in PROCS), "processo excluído")
+    ok(not any(a["atividade"] == at for a in INV.get(dep, [])), "e a atividade junto (quando pedido)")
+    fonte = next(a for a in BANCO[A.COL_ART].values() if a.get("titulo") == "Troca de empenho")
+    ok(fonte.get("ativo") and fonte.get("sem_fluxo"), "o texto volta a responder no agente e não vira fluxo de novo")
+
+
+if __name__ == "__main__":
+    t = montar()
+    p = teste_processos(t); teste_atividades(t, p); teste_reuniao(t, p); teste_excluir(t, p)
+    print("\n" + ("TUDO OK ✅" if not FALHAS else f"{len(FALHAS)} FALHA(S) ❌"))
+    sys.exit(1 if FALHAS else 0)
