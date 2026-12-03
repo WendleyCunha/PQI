@@ -531,6 +531,9 @@ function editarAtividade(st, a) {
 // ═══════════════════════════════════════════════════════════════════
 // PROCESSOS
 // ═══════════════════════════════════════════════════════════════════
+function donoCurto(d) { const l = String(d || "").split(/\s*,\s*/).filter(Boolean); if (!l.length) return '<span class="dica">—</span>';
+  const curto = (n) => { const w = n.split(/\s+/); return w.length > 2 ? w[0] + " " + w[w.length - 1] : n; };
+  return esc(l.slice(0, 2).map(curto).join(", ")) + (l.length > 2 ? ` <span class="chip">+${l.length - 2}</span>` : ""); }
 const SIT = { "Sem passos": "am", "Montado pela IA": "ia", "Em levantamento": "p", Validado: "ok" };
 async function vProcessos(palco) {
   migalha([["Processos"]]);
@@ -543,7 +546,7 @@ async function vProcessos(palco) {
       <span class="dir"><input type="search" class="busca-disc" id="prBusca" placeholder="🔍 Buscar…" value="${esc(f.busca)}">${podeProc(2) ? '<button type="button" class="pri" id="prNovo">＋ Novo processo</button>' : ""}</span></div>
     <div class="card tbl-wrap"><table class="t"><thead><tr><th>Código</th><th>Processo</th><th>Setor dono</th><th>Responsável</th><th>Passos</th><th>Fluxograma</th><th>IT</th><th>Situação</th></tr></thead><tbody>
     ${L.map((p) => `<tr class="clic" data-proc="${esc(p.id)}"><td class="mono">${esc(p.codigo)}</td><td><b>${esc(p.nome)}</b>${nrm(p.atividade) !== nrm(p.nome) ? `<div class="dica">atividade: ${esc(p.atividade)}</div>` : ""}</td>
-      <td>${esc(p.area) || '<span class="dica">—</span>'}</td><td>${esc(p.dono) || '<span class="dica">—</span>'}</td><td>${p.passos || '<span class="dica">0</span>'}</td>
+      <td>${esc(p.area) || '<span class="dica">—</span>'}</td><td title="${esc(p.dono)}">${donoCurto(p.dono)}</td><td>${p.passos || '<span class="dica">0</span>'}</td>
       <td>${p.fluxo_nos ? `<span class="chip ok">${p.raias.length} raia(s)</span>` : '<span class="chip am">—</span>'}</td>
       <td class="mono">${esc(p.it.codigo || "—")}${p.it.versao ? ` <span class="dica">rev.${esc(p.it.versao)}</span>` : ""}</td>
       <td><span class="chip ${SIT[p.situacao] || ""}">${esc(p.situacao)}</span></td></tr>`).join("")
