@@ -16,94 +16,114 @@
    Organograma (Pessoas), fluxograma em raias (mapa.html modo peça) e Melhoria Contínua.
    ═══════════════════════════════════════════════════════════════════ */
 :root{
-  --paper:#F3F5F8; --sheet:#FFFFFF; --ink:#18202F; --ink-2:#465166; --ink-3:#7A8599;
-  --rule:#D8DDE6; --rule-2:#EBEEF3; --steel:#2E4A7A; --steel-2:#24406C; --steel-soft:#E3EAF5;
-  --amber:#C98A0B; --amber-soft:#FBF1D9; --ok:#2F7D4F; --ok-soft:#E1F2E7; --bad:#B83232; --bad-soft:#F9E2E2;
-  --prog:#2B63B0; --prog-soft:#E1EBF8; --side:#18243A; --side-ink:#C9D3E4; --side-ink-2:#8695AE; --side-on:#2E4A7A;
-  --sh:0 1px 2px rgba(20,30,50,.06),0 2px 8px rgba(20,30,50,.05);
+  --paper:#EEF0F4; --sheet:#FFFFFF; --ink:#151A24; --ink-2:#454E60; --ink-3:#7A8496;
+  --rule:rgba(20,26,38,.12); --rule-2:rgba(20,26,38,.07); --steel:#2B3444; --steel-2:#151A24; --steel-soft:#E9ECF1;
+  --amber:#B7791F; --amber-soft:#FBF1DE; --ok:#2F7D4F; --ok-soft:#E3F2E8; --bad:#B83232; --bad-soft:#F9E3E3;
+  --prog:#3B5B8F; --prog-soft:#E6ECF5;
+  --side:linear-gradient(180deg,rgba(255,255,255,.92),rgba(246,247,250,.9)); --side-bd:rgba(20,26,38,.08);
+  --side-ink:#2B3240; --side-ink-2:#8A93A5; --side-hover:rgba(20,26,38,.05);
+  --on-bg:linear-gradient(180deg,#3B414E,#1A1E27); --on-ink:#FFFFFF;
+  --vidro:linear-gradient(180deg,rgba(255,255,255,.98),rgba(250,251,253,.96));
+  --brilho:inset 0 1px 0 rgba(255,255,255,.9);
+  --sh:0 1px 2px rgba(20,26,38,.05),0 6px 20px rgba(20,26,38,.06);
+  --pri:linear-gradient(180deg,#3B414E,#1A1E27); --pri-ink:#fff;
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
-    --paper:#10151F; --sheet:#182030; --ink:#E6EAF2; --ink-2:#B4BCCB; --ink-3:#8791A3;
-    --rule:#2D3648; --rule-2:#222A3A; --steel:#8FB0E6; --steel-2:#A9C3EE; --steel-soft:#22304A;
-    --amber:#E8B04A; --amber-soft:#3A2F17; --ok:#6BC28E; --ok-soft:#1D3527; --bad:#EE8080; --bad-soft:#3E2020;
-    --prog:#7FA9EA; --prog-soft:#1E2E48; --side:#0C111A; --side-ink:#C9D3E4; --side-ink-2:#7D8BA3; --side-on:#22304A;
-    --sh:0 1px 2px rgba(0,0,0,.3);
+    --paper:#0C0F15; --sheet:#151A23; --ink:#E9ECF2; --ink-2:#B6BDCB; --ink-3:#8590A3;
+    --rule:rgba(255,255,255,.1); --rule-2:rgba(255,255,255,.06); --steel:#DDE3EE; --steel-2:#FFFFFF; --steel-soft:rgba(255,255,255,.07);
+    --amber:#E5B25A; --amber-soft:rgba(229,178,90,.13); --ok:#6BC28E; --ok-soft:rgba(107,194,142,.13); --bad:#EE8080; --bad-soft:rgba(238,128,128,.13);
+    --prog:#9DB6E0; --prog-soft:rgba(157,182,224,.12);
+    --side:linear-gradient(180deg,#161B24,#10141B); --side-bd:rgba(255,255,255,.07);
+    --side-ink:#D3D9E4; --side-ink-2:#7F8A9D; --side-hover:rgba(255,255,255,.05);
+    --on-bg:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,.06)); --on-ink:#FFFFFF;
+    --vidro:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.015)),#151A23;
+    --brilho:inset 0 1px 0 rgba(255,255,255,.07);
+    --sh:0 1px 2px rgba(0,0,0,.35),0 8px 24px rgba(0,0,0,.25);
+    --pri:linear-gradient(180deg,#F4F6FA,#C9CFDA); --pri-ink:#11151C;
   }
 }
 :root[data-theme="dark"]{
-  --paper:#10151F; --sheet:#182030; --ink:#E6EAF2; --ink-2:#B4BCCB; --ink-3:#8791A3;
-  --rule:#2D3648; --rule-2:#222A3A; --steel:#8FB0E6; --steel-2:#A9C3EE; --steel-soft:#22304A;
-  --amber:#E8B04A; --amber-soft:#3A2F17; --ok:#6BC28E; --ok-soft:#1D3527; --bad:#EE8080; --bad-soft:#3E2020;
-  --prog:#7FA9EA; --prog-soft:#1E2E48; --side:#0C111A; --side-ink:#C9D3E4; --side-ink-2:#7D8BA3; --side-on:#22304A;
-  --sh:0 1px 2px rgba(0,0,0,.3);
+  --paper:#0C0F15; --sheet:#151A23; --ink:#E9ECF2; --ink-2:#B6BDCB; --ink-3:#8590A3;
+  --rule:rgba(255,255,255,.1); --rule-2:rgba(255,255,255,.06); --steel:#DDE3EE; --steel-2:#FFFFFF; --steel-soft:rgba(255,255,255,.07);
+  --amber:#E5B25A; --amber-soft:rgba(229,178,90,.13); --ok:#6BC28E; --ok-soft:rgba(107,194,142,.13); --bad:#EE8080; --bad-soft:rgba(238,128,128,.13);
+  --prog:#9DB6E0; --prog-soft:rgba(157,182,224,.12);
+  --side:linear-gradient(180deg,#161B24,#10141B); --side-bd:rgba(255,255,255,.07);
+  --side-ink:#D3D9E4; --side-ink-2:#7F8A9D; --side-hover:rgba(255,255,255,.05);
+  --on-bg:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,.06)); --on-ink:#FFFFFF;
+  --vidro:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.015)),#151A23;
+  --brilho:inset 0 1px 0 rgba(255,255,255,.07);
+  --sh:0 1px 2px rgba(0,0,0,.35),0 8px 24px rgba(0,0,0,.25);
+  --pri:linear-gradient(180deg,#F4F6FA,#C9CFDA); --pri-ink:#11151C;
 }
 *,*::before,*::after{box-sizing:border-box}
 html,body{margin:0;height:100%}
-body{background:var(--paper);color:var(--ink);font:14.5px/1.5 "IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;overflow:hidden}
+body{background:radial-gradient(1200px 500px at 70% -10%,rgba(255,255,255,.55),transparent 60%),var(--paper);color:var(--ink);font:14.5px/1.5 "IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;overflow:hidden}
 h1,h2,h3,.cond{font-family:"IBM Plex Sans Condensed","Arial Narrow","IBM Plex Sans",system-ui,sans-serif;margin:0}
 .mono{font-family:"IBM Plex Mono",ui-monospace,monospace;font-size:12.5px}
 button,select,input,textarea{font:inherit;color:inherit}
-button{font-weight:500;border:1px solid var(--rule);background:var(--sheet);color:var(--ink);padding:8px 13px;border-radius:7px;cursor:pointer;line-height:1.1;white-space:nowrap}
-button:hover{border-color:var(--ink-3)}
+button{font-weight:500;border:1px solid var(--rule);background:var(--vidro);color:var(--ink);padding:8px 13px;border-radius:9px;cursor:pointer;line-height:1.1;white-space:nowrap;box-shadow:var(--brilho),0 1px 2px rgba(20,26,38,.06);transition:border-color .15s,filter .15s}
+button:hover{border-color:color-mix(in srgb,var(--ink) 30%,transparent)}
 button:disabled{opacity:.5;cursor:not-allowed}
-button.pri{background:var(--steel);border-color:var(--steel);color:#fff}
-:root[data-theme="dark"] button.pri{color:#0C111A}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) button.pri{color:#0C111A}}
-button.pri:hover{background:var(--steel-2)}
-button.ok{background:var(--ok);border-color:var(--ok);color:#fff}
+button.pri{background:var(--pri);border-color:transparent;color:var(--pri-ink);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 3px 10px rgba(20,26,38,.2)}
+button.pri:hover{filter:brightness(1.12)}
+button.ok{background:linear-gradient(180deg,#3E9363,#2A7049);border-color:transparent;color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 3px 10px rgba(30,90,55,.2)}
 button.bad{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,var(--rule))}
 button.sm{padding:5px 9px;font-size:13px;border-radius:6px}
-button.lnk{border:0;background:none;padding:2px 4px;color:var(--prog);text-decoration:underline;text-underline-offset:2px}
+button.lnk{border:0;background:none;box-shadow:none;padding:2px 4px;color:var(--prog);text-decoration:underline;text-underline-offset:2px}
 button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--amber);outline-offset:1px}
-input,select,textarea{background:var(--sheet);border:1px solid var(--rule);border-radius:7px;padding:8px 10px;width:100%}
+input,select,textarea{background:var(--sheet);border:1px solid var(--rule);border-radius:9px;padding:8px 10px;width:100%;box-shadow:inset 0 1px 2px rgba(20,26,38,.04)}
 textarea{resize:vertical;min-height:90px;line-height:1.45}
 label.f{display:block;margin-top:12px;font-size:13px;font-weight:600;color:var(--ink-2)}
 label.f>input,label.f>select,label.f>textarea{margin-top:4px;font-weight:400;color:var(--ink)}
 .dica{font-size:12.5px;color:var(--ink-3);font-weight:400}
 a{color:var(--prog)}
 
-/* casca */
-.app{display:grid;grid-template-columns:232px 1fr;height:100vh}
-.side{background:var(--side);color:var(--side-ink);display:flex;flex-direction:column;min-height:0}
-.marca{display:flex;align-items:center;gap:10px;padding:16px 16px 12px}
-.marca .lg{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,#3E6AB0,#2E4A7A);display:grid;place-items:center;font-size:18px;flex:none}
-.marca b{display:block;font:700 17px "IBM Plex Sans Condensed",sans-serif;color:#fff;letter-spacing:.2px}
+/* casca — menu lateral recolhível (fica oculto de verdade) */
+.app{display:grid;grid-template-columns:236px 1fr;height:100vh;transition:grid-template-columns .22s ease}
+.app.recolhida{grid-template-columns:0 1fr}
+.app.recolhida .side{visibility:hidden;border:0}
+.side{background:var(--side);color:var(--side-ink);display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden;border-right:1px solid var(--side-bd);box-shadow:4px 0 24px rgba(20,26,38,.05);backdrop-filter:blur(14px)}
+.marca{display:flex;align-items:center;gap:10px;padding:16px 16px 10px;white-space:nowrap}
+.marca .lg{width:34px;height:34px;border-radius:10px;background:var(--on-bg);display:grid;place-items:center;font-size:17px;flex:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 3px 10px rgba(20,26,38,.18)}
+.marca b{display:block;font:700 17px "IBM Plex Sans Condensed",sans-serif;color:var(--ink);letter-spacing:.2px}
 .marca small{display:block;font-size:11.5px;color:var(--side-ink-2)}
-.nav{flex:1;overflow:auto;padding:6px 10px 12px}
-.nav .grp{font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--side-ink-2);padding:14px 10px 5px}
-.nav button{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;color:var(--side-ink);padding:8px 10px;border-radius:7px;font-weight:500;text-align:left}
-.nav button:hover{background:rgba(255,255,255,.06)}
-.nav button.on{background:var(--side-on);color:#fff}
-.nav button svg{width:17px;height:17px;flex:none;opacity:.9}
+.marca .x{margin-left:auto;border:0;background:none;box-shadow:none;color:var(--side-ink-2);padding:6px 7px;border-radius:8px}
+.marca .x:hover{background:var(--side-hover);color:var(--ink)}
+.nav{flex:1;overflow:auto;padding:4px 10px 12px;scrollbar-width:thin}
+.nav .grp{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--side-ink-2);padding:14px 10px 5px;white-space:nowrap}
+.nav button{display:flex;align-items:center;gap:10px;width:100%;border:1px solid transparent;background:none;box-shadow:none;color:var(--side-ink);padding:8px 10px;border-radius:10px;font-weight:500;text-align:left;margin:1px 0}
+.nav button:hover{background:var(--side-hover)}
+.nav button.on{background:var(--on-bg);color:var(--on-ink);border-color:rgba(255,255,255,.08);box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 4px 14px rgba(20,26,38,.18)}
+.nav button svg{width:17px;height:17px;flex:none;opacity:.85}
 .nav button .n{margin-left:auto;font-size:11px;background:var(--amber);color:#1b1b1b;border-radius:999px;padding:1px 7px;font-weight:600}
-.nav button[disabled]{opacity:.35}
-.side-pe{padding:10px 14px 14px;border-top:1px solid rgba(255,255,255,.07);font-size:12px;color:var(--side-ink-2);display:flex;align-items:center;gap:8px}
-.side-pe button{border-color:rgba(255,255,255,.15);background:none;color:var(--side-ink);padding:5px 8px;font-size:12px;margin-left:auto}
+.side-pe{padding:10px 14px 14px;border-top:1px solid var(--side-bd);font-size:12px;color:var(--side-ink-2);display:flex;align-items:center;gap:8px;white-space:nowrap}
+.side-pe button{padding:5px 9px;font-size:12px;margin-left:auto}
 .main{display:flex;flex-direction:column;min-width:0;min-height:0}
-.topo{flex:none;display:flex;align-items:center;gap:12px;padding:12px 24px;border-bottom:1px solid var(--rule);background:var(--sheet)}
-.topo .menu{display:none;padding:6px 9px}
+.topo{flex:none;display:flex;align-items:center;gap:12px;padding:10px 22px;border-bottom:1px solid var(--rule);background:var(--vidro);box-shadow:var(--brilho);backdrop-filter:blur(12px)}
+.topo .menu{display:inline-flex;align-items:center;justify-content:center;padding:7px 8px;border-radius:9px}
+.topo .menu svg{width:18px;height:18px}
 .migalha{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink-3);min-width:0}
 .migalha b{color:var(--ink);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.migalha button{border:0;background:none;padding:2px 3px;color:var(--ink-3)}
-.migalha button:hover{color:var(--prog)}
+.migalha button{border:0;background:none;box-shadow:none;padding:2px 3px;color:var(--ink-3)}
+.migalha button:hover{color:var(--ink)}
 .topo .acoes{margin-left:auto;display:flex;gap:8px;align-items:center}
 .palco{flex:1;overflow:auto;min-height:0}
 .palco.frame{overflow:hidden;display:flex;flex-direction:column}
-.pg{padding:22px 24px 60px;max-width:1280px}
+.pg{padding:22px 26px 60px;max-width:1280px}
 .pg-cab{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;margin-bottom:16px}
-.pg-cab h1{font-size:25px;line-height:1.15}
+.pg-cab h1{font-size:26px;line-height:1.15;letter-spacing:-.2px}
 .pg-cab p{margin:3px 0 0;color:var(--ink-3);font-size:13.5px}
 .pg-cab .acoes{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
 iframe.cheio{flex:1;width:100%;border:0;background:var(--paper)}
 
 /* blocos */
-.card{background:var(--sheet);border:1px solid var(--rule);border-radius:10px;box-shadow:var(--sh)}
+.card{background:var(--vidro);border:1px solid var(--rule);border-radius:14px;box-shadow:var(--brilho),var(--sh)}
 .card>h3{font-size:15px;padding:13px 16px;border-bottom:1px solid var(--rule-2);display:flex;align-items:center;gap:8px}
 .card>h3 .ac{margin-left:auto;display:flex;gap:6px}
 .card .cp{padding:14px 16px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
-.kpi{background:var(--sheet);border:1px solid var(--rule);border-radius:10px;padding:14px 16px;box-shadow:var(--sh);text-align:left}
+.kpi{background:var(--vidro);border:1px solid var(--rule);border-radius:14px;padding:15px 17px;box-shadow:var(--brilho),var(--sh);text-align:left}
 button.kpi{display:block;width:100%;white-space:normal}
 .kpi b{display:block;font:700 28px/1.05 "IBM Plex Sans Condensed",sans-serif}
 .kpi span{font-size:12.5px;color:var(--ink-3)}
@@ -121,7 +141,7 @@ button.kpi{display:block;width:100%;white-space:normal}
 .chip.ia{background:var(--prog-soft);color:var(--prog)}
 .tabs-area{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
 .tabs-area button{border-radius:999px;padding:6px 12px;font-size:13px}
-.tabs-area button.on{background:var(--steel);border-color:var(--steel);color:#fff}
+.tabs-area button.on{background:var(--pri);border-color:transparent;color:var(--pri-ink);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 3px 10px rgba(20,26,38,.18)}
 .tabs-area button .n{opacity:.7;margin-left:4px;font-size:11.5px}
 table.t{width:100%;border-collapse:collapse;font-size:13.5px}
 table.t th{text-align:left;font-size:11.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-3);font-weight:600;padding:9px 12px;border-bottom:1px solid var(--rule);background:var(--paper);position:sticky;top:0}
@@ -138,15 +158,15 @@ table.t tr.clic:hover td{background:var(--steel-soft)}
 .lst li:last-child{border-bottom:0}
 
 /* ficha do processo */
-.ficha-cab{background:var(--sheet);border-bottom:1px solid var(--rule);padding:16px 24px 0}
+.ficha-cab{background:var(--vidro);border-bottom:1px solid var(--rule);padding:16px 24px 0;box-shadow:var(--brilho)}
 .ficha-cab .l1{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap}
 .ficha-cab h1{font-size:24px;line-height:1.15}
 .ficha-cab .cod{font:600 12.5px "IBM Plex Mono",monospace;color:var(--steel);background:var(--steel-soft);padding:3px 8px;border-radius:5px;margin-top:4px}
 .ficha-cab .meta{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 12px;font-size:13px;color:var(--ink-3);align-items:center}
 .ficha-cab .acoes{margin-left:auto;display:flex;gap:8px}
 .abas{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none}
-.abas button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;padding:10px 14px;color:var(--ink-2)}
-.abas button.on{border-bottom-color:var(--steel);color:var(--ink);font-weight:600}
+.abas button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;box-shadow:none;padding:10px 14px;color:var(--ink-2)}
+.abas button.on{border-bottom-color:var(--ink);color:var(--ink);font-weight:600}
 .abas button .n{font-size:11px;background:var(--rule-2);border-radius:99px;padding:1px 6px;margin-left:5px}
 .duas{display:grid;grid-template-columns:1.15fr 1fr;gap:16px}
 textarea.texto{min-height:440px;font-size:14px}
@@ -171,7 +191,7 @@ textarea.texto{min-height:440px;font-size:14px}
 /* reuniões / validações */
 .reu{display:grid;grid-template-columns:300px 1fr;gap:16px;align-items:start}
 .reu-l{max-height:calc(100vh - 190px);overflow:auto}
-.reu-it{display:block;width:100%;text-align:left;white-space:normal;border:0;border-bottom:1px solid var(--rule-2);border-radius:0;padding:11px 14px;background:none}
+.reu-it{display:block;width:100%;text-align:left;white-space:normal;border:0;border-bottom:1px solid var(--rule-2);border-radius:0;padding:11px 14px;background:none;box-shadow:none}
 .reu-it.on{background:var(--steel-soft)}
 .reu-it b{display:block;font-size:14px}
 .reu-it small{color:var(--ink-3)}
@@ -184,12 +204,12 @@ textarea.texto{min-height:440px;font-size:14px}
 .diff del{background:var(--bad-soft);text-decoration:line-through;display:block;opacity:.8}
 
 /* modal */
-dialog{border:1px solid var(--rule);border-radius:12px;padding:0;background:var(--sheet);color:var(--ink);width:min(680px,94vw);box-shadow:0 20px 60px rgba(0,0,0,.25)}
+dialog{border:1px solid var(--rule);border-radius:16px;padding:0;background:var(--sheet);color:var(--ink);width:min(680px,94vw);box-shadow:0 20px 60px rgba(0,0,0,.25)}
 dialog.largo{width:min(980px,96vw)}
 dialog::backdrop{background:rgba(15,20,30,.45)}
 dialog .mh{display:flex;align-items:center;gap:8px;padding:14px 18px;border-bottom:1px solid var(--rule-2)}
 dialog .mh h3{font-size:17px}
-dialog .mh .x{margin-left:auto;border:0;background:none;font-size:18px;padding:2px 6px;color:var(--ink-3)}
+dialog .mh .x{margin-left:auto;border:0;background:none;box-shadow:none;font-size:18px;padding:2px 6px;color:var(--ink-3)}
 dialog .mb{padding:4px 18px 16px;max-height:72vh;overflow:auto}
 dialog .mf{display:flex;gap:8px;justify-content:flex-end;padding:12px 18px;border-top:1px solid var(--rule-2);background:var(--paper);border-radius:0 0 12px 12px}
 .erro{color:var(--bad);font-size:13px;margin-top:8px;min-height:1em}
@@ -208,10 +228,9 @@ dialog .mf{display:flex;gap:8px;justify-content:flex-end;padding:12px 18px;borde
   .grade2,.duas,.reu,.diff{grid-template-columns:1fr}
 }
 @media (max-width:760px){
-  .app{grid-template-columns:1fr}
-  .side{position:fixed;inset:0 auto 0 0;width:250px;z-index:50;transform:translateX(-100%);transition:transform .2s}
+  .app,.app.recolhida{grid-template-columns:1fr}
+  .side,.app.recolhida .side{position:fixed;inset:0 auto 0 0;width:250px;z-index:50;transform:translateX(-100%);transition:transform .2s;visibility:visible;background:var(--sheet)}
   .side.aberta{transform:none;box-shadow:0 0 40px rgba(0,0,0,.4)}
-  .topo .menu{display:inline-block}
   .topo{padding:10px 14px}
   .pg{padding:16px 14px 50px}
   .ficha-cab{padding:12px 14px 0}
@@ -224,12 +243,12 @@ dialog .mf{display:flex;gap:8px;justify-content:flex-end;padding:12px 18px;borde
 <body>
 <div class="app">
   <aside class="side" id="side">
-    <div class="marca"><div class="lg">🧭</div><div><b>Fluxo interno</b><small>como a empresa funciona</small></div></div>
+    <div class="marca"><div class="lg">🧭</div><div><b>Fluxo interno</b><small>como a empresa funciona</small></div><button type="button" class="x" id="btnRecolher" title="Ocultar o menu" aria-label="Ocultar o menu"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16M15 10l-2 2 2 2"/></svg></button></div>
     <nav class="nav" id="nav" aria-label="Fluxo interno"></nav>
     <div class="side-pe"><span id="euNome"></span><button type="button" id="btnTema" title="Tema claro/escuro">Tema</button></div>
   </aside>
   <main class="main">
-    <div class="topo"><button type="button" class="menu" id="btnMenu" aria-label="Menu">☰</button><div class="migalha" id="migalha"></div><div class="acoes" id="topoAcoes"></div></div>
+    <div class="topo"><button type="button" class="menu" id="btnMenu" aria-label="Mostrar/ocultar o menu" title="Mostrar/ocultar o menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16"/></svg></button><div class="migalha" id="migalha"></div><div class="acoes" id="topoAcoes"></div></div>
     <div class="palco" id="palco"><div class="carregando"><span class="spin"></span>Carregando o Fluxo interno…</div></div>
   </main>
 </div>
@@ -300,7 +319,7 @@ function htmlPick(id, marcadas, depPrimeiro) {
   grupos.push([st ? "Outros setores" : "Pessoas", todas.filter((p) => !st || p.dep !== st.id)]);
   const extras = (marcadas || []).filter((n) => !todas.some((p) => nrm(p.nome) === nrm(n)));
   return `<input type="search" placeholder="Buscar pessoa…" data-pkb="${id}" style="margin-top:4px"><div class="pick" id="${id}">
-    ${extras.length ? `<div class="g">Já ligadas</div>` + extras.map((n) => `<label><input type="checkbox" value="${esc(n)}" checked>${esc(n)}</label>`).join("") : ""}
+    ${extras.length ? `<div class="g">Já incluídas</div>` + extras.map((n) => `<label><input type="checkbox" value="${esc(n)}" checked>${esc(n)}</label>`).join("") : ""}
     ${grupos.filter((g) => g[1].length).map(([t, l]) => `<div class="g">${esc(t)}</div>` + l.map((p) => `<label data-busca="${esc(nrm(p.nome + " " + p.cargo + " " + p.setor + " " + p.subsetor))}"><input type="checkbox" value="${esc(p.nome)}" ${sel.has(nrm(p.nome)) ? "checked" : ""}>${esc(p.nome)}<small>${esc([p.cargo, p.subsetor || p.setor].filter(Boolean).join(" · "))}</small></label>`).join("")).join("")}
     ${!todas.length ? '<p class="dica" style="padding:8px 10px">Ninguém cadastrado ainda — cadastre em <b>Pessoas</b>.</p>' : ""}</div>`;
 }
@@ -350,7 +369,12 @@ async function render() {
 }
 async function recarregarBase() { S.base = await api("/api/fluxo/base"); $("#euNome").textContent = S.base.eu.nome || ""; desenharMenu(); }
 window.addEventListener("hashchange", render);
-$("#btnMenu").onclick = () => $("#side").classList.toggle("aberta");
+// [v8.1] menu lateral: recolhe (fica oculto) e expande; no celular abre por cima
+const celular = () => matchMedia("(max-width:760px)").matches;
+function recolher(sim) { $(".app").classList.toggle("recolhida", sim); try { localStorage.setItem("pqi_fi_menu", sim ? "0" : "1"); } catch (_) {} }
+try { if (localStorage.getItem("pqi_fi_menu") === "0") $(".app").classList.add("recolhida"); } catch (_) {}
+$("#btnMenu").onclick = () => { if (celular()) $("#side").classList.toggle("aberta"); else recolher(!$(".app").classList.contains("recolhida")); };
+$("#btnRecolher").onclick = () => { if (celular()) $("#side").classList.remove("aberta"); else recolher(true); };
 
 // tema único (vale para as telas abertas aqui dentro)
 function temaAtual() { return document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); }
@@ -688,14 +712,22 @@ async function vReunioes(palco) {
       <div class="card"><h3>${S.reuSel === "nova" ? "Nova anotação" : "📝 " + esc(r.titulo)}${S.reuSel !== "nova" && podeProc(3) ? '<span class="ac"><button type="button" class="sm bad" id="rExcl">Excluir</button></span>' : ""}</h3><div class="cp">
         <div style="display:grid;grid-template-columns:2fr 1fr;gap:12px"><label class="f" style="margin-top:0">Assunto *<input id="rTit" maxlength="160" value="${esc(r.titulo)}" placeholder="Ex.: Alinhamento CX × Fiscal — devoluções Magalu"></label>
           <label class="f" style="margin-top:0">Data<input type="date" id="rData" value="${esc(r.data || "")}"></label></div>
-        <label class="f">Participantes<input id="rPart" value="${esc(r.participantes || "")}" placeholder="Quem estava"></label>
+        <label class="f">Participantes <span class="dica">— busque no organograma ou inclua quem é de fora</span>${htmlPick("rPk", String(r.participantes || "").split(/\s*[,;]\s*/).filter(Boolean), "")}</label>
+        <div style="display:flex;gap:8px;margin-top:6px"><input id="rFora" maxlength="80" placeholder="Pessoa de fora do organograma (ex.: João — Transportadora X)"><button type="button" id="rForaAdd">＋ Incluir</button></div>
         <label class="f">O que ficou alinhado<textarea id="rTx" style="min-height:300px" placeholder="Anote do seu jeito: decisões, mudanças de processo, responsáveis, prazos, processos novos que surgiram…">${esc(r.texto || "")}</textarea></label>
         ${podeProc(2) ? `<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button type="button" id="rSalvar">Salvar anotação</button><button type="button" class="pri" id="rIA">🧠 Salvar e pedir à IA o que muda</button></div>` : ""}
         ${props ? `<div class="aviso info" style="margin-top:14px">A IA gerou ${r.propostas.length} proposta(s) em ${esc(dataBR(r.analisada_em))}. <button type="button" class="lnk" id="rVer">Ver em Validações</button></div>` : r.status === "analisada" ? '<div class="aviso" style="margin-top:14px">A IA não encontrou mudança de processo nesta anotação.</div>' : ""}
       </div></div></div></div>`;
   $$("[data-r]", palco).forEach((b) => (b.onclick = () => { S.reuSel = b.dataset.r; render(); }));
   const nv = $("#rNova", palco); if (nv) nv.onclick = () => { S.reuSel = "nova"; render(); };
-  const corpo = () => ({ titulo: $("#rTit").value, data: $("#rData").value, participantes: $("#rPart").value, setores: [], texto: $("#rTx").value });
+  ligarPick("rPk");
+  const addFora = () => { const i = $("#rFora", palco), n = i.value.trim(); if (!n) return;
+    const box = $("#rPk", palco); if ($$("input", box).some((c) => nrm(c.value) === nrm(n))) { $$("input", box).find((c) => nrm(c.value) === nrm(n)).checked = true; i.value = ""; return; }
+    const g = box.querySelector(".g.fora") || (() => { const d = document.createElement("div"); d.className = "g fora"; d.textContent = "De fora do organograma"; box.prepend(d); return d; })();
+    const l = document.createElement("label"); l.innerHTML = `<input type="checkbox" value="${esc(n)}" checked>${esc(n)}<small>de fora</small>`; g.after(l); i.value = ""; i.focus(); };
+  const bf = $("#rForaAdd", palco); if (bf) bf.onclick = addFora;
+  const rf = $("#rFora", palco); if (rf) rf.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); addFora(); } };
+  const corpo = () => ({ titulo: $("#rTit").value, data: $("#rData").value, participantes: lerPick("rPk").join(", "), setores: [], texto: $("#rTx").value });
   const salvar = async () => { const c = corpo(); if (!c.titulo.trim()) throw new Error("Dê um assunto à reunião.");
     const x = S.reuSel === "nova" ? await api("/api/fluxo/reunioes", "POST", c) : await api(`/api/fluxo/reunioes/${encodeURIComponent(S.reuSel)}`, "PUT", c); S.reuSel = x.id; return x; };
   const sv = $("#rSalvar", palco); if (sv) sv.onclick = async () => { try { await salvar(); toast("Anotação salva"); render(); } catch (e) { toast(e.message); } };
