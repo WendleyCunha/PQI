@@ -400,7 +400,7 @@ textarea.ag-f{min-height:130px;resize:vertical}
           <details class="ag-resp"><summary>👁 Ver a resposta do agente</summary><ol class="ag-dica" style="padding-left:20px;margin:6px 0">${(a.resposta || []).map(x => '<li>' + esc(x) + '</li>').join('')}</ol></details>
           ${a.processo ? noMapa(a.processo) : `<div class="ag-bt" style="margin:0"><button type="button" class="ag-b1" data-cp="a${i}">📥 Importar para a IT</button><button type="button" class="ag-b2" data-des="${i}">Desativar</button></div>`}
           <div class="ag-slot"></div></div>`).join('') : '<div class="ag-vz">Todo artigo do agente já é IT do Mapa 🎉</div>'}</div>`;
-    const abrirMapa = id => { if (typeof window.PQI_ABRIR_PROCESSO === 'function' && window.PQI_ABRIR_PROCESSO(id, 'tobe')) fechar(); else toast('Abra o Fluxo interno pelo Painel.'); };
+    const abrirMapa = id => { if (typeof window.PQI_ABRIR_PROCESSO === 'function' && window.PQI_ABRIR_PROCESSO(id, 'fluxo')) fechar(); else toast('Abra o Fluxo interno pelo Painel.'); };
     cc().querySelectorAll('[data-ir]').forEach(b => b.addEventListener('click', () => abrirMapa(b.dataset.ir)));
     cc().querySelectorAll('[data-cp]').forEach(b => b.addEventListener('click', () => {
       const ehArt = b.dataset.cp[0] === 'a', item = ehArt ? arts[+b.dataset.cp.slice(1)] : perg[+b.dataset.cp.slice(1)];
@@ -459,7 +459,8 @@ textarea.ag-f{min-height:130px;resize:vertical}
       <div class="ag-cx"><h5>Artigos (${ARTS.length})</h5><button type="button" class="ag-b1" id="agNovo" style="margin-bottom:8px">+ Novo artigo</button>${lista}</div>
       ${doMapa ? `<div class="ag-cx"><h5>🔗 ${esc(a.titulo)}</h5>${deP}
         <div class="ag-dica" style="margin-bottom:8px"><b>Este artigo é a IT de Processos</b> (${esc((a.origem || {}).codigo || '')}). Ele é montado sozinho a partir dos passos, das regras e do fluxograma — e muda junto a cada alteração no Mapa. Para corrigir, edite a IT: o fluxograma e o agente acompanham.</div>
-        <div class="ag-bt"><button type="button" class="ag-b1" id="fMapa">✎ Editar no Mapa (IT + fluxograma)</button><button type="button" class="ag-b2" id="fTestar">Testar na conversa</button></div>
+        ${(a.origem || {}).fonte_artigo_id ? `<div class="ag-dica" style="margin-bottom:8px">📝 Este processo foi montado a partir de um texto da base. <b>Corrija o texto</b> e tudo se refaz sozinho: IT, como é feito hoje e fluxograma.</div>` : ''}
+        <div class="ag-bt">${(a.origem || {}).fonte_artigo_id ? '<button type="button" class="ag-b1" id="fFonte">✎ Editar o texto do processo</button>' : ''}<button type="button" class="${(a.origem || {}).fonte_artigo_id ? 'ag-b2' : 'ag-b1'}" id="fMapa">Abrir no Fluxo interno</button><button type="button" class="ag-b2" id="fTestar">Testar na conversa</button><button type="button" class="ag-b2" id="fExcl" title="Apaga o processo e o fluxograma. O texto volta a responder no agente.">🗑 Excluir o processo</button></div>
         <label>O que o agente responde hoje</label><ol class="ag-dica" style="padding-left:20px">${(a.passos || []).map(x => '<li>' + esc(x) + '</li>').join('')}</ol></div>` :
       `<div class="ag-cx"><h5>${a && a.id ? 'Editar artigo' : 'Novo artigo'}</h5>${deP}
         <label>Título — como as pessoas perguntariam</label><input class="ag-f" id="fT" maxlength="160" value="${esc(a ? a.titulo || '' : '')}" placeholder="Ex.: Como importar a carteira do dia">
@@ -468,7 +469,9 @@ textarea.ag-f{min-height:130px;resize:vertical}
         <div class="ag-dica">O agente responde só com o que estiver aqui. Escreva como explicaria para alguém novo.</div>
         <label>Palavras que as pessoas usam para perguntar isso</label><input class="ag-f" id="fK" value="${esc(a ? a.palavras || '' : '')}" placeholder="importar, planilha, BI, pedidos em aberto…">
         ${a && a.id ? '<label>O que mudou? (vai para o histórico)</label><input class="ag-f" id="fM" maxlength="300" placeholder="Ex.: incluí o caso de Compras sem data">' : ''}
-        <label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" id="fA" ${!a || a.ativo !== false ? 'checked' : ''}> Ativo (o agente usa este artigo)</label>
+        ${a && a.virou_processo ? `<div class="ag-dica" style="margin:8px 0">🔗 Este texto gera um processo no Fluxo interno. <b>Ao salvar, a IT (nova revisão), o "como é feito hoje" e o fluxograma são refeitos sozinhos.</b> O agente responde pela IT do processo.</div>` : ''}
+        ${a && a.virou_processo ? '' : `<label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" id="fA" ${!a || a.ativo !== false ? 'checked' : ''}> Ativo (o agente usa este artigo)</label>`}
+        <label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" id="fFx" ${!a || a.fluxo !== false ? 'checked' : ''}> Virar processo no Fluxo interno (IT + fluxograma) — se for um processo de verdade</label>
         <div class="ag-bt"><button type="button" class="ag-b1" id="fSalvar">${a && a.id ? 'Salvar nova versão' : 'Salvar artigo'}</button>
           ${a && a.id ? '<button type="button" class="ag-b2" id="fTestar">Testar na conversa</button>' : ''}
           ${PEND_ATUAL ? '<button type="button" class="ag-b2" id="fCancP">Cancelar</button>' : ''}</div>
@@ -478,8 +481,19 @@ textarea.ag-f{min-height:130px;resize:vertical}
     const cancP = cc().querySelector('#fCancP'); if (cancP) cancP.addEventListener('click', () => { PEND_ATUAL = null; irAba('pen'); rPen(); });
     const testar = cc().querySelector('#fTestar'); if (testar) testar.addEventListener('click', () => { modoChat(); perguntar(a.titulo); });
     const noMapa = cc().querySelector('#fMapa'); if (noMapa) noMapa.addEventListener('click', () => {
-      const ok = typeof window.PQI_ABRIR_PROCESSO === 'function' && window.PQI_ABRIR_PROCESSO((a.origem || {}).processo_id || String(a.id).replace(/^mapa-/, ''), 'tobe');
+      const ok = typeof window.PQI_ABRIR_PROCESSO === 'function' && window.PQI_ABRIR_PROCESSO((a.origem || {}).processo_id || String(a.id).replace(/^mapa-/, ''), 'fluxo');
       if (ok) fechar(); else toast('Abra o Fluxo interno pelo Painel para editar este processo.');
+    });
+    const fFonte = cc().querySelector('#fFonte'); if (fFonte) fFonte.addEventListener('click', () => {
+      const src = ARTS.find(x => x.id === a.origem.fonte_artigo_id); if (!src) { toast('Texto de origem não encontrado.'); return; }
+      SEL = src.id; rArt(src);
+    });
+    const fExcl = cc().querySelector('#fExcl'); if (fExcl) fExcl.addEventListener('click', async () => {
+      const pid = (a.origem || {}).processo_id || String(a.id).replace(/^mapa-/, '');
+      if (!confirm(`Excluir o processo ${(a.origem || {}).codigo || ''} e o fluxograma dele?\n\nO texto da base volta a responder no agente e não vira fluxograma de novo sozinho. Dá para restaurar em Processos › Excluídos.`)) return;
+      try { const r = await fetch('/api/mapa/processos/' + encodeURIComponent(pid), { method: 'DELETE', credentials: 'same-origin' });
+        if (!r.ok) throw new Error('Não consegui excluir (' + r.status + ').');
+        toast('Processo excluído'); SEL = null; rArt(); } catch (e) { toast(e.message); }
     });
     if (doMapa) return;
     cc().querySelectorAll('[data-v]').forEach(b => b.addEventListener('click', async () => {
@@ -490,7 +504,8 @@ textarea.ag-f{min-height:130px;resize:vertical}
       const corpo = {
         titulo: cc().querySelector('#fT').value, setor: cc().querySelector('#fS').value,
         passos: cc().querySelector('#fP').value.split('\n').map(x => x.trim()).filter(Boolean),
-        palavras: cc().querySelector('#fK').value, ativo: cc().querySelector('#fA').checked,
+        palavras: cc().querySelector('#fK').value, ativo: cc().querySelector('#fA') ? cc().querySelector('#fA').checked : a.ativo !== false,
+        fluxo: cc().querySelector('#fFx').checked,
         pendencia_id: PEND_ATUAL ? PEND_ATUAL.id : null, motivo: (cc().querySelector('#fM') || {}).value || null,
       };
       ev.target.disabled = true; cc().querySelector('#fErro').textContent = '';
@@ -498,7 +513,7 @@ textarea.ag-f{min-height:130px;resize:vertical}
         const salvo = a && a.id ? await api('/artigos/' + encodeURIComponent(a.id), 'PUT', corpo) : await api('/artigos', 'POST', corpo);
         SEL = salvo.id;
         if (PEND_ATUAL) { PEND_ATUAL = null; await carregarMe(); }
-        toast(a && a.id ? 'Nova versão salva — o agente já usa' : 'Artigo criado — o agente já responde');
+        toast(a && a.virou_processo ? 'Salvo — refazendo IT e fluxograma do processo…' : a && a.id ? 'Nova versão salva — o agente já usa' : 'Artigo criado — o agente já responde');
         rArt();
       } catch (e) { cc().querySelector('#fErro').textContent = e.message; ev.target.disabled = false; }
     });
@@ -537,7 +552,9 @@ textarea.ag-f{min-height:130px;resize:vertical}
     const abrirArtigo = async (p, conteudo) => {
       PEND_ATUAL = p; irAba('art');
       try { ARTS = (await api('/artigos')).artigos || []; } catch (e) { return erroCfg(e); }
-      const alvo = p.artigo_id ? ARTS.find(x => x.id === p.artigo_id) : null;
+      let alvo = p.artigo_id ? ARTS.find(x => x.id === p.artigo_id) : null;
+      const fonte = alvo && (alvo.origem || {}).fonte_artigo_id;   // processo montado de um texto: corrige-se o texto
+      if (fonte && ARTS.find(x => x.id === fonte)) alvo = ARTS.find(x => x.id === fonte);
       SEL = alvo ? alvo.id : null;
       rArt(alvo ? { ...alvo, ...(conteudo || {}) } : (conteudo || { titulo: p.pergunta }));
     };

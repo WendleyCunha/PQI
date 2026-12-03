@@ -472,6 +472,14 @@ function listaDaVersao(d,ver){ if(ver==="tobe"){ d.tobe=d.tobe||{}; if(!Array.is
 function amarracaoAtiva(d,ver){ return !!(d.amarracao&&d.amarracao[ver]&&d.amarracao[ver].ativo); }
 function novoPassoVazio(ver,texto,quem){ const b={id:uid(),descricao:texto,rotulo:texto,quem,sistema:""};
   return ver==="tobe"?{...b,regra:"",mudanca:"Novo"}:{...b,dado:"",tempo_min:"",vezes_mes:"",it_ref:"",aderencia:"",diferenca:"",obs:"",autor:(window.EU&&EU.nome)||"",criado_em:new Date().toISOString()}; }
+// [v7.7] trocou o setor dono de um processo montado da base: a raia do dono antigo passa a ter o nome do novo
+function trocarRaiaDono(d,de,para){ let n=0; const igual=(a,b)=>normQ(a)===normQ(b);
+  [d.passos_real||[],d.passos_it||[]].forEach(L=>L.forEach(x=>{ if(igual(x.quem,de)){ x.quem=para; n++; } }));
+  const F=(d.fluxo||{}).asis; if(F&&Array.isArray(F.raias)){ const ja=F.raias.find(r=>igual(r.nome,para));
+    F.raias.slice().forEach(r=>{ if(!igual(r.nome,de)) return; n++;
+      if(ja){ (F.nos||[]).forEach(no=>{ if(no.raia===r.id) no.raia=ja.id; }); F.raias=F.raias.filter(x=>x.id!==r.id); } else r.nome=para; }); }
+  const E=(((d.amarracao||{}).asis)||{}).espelho; if(E){ Object.values(E.passos||{}).forEach(i=>{ if(igual(i.quem,de)) i.quem=para; }); Object.values(E.nos||{}).forEach(i=>{ if(igual(i.raia,de)) i.raia=para; }); }
+  return n; }
 function amarrar(d){ ["asis","tobe"].forEach(ver=>{ try{ amarrarVer(d,ver); }catch(e){ console.warn("amarrar",ver,e); } }); }
 function amarrarVer(d,ver){
   d.fluxo=d.fluxo||{}; const F=d.fluxo[ver]=d.fluxo[ver]||{}; ["raias","nos","ligacoes"].forEach(k=>{ if(!Array.isArray(F[k])) F[k]=[]; });
@@ -1010,7 +1018,7 @@ function abaIdent(c,p,d,sv){
       ${adg&&adg.a.executores&&nrm(adg.a.executores)!==nrm(d.dono)?`<button type="button" class="peq" id="fUsarExec" style="margin-left:6px">Usar os executores como responsáveis</button>`:""}
       <a href="/diagnostico?dep=${encodeURIComponent(og.dep)}" style="margin-left:6px">Abrir o diagnóstico →</a></p>`:""}<div class="grade">
       ${campo("Código","fCod",d.codigo)}${campo("Nome do processo *","fNome",d.nome)}
-      ${campo("Área","fArea",d.area,'list="dl-areas"')}${campo("Responsável(is) — dono do processo","fDono",d.dono,'placeholder="Clique para escolher uma ou mais pessoas"')}
+      ${campo("Setor dono do processo","fArea",d.area,'list="dl-areas" title="Setor a que o processo pertence (ex.: Marketplace). Num processo montado da base, a raia do setor dono acompanha a troca."')}${campo("Responsável(is) — dono do processo","fDono",d.dono,'placeholder="Clique para escolher uma ou mais pessoas"')}
       <label class="f">Criticidade<select id="fCrit">${opts(CRITICIDADE,d.criticidade,false)}</select></label>
       ${campo("Macroprocesso","fMacro",d.macroprocesso,'list="dl-macro" placeholder="Ex.: Pós-venda"')}
       ${campo("Recebe de (área / processo anterior)","fRec",d.recebe_de,'list="dl-areas"')}
@@ -1037,7 +1045,8 @@ function abaIdent(c,p,d,sv){
   ligarPick($("#fDono",c),()=>d);
   const ue=$("#fUsarExec",c); if(ue) ue.onclick=()=>{ d.dono=tx(adg.a.executores); sv(); render(); };
   ligar(c,"fCrit",d,"criticidade",sv,"change",render); ligar(c,"fMacro",d,"macroprocesso",sv); ligar(c,"fRec",d,"recebe_de",sv); ligar(c,"fEnt2",d,"entrega_para",sv);
-  ligar(c,"fArea",d,"area",sv,"change",render);
+  { const ea=$("#fArea",c); let antes=tx(d.area); if(ea) ea.addEventListener("focus",()=>{ antes=tx(d.area); }); 
+    ligar(c,"fArea",d,"area",sv,"change",()=>{ const nova=tx(d.area); if(antes&&nova&&normQ(antes)!==normQ(nova)&&d.origem_agente) { const n=trocarRaiaDono(d,antes,nova); if(n) sv(); } antes=nova; render(); }); }
   c.querySelectorAll("[data-et]").forEach(i=>i.onchange=()=>{ const e=d.etapas[i.dataset.et]; e.feito=i.checked; if(i.checked&&!e.data) e.data=hojeISO(); sv(); render(); });
   c.querySelectorAll("[data-etd]").forEach(i=>i.onchange=()=>{ d.etapas[i.dataset.etd].data=i.value; sv(); });
 }
@@ -1056,8 +1065,9 @@ function abaIT(c,p,d,sv){
       ${campo("Versão / revisão","iVer",d.it.versao)}<label class="f">Data da versão<input type="date" id="iData" value="${esc(d.it.data)}"></label>
       ${campo("Link do documento","iLink",d.it.link,'placeholder="SharePoint, Drive, Fluig..."')}</div>
     <label class="f" style="margin-top:12px">Observações sobre a IT<textarea id="iObs" rows="2">${esc(d.it.obs)}</textarea></label>
+    <label class="f" style="margin-top:12px">Regras gerais da IT <span class="cap">(prazos, o que nunca fazer, perguntas frequentes — o Agente usa)</span><textarea id="iReg" rows="5">${esc(d.it.regras||"")}</textarea></label>
     <h3>Passos da IT</h3><div id="iTbl"></div><div id="iColar"></div>`;
-  [["iCod","codigo"],["iTit","titulo"],["iVer","versao"],["iLink","link"],["iObs","obs"]].forEach(([id,k])=>ligar(c,id,d.it,k,sv));
+  [["iCod","codigo"],["iTit","titulo"],["iVer","versao"],["iLink","link"],["iObs","obs"],["iReg","regras"]].forEach(([id,k])=>ligar(c,id,d.it,k,sv));
   ligar(c,"iData",d.it,"data",sv,"change");
   $("#iTbl",c).appendChild(tabela({chave:"it",linhas:d.passos_it,numerar:true,ordenavel:true,aoSalvar:sv,aoEstrutura:render,rotuloAdd:"+ Adicionar passo da IT",
     novaLinha:()=>({id:uid(),descricao:"",quem:"",sistema:"",regra:"",obs:""}),

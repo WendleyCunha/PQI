@@ -146,11 +146,15 @@ def teste_montagem():
     print("Processo + fluxograma")
     e = F.interpretar(KB, area_padrao="CX")
     d = F.montar_dados(e, "PROC-007", "art1")
-    fl = d["fluxo"]["tobe"]
+    fl = d["fluxo"]["asis"]
     nomes = [r["nome"] for r in fl["raias"]]
     ok(nomes == ["CX", "PCL/Faturamento", "Fiscal"], "uma raia por 'quem faz', na ordem em que aparece")
     ok(fl["nos"][0]["tipo"] == "inicio" and fl["nos"][-1]["tipo"] == "fim", "tem início e fim")
-    ok(len([n for n in fl["nos"] if n.get("passo")]) == len(d["tobe"]["passos"]), "cada passo da IT tem seu símbolo (amarrado)")
+    ok(len([n for n in fl["nos"] if n.get("passo")]) == len(d["passos_real"]), "cada passo de hoje tem seu símbolo (amarrado)")
+    ok(not d["tobe"]["passos"] and not d["fluxo"]["tobe"]["nos"], "TO BE fica livre para a Melhoria Contínua")
+    ok(len(d["passos_it"]) == len(d["passos_real"]) and all(r["it_ref"] == i["id"] and r["aderencia"] == "Conforme"
+       for r, i in zip(d["passos_real"], d["passos_it"])), "IT atual criada e cada passo de hoje ligado a ela (Conforme)")
+    ok(d["it"]["codigo"] == "IT-PROC-007" and d["it"]["versao"] == "1", "IT automática: IT-<código>, revisão 1")
     xs = [n["x"] for n in fl["nos"]]
     ok(xs == sorted(xs), "símbolos da esquerda para a direita, na ordem da IT")
     dec = next(n for n in fl["nos"] if n["tipo"] == "decisao")
@@ -159,10 +163,10 @@ def teste_montagem():
     ok(set(saidas) == {"Sim", "Não"}, "losango com saídas Sim e Não")
     ok(alvo.get(saidas.get("Sim")) == "Emitir a NF-e de entrada de devolução" and alvo.get(saidas.get("Não")) == "Atualizar o ERP com a nota que já existe",
        "Sim → etapa 6 · Não → volta à etapa 4")
-    esp = d["amarracao"]["tobe"]["espelho"]
-    ok(d["amarracao"]["tobe"]["ativo"] and len(esp["ordem"]) == len(d["tobe"]["passos"]), "espelho da amarração pronto (abre amarrado)")
+    esp = d["amarracao"]["asis"]["espelho"]
+    ok(d["amarracao"]["asis"]["ativo"] and len(esp["ordem"]) == len(d["passos_real"]), "espelho da amarração pronto (abre amarrado)")
     ok(all(n["texto"] == esp["nos"][n["id"]]["texto"] for n in fl["nos"] if n.get("passo")), "texto do símbolo = nome no fluxograma")
-    ok("NUNCA faturar" in d["tobe"]["regras"], "regras gerais na IT (o agente continua sabendo)")
+    ok("NUNCA faturar" in d["it"]["regras"], "regras gerais na IT (o agente continua sabendo)")
     ok(d["codigo"] == "PROC-007" and d["nome"].startswith("Devolução"), "código e nome do processo")
 
 
@@ -183,7 +187,7 @@ def teste_automatico():
         time.sleep(0.05)
     novo = next((p for p in PROCESSOS if p["dados"].get("nome") == "Como trocar a senha"), None)
     ok(novo is not None, "artigo novo virou processo sozinho (sem clique)")
-    ok(novo and len(novo["dados"]["fluxo"]["tobe"]["nos"]) == 5, "fluxograma com início + 3 passos + fim")
+    ok(novo and len(novo["dados"]["fluxo"]["asis"]["nos"]) == 5, "fluxograma (como é hoje) com início + 3 passos + fim")
     aid = r.json()["id"]
     for _ in range(50):
         if (BANCO[A.COL_ART].get(aid) or {}).get("virou_processo"):
@@ -200,7 +204,7 @@ def teste_automatico():
     # processo de mesmo nome com IT: só liga, não sobrescreve
     PROCESSOS.append({"id": "EXIST", "versao": 3, "dados": {"codigo": "PROC-001", "nome": "Como emitir boleto",
                      "tobe": {"passos": [{"id": "z", "descricao": "Passo que já existia"}]}}})
-    BANCO[A.COL_ART]["b"] = {"titulo": "Como emitir boleto", "setor": "Financeiro", "passos": ["Abra.", "Emita."], "ativo": True}
+    BANCO[A.COL_ART]["b"] = {"titulo": "Como emitir boleto", "setor": "Financeiro", "passos": ["Abra.", "Emita.", "Envie."], "ativo": True}
     r2 = F.converter_artigo(dict(BANCO[A.COL_ART]["b"], id="b"), usar_ia=False)
     ok(r2["acao"] == "ligou" and PROCESSOS[-1]["dados"]["tobe"]["passos"][0]["descricao"] == "Passo que já existia",
        "processo de mesmo nome com IT: só liga, nada sobrescrito")
@@ -209,7 +213,82 @@ def teste_automatico():
     ok(len(pv["passos"]) == 8, "prévia mostra os passos sem gravar")
 
 
+def esperar(cond, n=80):
+    import time
+    for _ in range(n):
+        if cond():
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def teste_v77():
+    print("v7.7 — AS IS, setor dono, refazer, excluir, pendência ao dono")
+    t = montar()
+    # pergunta/definição curta não vira processo
+    r = t.post("/api/agente/artigos", json={"titulo": "O que é troca em empenho", "passos": ["É quando o pedido troca de empenho."], "ativo": True})
+    ok(r.status_code == 200, "artigo curto salvo")
+    import time; time.sleep(0.3)
+    ok(not PROCESSOS, "pergunta/definição curta NÃO vira processo (fica só no agente)")
+    ok(F.nao_vira_fluxo({"titulo": "x", "passos": ["a", "b", "c"], "fluxo": False}), "artigo marcado para não virar fluxo")
+    # setores: raia = setor do organograma
+    org = [("Logística", ["Expedição", "Estoque"]), ("CX", ["N1"]), ("TI", [])]
+    ok(F.setor_de("Expedição", org) == "Logística" and F.setor_de("Analista de logistica", org) == "Logística"
+       and F.setor_de("Fiscal", org) == "Fiscal", "subsetor/função vira o setor; setor de fora do organograma fica")
+    # processo completo
+    texto = KB.split("\n")
+    r = t.post("/api/agente/artigos", json={"titulo": "Magalu Full", "setor": "CX", "passos": texto, "ativo": True})
+    aid = r.json()["id"]
+    ok(esperar(lambda: any(p["dados"].get("nome") == "Magalu Full" for p in PROCESSOS)), "artigo completo virou processo")
+    reg = next(p for p in PROCESSOS if p["dados"].get("nome") == "Magalu Full")
+    d = reg["dados"]
+    raias = [x["nome"] for x in d["fluxo"]["asis"]["raias"]]
+    ok("Fiscal" in raias and "CX" in raias, "passo do Fiscal fica na raia do Fiscal; o resto na do setor dono")
+    ok(d["area"] == "CX" and d["it"]["versao"] == "1", "setor dono = setor do artigo; IT rev. 1")
+    # troca do setor dono à mão (CX → Marketplace)
+    d2 = __import__("json").loads(__import__("json").dumps(d)); d2["area"] = "Marketplace"
+    F.trocar_raia(d2, "CX", "Marketplace"); salvar_proc(reg["id"], d2, None, "x")
+    ok("Marketplace" in [x["nome"] for x in d2["fluxo"]["asis"]["raias"]] and "CX" not in [x["nome"] for x in d2["fluxo"]["asis"]["raias"]],
+       "trocar o setor dono renomeia a raia dele")
+    # editar o artigo → tudo se refaz, mantendo o setor dono
+    art = BANCO[A.COL_ART][aid]
+    novo_txt = [l.replace("Importar o XML com a mesma chave.", "Importar o XML pelo monitor fiscal.") for l in art["passos"]]
+    r = t.put(f"/api/agente/artigos/{aid}", json={"titulo": "Magalu Full", "setor": "CX", "passos": novo_txt, "ativo": False, "fluxo": True})
+    ok(r.status_code == 200, "texto de origem editado na ⚙️ (mesmo desativado)")
+    ok(esperar(lambda: next(p for p in PROCESSOS if p["id"] == reg["id"])["dados"]["it"]["versao"] == "2"), "IT ganhou a revisão 2 sozinha")
+    d3 = next(p for p in PROCESSOS if p["id"] == reg["id"])["dados"]
+    ok(any("monitor fiscal" in x["descricao"] for x in d3["passos_it"]) and any("monitor fiscal" in x["descricao"] for x in d3["passos_real"]),
+       "IT e 'como é feito hoje' refeitos com o texto novo")
+    ok(d3["area"] == "Marketplace" and "Marketplace" in [x["nome"] for x in d3["fluxo"]["asis"]["raias"]],
+       "refazer mantém o setor dono trocado à mão (e a raia dele)")
+    ok(len([n for n in d3["fluxo"]["asis"]["nos"] if n.get("passo")]) == len(d3["passos_real"]), "fluxograma refeito e amarrado")
+    # ajuste DE→PARA numa resposta do processo → corrige o texto de origem e refaz
+    mapa_id = A.PREFIXO_MAPA + reg["id"]
+    ok(BANCO[A.COL_ART][mapa_id]["origem"].get("fonte_artigo_id") == aid, "o artigo da IT sabe qual texto o gerou")
+    r = t.post("/api/agente/ajustar", json={"artigo_id": mapa_id, "de": "CFOP 1.202 ou 2.202", "para": "CFOP 1.202 (SP) ou 2.202 (fora de SP)"})
+    ok(r.status_code == 200 and "refeito" in r.json().get("onde", ""), "ajuste na resposta corrige o texto e refaz o processo")
+    d4 = next(p for p in PROCESSOS if p["id"] == reg["id"])["dados"]
+    ok(d4["it"]["versao"] == "3" and any("fora de SP" in x["descricao"] for x in d4["passos_it"]), "ajuste chegou na IT (rev. 3)")
+    # excluir o processo → artigo volta a responder e não vira fluxo de novo
+    A.remover_processo(reg["id"]); PROCESSOS[:] = [p for p in PROCESSOS if p["id"] != reg["id"]]
+    a5 = BANCO[A.COL_ART][aid]
+    ok(a5.get("ativo") and a5.get("sem_fluxo") and not a5.get("virou_processo"), "processo excluído: o texto volta a responder no agente")
+    n = len(PROCESSOS); F.converter_todos(usar_ia=False); F.converter_artigo(dict(a5, id=aid), usar_ia=False)
+    ok(len(PROCESSOS) == n, "e não vira processo de novo sozinho")
+    # migração v7.6 (só TO BE) → AS IS
+    velho = F.montar_dados(F.interpretar(KB, area_padrao="CX"), "PROC-050", "zz")
+    v76 = {**velho, "passos_it": [], "passos_real": [], "tobe": {"passos": velho["passos_real"], "regras": "R"},
+           "fluxo": {"tobe": velho["fluxo"]["asis"], "asis": {"raias": [], "nos": [], "ligacoes": []}}}
+    PROCESSOS.append({"id": "V76", "versao": 1, "dados": v76})
+    ok(F.migrar_tobe_para_asis() == 1, "processo da v7.6 migrado")
+    dm = next(p for p in PROCESSOS if p["id"] == "V76")["dados"]
+    ok(len(dm["passos_real"]) == len(velho["passos_real"]) and dm["fluxo"]["asis"]["nos"] and not dm["fluxo"]["tobe"]["nos"]
+       and {n["passo"] for n in dm["fluxo"]["asis"]["nos"] if n.get("passo")} == {x["id"] for x in dm["passos_real"]},
+       "passou para o AS IS amarrado, com IT atual")
+    ok(F.migrar_tobe_para_asis() == 0, "migração não repete")
+
+
 if __name__ == "__main__":
-    teste_regras(); teste_ia(); teste_montagem(); teste_automatico()
+    teste_regras(); teste_ia(); teste_montagem(); teste_automatico(); teste_v77()
     print("\n" + ("TUDO OK ✅" if not FALHAS else f"{len(FALHAS)} FALHA(S) ❌"))
     sys.exit(1 if FALHAS else 0)

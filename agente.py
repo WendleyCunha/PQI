@@ -415,8 +415,35 @@ class Retorno(BaseModel):
 def _nova_pendencia(u: dict, pergunta: str, motivo: str, obs: str = "", artigo_id: Optional[str] = None,
                     pergunta_id: Optional[str] = None) -> None:
     pid = novo_id()
-    P["gravar"](COL_PEN, pid, {"pergunta": pergunta, "motivo": motivo, "obs": (obs or "")[:500], "artigo_id": artigo_id,
-                               "pergunta_id": pergunta_id, "status": "aberta", "em": agora(), **{"de": _quem(u)}})
+    reg = {"pergunta": pergunta, "motivo": motivo, "obs": (obs or "")[:500], "artigo_id": artigo_id,
+           "pergunta_id": pergunta_id, "status": "aberta", "em": agora(), **{"de": _quem(u)}}
+    try:
+        dono = _dono_do_artigo(artigo_id)
+        if dono:
+            reg["atribuida"] = {**{k: dono[k] for k in ("email", "nome", "cargo", "setor", "setor_id")}, "em": agora(),
+                                "por": {"nome": "Automático (dono do processo)", "email": ""}, "nota": "Você é o dono do processo desta resposta."}
+    except Exception as e:  # noqa: BLE001
+        print(f"[agente] não achei o dono do processo: {e}")
+    P["gravar"](COL_PEN, pid, reg)
+
+
+def _dono_do_artigo(artigo_id: Optional[str]) -> Optional[dict]:
+    """[v7.7] 'Não resolveu' numa resposta de processo → a pendência já vai para o dono (Responsável) do processo."""
+    if not artigo_id or not str(artigo_id).startswith(PREFIXO_MAPA) or not H.get("processos"):
+        return None
+    pid = str(artigo_id)[len(PREFIXO_MAPA):]
+    reg = next((r for r in (H["processos"]() or []) if r.get("id") == pid), None)
+    donos = [norm_nome(x) for x in re.split(r"[,;/]| e ", _txt(((reg or {}).get("dados") or {}).get("dono"))) if _txt(x)]
+    if not donos:
+        return None
+    for pessoa in responsaveis():
+        if pessoa["tem_login"] and norm_nome(pessoa["nome"]) in donos:
+            return pessoa
+    return None
+
+
+def norm_nome(t) -> str:
+    return " ".join(_txt(t).lower().split())
 
 
 def _abertas() -> list:
@@ -511,7 +538,7 @@ def it_vigente(d: dict):
     if tem_tobe and aprov:
         return tobe
     if any(_txt(x.get("descricao")) for x in d.get("passos_it") or []):
-        return ("it", d.get("passos_it") or [], _txt(it.get("codigo")), _txt(it.get("versao")), "oficial", "", it.get("obs") or "", "asis")
+        return ("it", d.get("passos_it") or [], _txt(it.get("codigo")), _txt(it.get("versao")), "oficial", it.get("regras") or "", it.get("obs") or "", "asis")
     if tem_tobe:
         return tobe
     return ("real", d.get("passos_real") or [], "", "", "como é feito hoje — ainda sem IT oficial", "", "", "asis")
@@ -580,7 +607,8 @@ def sincronizar_processo(reg: dict, quem: str = "Processos") -> Optional[dict]:
             P["gravar"](COL_ART, aid, art); esquecer_cache()
         return art
     por = {"nome": quem, "email": ""}
-    origem = {"tipo": "mapa", "processo_id": pid, "codigo": _txt(((reg.get("dados") or {}).get("codigo"))), "versao_mapa": reg.get("versao")}
+    origem = {"tipo": "mapa", "processo_id": pid, "codigo": _txt(((reg.get("dados") or {}).get("codigo"))), "versao_mapa": reg.get("versao"),
+              "fonte_artigo_id": (((reg.get("dados") or {}).get("origem_agente") or {}).get("artigo_id") or "")}
     if not art:
         art = {"id": aid, **novo, "versao": 1, "usos": 0, "criado_em": agora(), "criado_por": por,
                "atualizado_em": agora(), "atualizado_por": por, "versoes": [], "origem": origem}
@@ -613,6 +641,9 @@ def _aposentar_manual(reg: dict, art_mapa: dict) -> None:
 
 def _aposentar_um(oa: str, art_mapa: dict) -> None:
     man = P["ler"](COL_ART, oa)
+    pid = (art_mapa.get("origem") or {}).get("processo_id")
+    if man and pid and man.get("sem_fluxo") and not str(oa).startswith(PREFIXO_MAPA):   # [v7.7] processo restaurado
+        man.pop("sem_fluxo", None); man.update(fluxo=True, virou_processo=pid)
     if man and man.get("ativo", True) and not str(oa).startswith(PREFIXO_MAPA):
         man.update(ativo=False, atualizado_em=agora(), substituido_por=art_mapa.get("id"))
         P["gravar"](COL_ART, oa, man)
@@ -800,6 +831,17 @@ def remover_processo(pid: str) -> None:
     if art and art.get("ativo"):
         art.update(ativo=False, atualizado_em=agora())
         P["gravar"](COL_ART, art["id"], art); esquecer_cache()
+    # [v7.7] processo excluído = "este assunto não precisa de fluxo": o artigo de origem volta a responder no Agente
+    # e não vira processo de novo sozinho (até marcarem "gerar fluxograma" no artigo).
+    for a in P["listar"](COL_ART):
+        if a.get("virou_processo") == pid and not str(a.get("id", "")).startswith(PREFIXO_MAPA):
+            a.pop("virou_processo", None); a.pop("substituido_por", None)
+            a.update(ativo=True, sem_fluxo=True, fluxo=False, atualizado_em=agora())
+            P["gravar"](COL_ART, a["id"], a)
+            P["gravar"](COL_HIS, novo_id(), {"em": agora(), "por": {"nome": "Processos", "email": ""}, "acao": "reativou",
+                                             "artigo_id": a["id"], "titulo": a.get("titulo"), "versao": a.get("versao", 1),
+                                             "detalhe": "o processo foi excluído no Fluxo interno — o artigo volta a responder e não vira fluxograma"})
+    esquecer_cache()
 
 
 def _bloquear_se_mapa(art: dict) -> None:
@@ -848,11 +890,26 @@ def _trocar(texto: str, de: str, para: str):
     return novo, bool(n)
 
 
+def _fonte_do_processo(reg: dict) -> Optional[dict]:
+    """[v7.7] Artigo que GEROU o processo (Fluxo automático) — o texto que manda nele."""
+    d = (reg or {}).get("dados") or {}
+    oa = (d.get("origem_agente") or {}).get("artigo_id")
+    if not oa or ((d.get("origem_agente") or {}).get("por") or {}).get("nome") != "Fluxo automático":
+        return None
+    a = P["ler"](COL_ART, oa)
+    return a if a and a.get("virou_processo") == reg.get("id") else None
+
+
 def _ajustar_processo(art: dict, de: str, para: str, u: dict) -> dict:
     pid = (art.get("origem") or {}).get("processo_id") or str(art["id"])[len(PREFIXO_MAPA):]
     reg = next((r for r in (H.get("processos", lambda: [])() or []) if r.get("id") == pid), None)
     if not reg or not H.get("salvar_processo"):
         raise HTTPException(status_code=404, detail="Processo do Mapa não encontrado para ajustar.")
+    fonte = _fonte_do_processo(reg)
+    if fonte and H.get("refazer_do_artigo"):   # corrige o texto de origem → IT, como é feito hoje e fluxograma se refazem
+        r = _ajustar_artigo(fonte, de, para, u)
+        rr = H["refazer_do_artigo"](fonte["id"])
+        return {"modo": r["modo"], "onde": f"{r['onde']} · processo refeito ({rr.get('codigo') or ''} IT rev. {rr.get('versao_it') or ''})".strip()}
     d = json.loads(json.dumps(reg.get("dados") or {}))
     qual, passos, cod_it, *_ = it_vigente(d)
     onde = None
@@ -1120,6 +1177,7 @@ class Artigo(BaseModel):
     passos: List[str]
     palavras: Optional[str] = ""
     ativo: bool = True
+    fluxo: Optional[bool] = None         # [v7.7] False = não vira processo/fluxograma no Fluxo interno
     pendencia_id: Optional[str] = None   # veio de uma pendência: ela é dada como resolvida
     motivo: Optional[str] = None         # o que mudou (vai para o histórico)
 
@@ -1134,10 +1192,10 @@ class Artigo(BaseModel):
     @field_validator("passos")
     @classmethod
     def _p(cls, v):
-        v = [str(x).strip()[:600] for x in (v or []) if str(x).strip()]
+        v = [str(x).strip()[:2000] for x in (v or []) if str(x).strip()]
         if not v:
             raise ValueError("Escreva pelo menos um passo.")
-        return v[:30]
+        return v[:150]   # [v7.7] o processo inteiro pode vir num artigo só
 
 
 class Restaurar(BaseModel):
@@ -1166,7 +1224,7 @@ def _fechar_pendencia(pid: Optional[str], u: dict, artigo_id: str) -> str:
 
 
 def _conteudo(a: dict) -> dict:
-    return {k: a.get(k) for k in ("titulo", "setor", "passos", "palavras", "ativo")}
+    return {k: a.get(k) for k in ("titulo", "setor", "passos", "palavras", "ativo") + (("fluxo",) if "fluxo" in a else ())}
 
 
 @router.get("/artigos")
@@ -1192,8 +1250,8 @@ def agente_artigo_criar(payload: Artigo, request: Request):
 
 
 def _avisar_ganchos(art: dict) -> None:
-    """[v7.6] artigo manual ativo salvo → ganchos (ex.: virar fluxograma no Fluxo interno). Nunca derruba a gravação."""
-    if not art.get("ativo", True):
+    """[v7.6] artigo manual salvo → ganchos (virar fluxograma; [v7.7] ou refazer o processo que ele gerou). Nunca derruba a gravação."""
+    if not art.get("ativo", True) and not art.get("virou_processo"):
         return
     for g in GANCHOS_ARTIGO:
         try:
@@ -1215,6 +1273,8 @@ def agente_artigo_editar(aid: str, payload: Artigo, request: Request):
     anterior = {**_conteudo(art), "versao": art.get("versao", 1), "em": art.get("atualizado_em"), "por": art.get("atualizado_por")}
     art.update(novo, versao=int(art.get("versao", 1)) + 1, atualizado_em=agora(), atualizado_por=_quem(u),
                versoes=([anterior] + list(art.get("versoes") or []))[:MAX_VERSOES])
+    if art.get("fluxo") is not False:
+        art.pop("sem_fluxo", None)   # [v7.7] marcaram de novo "gerar fluxograma"
     P["gravar"](COL_ART, aid, art)
     acao = "desativou" if anterior["ativo"] and not art["ativo"] else ("reativou" if not anterior["ativo"] and art["ativo"] else "editou")
     credito = _fechar_pendencia(payload.pendencia_id, u, aid)
@@ -1271,10 +1331,10 @@ class Proposta(BaseModel):
     @field_validator("passos")
     @classmethod
     def _p(cls, v):
-        v = [str(x).strip()[:600] for x in (v or []) if str(x).strip()]
+        v = [str(x).strip()[:2000] for x in (v or []) if str(x).strip()]
         if not v:
             raise ValueError("Escreva pelo menos um passo.")
-        return v[:30]
+        return v[:150]   # [v7.7] o processo inteiro pode vir num artigo só
 
 
 class Devolver(BaseModel):
@@ -1328,8 +1388,15 @@ def agente_comigo(request: Request):
     u = _usuario(request)
     nomes = {a.get("id"): a for a in artigos()}
     lst = sorted(_comigo(u), key=lambda p: (p.get("atribuida") or {}).get("em") or "", reverse=True)
-    return {"pendencias": [{**_com_fase(p), "artigo": ({k: nomes[p["artigo_id"]].get(k) for k in ("titulo", "passos", "palavras")}
-                                                        if p.get("artigo_id") in nomes else None)} for p in lst]}
+    def conteudo(aid):
+        a = nomes.get(aid)
+        if not a:
+            return None
+        fonte = (a.get("origem") or {}).get("fonte_artigo_id")
+        f_ = P["ler"](COL_ART, fonte) if fonte else None
+        a = f_ or a
+        return {k: a.get(k) for k in ("titulo", "passos", "palavras")}
+    return {"pendencias": [{**_com_fase(p), "artigo": conteudo(p.get("artigo_id"))} for p in lst]}
 
 
 @router.post("/pendencias/{pid}/proposta")

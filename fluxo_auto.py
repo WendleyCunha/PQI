@@ -21,6 +21,14 @@ Como funciona
   5. Se já existe um processo com o MESMO nome no Fluxo interno: sem IT → recebe os passos e o
      fluxograma; com IT → só é ligado (nada é sobrescrito).
 
+[v7.7] O artigo descreve COMO É HOJE: vira IT atual (IT-<código>, com as regras gerais) + "Como é feito hoje"
+  (ligado à IT, Conforme) + fluxograma AS IS — aparece no Fluxo interno. TO BE fica para a Melhoria Contínua.
+  • Raia = SETOR (Organograma): passo do Fiscal na raia do Fiscal; o resto na do setor dono.
+  • Setor dono editável no processo (Identificação); a raia dele acompanha a troca.
+  • Editou o texto (⚙️, pendência publicada, ajuste DE→PARA) → refaz IT (nova revisão), passos e fluxograma.
+  • Pergunta/definição curta não vira processo. Processo excluído → o texto volta a responder e não volta sozinho.
+  • Processos da v7.6 (só no TO BE) passam para o AS IS ao ligar o servidor.
+
 Funções puras (testáveis sem banco): interpretar(), estrutura_da_ia(), montar_dados().
 Testes: python testes_fluxo_auto.py
 """
@@ -214,7 +222,7 @@ Leia o texto e devolva SOMENTE um JSON neste formato:
  "passos": [
    {"id": "P1", "texto": "verbo no infinitivo + objeto, até 60 caracteres",
     "detalhe": "como fazer, regras e cuidados deste passo (pode ser longo)",
-    "quem": "setor ou função que executa (ex.: CX, Fiscal, Logística)",
+    "quem": "SETOR que executa este passo (ex.: CX, Fiscal, Logística) — vira a raia do fluxograma",
     "tipo": "atividade" ou "decisao",
     "sim": "id do passo seguinte se a resposta for Sim, ou FIM (só em decisao)",
     "nao": "id do passo seguinte se a resposta for Não, ou FIM (só em decisao)"}
@@ -224,6 +232,9 @@ Regras:
 - Os passos ficam na ordem em que acontecem; atividade segue para o passo seguinte da lista.
 - Decisão é uma pergunta de sim/não terminada em "?" e precisa de "sim" e "nao".
 - Não invente passos nem setores que o texto não diz. Não repita o mesmo texto em dois passos.
+- "quem" é sempre o SETOR (não a pessoa nem o cargo): use o nome exato de um dos setores da empresa listados quando couber;
+  quem é de fora (cliente, marketplace, transportadora) fica com o próprio nome. Se o texto não diz, use o setor dono ("area").
+  Se a função/pessoa importar, escreva no "detalhe".
 - Use no máximo 30 passos. Preserve TODO o conteúdo do texto entre "detalhe" e "regras"."""
 
 
@@ -329,18 +340,59 @@ def normalizar(e: dict, area_padrao: str = "") -> dict:
     return {"titulo": tx(e.get("titulo")) or "Processo", "area": area, "passos": passos, "regras": str(e.get("regras") or "").strip()}
 
 
+def setores_da_empresa() -> list:
+    """[(setor, [subsetores])] do Organograma (vazio se não der para ler)."""
+    try:
+        out = []
+        for s_ in (A.H.get("setores", lambda: [])() or []):
+            d = s_.get("dados") or {}
+            if tx(d.get("nome")):
+                out.append((tx(d["nome"]), sorted({tx(p.get("subsetor")) for p in d.get("pessoas") or [] if tx(p.get("subsetor"))})))
+        return out
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def setor_de(quem: str, org: list) -> str:
+    """'Analista de Logística' → 'Logística'; 'Expedição' → 'Logística' (subsetor de um setor só). Senão fica como veio."""
+    q = norm(quem)
+    if not q or not org:
+        return tx(quem)
+    for nome, _ in org:
+        if norm(nome) == q:
+            return nome
+    donos = [nome for nome, subs in org if any(norm(x) == q for x in subs)]
+    if len(set(donos)) == 1:
+        return donos[0]
+    palavras_q = set(q.split())
+    achou = [nome for nome, _ in org if norm(nome) and set(norm(nome).split()) <= palavras_q]
+    return achou[0] if len(achou) == 1 else tx(quem)
+
+
+def ajustar_setores(e: dict, org: Optional[list] = None) -> dict:
+    org = setores_da_empresa() if org is None else org
+    for p in e.get("passos") or []:
+        p["quem"] = setor_de(p.get("quem"), org) or p.get("quem")
+    if tx(e.get("area")):
+        e["area"] = setor_de(e["area"], org) or e["area"]
+    return e
+
+
 def estruturar(texto: str, titulo: str = "", area: str = "", usar_ia: bool = True) -> dict:
-    """IA gratuita quando houver; sempre cai para a leitura por regras."""
+    """IA gratuita quando houver; sempre cai para a leitura por regras. Raias = setores do Organograma."""
+    org = setores_da_empresa()
     if usar_ia and (gemini_ligado() or A.provedor()):
-        e = estrutura_da_ia(chamar_ia(texto), area)
+        contexto = ("Setores da empresa: " + "; ".join(n + (f" ({', '.join(sb)})" if sb else "") for n, sb in org) + "\n"
+                    + (f"Setor dono do processo: {area}\n" if area else "") + "\n") if org or area else ""
+        e = estrutura_da_ia(chamar_ia(contexto + texto), area)
         if e:
             if titulo:
                 e["titulo"] = tx(titulo)
             e["origem"] = ESTADO.get("fonte_ia") or "ia"
-            return e
+            return ajustar_setores(e, org)
     e = interpretar(texto, titulo, area)
     e["origem"] = "regras"
-    return e
+    return ajustar_setores(e, org)
 
 
 # ══════════════════════════════════════════════════════════════════════════
@@ -371,7 +423,7 @@ def montar_fluxo(passos_it: List[dict], estrutura: dict) -> dict:
         return n
 
     est = estrutura["passos"]
-    inicio = add("inicio", "Início", raia_de(est[0]["quem"] if est else RAIA_PADRAO))
+    inicio = add("inicio", "Início", raia_de(passos_it[0]["quem"] if passos_it else RAIA_PADRAO))
     no_de = {}
     for p_est, p_it in zip(est, passos_it):
         no_de[p_est["id"]] = add("decisao" if p_est["tipo"] == "decisao" else "processo", p_it["rotulo"], raia_de(p_it["quem"]), p_it["id"])
@@ -404,25 +456,90 @@ def espelho(passos_it: List[dict], F: dict) -> dict:
 
 
 def montar_dados(estrutura: dict, codigo: str, artigo_id: Optional[str] = None) -> dict:
-    """Dados de um processo novo do Fluxo interno: IT (TO BE) + fluxograma TO BE amarrados."""
-    passos_it = []
+    """[v7.7] Dados de um processo do Fluxo interno a partir do artigo (que descreve COMO É HOJE):
+    • IT atual (passos_it + cabeçalho IT-<código>, com as regras gerais)
+    • Como é feito hoje (passos_real, cada um ligado ao passo da IT e "Conforme")
+    • Fluxograma AS IS em raias, amarrado aos passos de hoje.
+    O TO BE fica livre para a Melhoria Contínua."""
+    hoje, quando = A.agora()[:10], A.agora()
+    passos_it, passos_real = [], []
     for p in estrutura["passos"]:
-        desc = p["texto"] if p["tipo"] == "decisao" else (p["texto"] + (". " + p["detalhe"] if p["detalhe"] else ""))
-        item = {"id": uid(), "descricao": tx(desc)[:2000], "rotulo": p["texto"], "quem": p["quem"], "sistema": "",
-                "regra": tx(p["detalhe"])[:1500] if p["tipo"] == "decisao" else "", "mudanca": "Novo"}
-        if p["tipo"] == "decisao":
+        dec = p["tipo"] == "decisao"
+        desc = p["texto"] if dec else (p["texto"] + (". " + p["detalhe"] if p["detalhe"] else ""))
+        regra = tx(p["detalhe"])[:1500] if dec else ""
+        if dec:
             ramos = f"Sim → {_nome_alvo(p['sim'], estrutura)} · Não → {_nome_alvo(p['nao'], estrutura)}"
-            item.update(decisao=True, regra=tx((item["regra"] + " · " if item["regra"] else "") + ramos))
-        passos_it.append(item)
-    F = montar_fluxo(passos_it, estrutura)
-    return {"codigo": codigo, "nome": tx(estrutura["titulo"])[:120], "area": tx(estrutura["area"]),
+            regra = tx((regra + " · " if regra else "") + ramos)
+        it = {"id": uid(), "descricao": tx(desc)[:2000], "rotulo": p["texto"], "quem": p["quem"], "sistema": "", "regra": regra, "obs": ""}
+        real = {"id": uid(), "descricao": tx(desc)[:2000], "rotulo": p["texto"], "quem": p["quem"], "sistema": "", "dado": "",
+                "fonte": "Documento / IT", "tempo_min": "", "vezes_mes": "", "it_ref": it["id"], "aderencia": "Conforme",
+                "diferenca": "", "obs": regra, "autor": "Fluxo automático", "criado_em": quando, "data_obs": hoje}
+        if dec:
+            it["decisao"] = real["decisao"] = True
+        passos_it.append(it); passos_real.append(real)
+    F = montar_fluxo(passos_real, estrutura)
+    nome = tx(estrutura["titulo"])[:120]
+    return {"codigo": codigo, "nome": nome, "area": tx(estrutura["area"]),
             "criticidade": "Média", "status": "Em levantamento",
-            "tobe": {"codigo": "", "versao": "", "objetivo": "", "regras": estrutura.get("regras", "")[:20000], "fluxo": "",
-                     "passos": passos_it, "pendencias": []},
-            "fluxo": {"tobe": F, "asis": {"raias": [], "nos": [], "ligacoes": []}},
-            "amarracao": {"tobe": {"ativo": True, "espelho": espelho(passos_it, F)}, "asis": {"ativo": True, "espelho": None}},
+            "it": {"codigo": f"IT-{codigo}", "titulo": nome, "versao": "1", "data": hoje, "link": "", "obs": "",
+                   "regras": estrutura.get("regras", "")[:20000]},
+            "passos_it": passos_it, "passos_real": passos_real,
+            "tobe": {"codigo": "", "versao": "", "objetivo": "", "regras": "", "fluxo": "", "passos": [], "pendencias": []},
+            "fluxo": {"asis": F, "tobe": {"raias": [], "nos": [], "ligacoes": []}},
+            "amarracao": {"asis": {"ativo": True, "espelho": espelho(passos_real, F)}, "tobe": {"ativo": True, "espelho": None}},
             "origem_agente": {"artigo_id": artigo_id, "pendencias": [], "por": {"nome": "Fluxo automático", "email": ""},
-                              "em": A.agora(), "leitura": estrutura.get("origem", "regras")}}
+                              "em": quando, "leitura": estrutura.get("origem", "regras"), "area_gerada": tx(estrutura["area"])}}
+
+
+CAMPOS_GERADOS = ("passos_it", "passos_real")
+
+
+def _aplicar_gerado(d: dict, novo: dict, versao_it: Optional[int] = None) -> dict:
+    """Coloca no processo d o que foi gerado do artigo (IT atual, como é feito hoje, fluxograma AS IS),
+    mantendo o que é do processo: nome, área (setor dono), dono, código e link da IT."""
+    area_antes, area_ia = tx(d.get("area")), tx(novo.get("area"))
+    for k in CAMPOS_GERADOS:
+        d[k] = novo[k]
+    it = d.setdefault("it", {})
+    for k in ("titulo", "data", "regras"):
+        it[k] = novo["it"][k]
+    it["codigo"] = tx(it.get("codigo")) or novo["it"]["codigo"]
+    it["versao"] = str(versao_it) if versao_it else (tx(it.get("versao")) or "1")
+    d.setdefault("fluxo", {})["asis"] = novo["fluxo"]["asis"]
+    d.setdefault("amarracao", {})["asis"] = novo["amarracao"]["asis"]
+    d["origem_agente"] = {**(d.get("origem_agente") or {}), **novo["origem_agente"]}
+    if not area_antes:
+        d["area"] = area_ia
+    elif area_ia and norm(area_ia) != norm(area_antes):
+        trocar_raia(d, area_ia, area_antes)   # o setor dono foi trocado à mão: a raia dele acompanha
+    return d
+
+
+def trocar_raia(d: dict, de: str, para: str) -> int:
+    """Renomeia a raia/quem faz 'de' → 'para' no AS IS (passos de hoje, IT e fluxograma)."""
+    n = 0
+    for lista in (d.get("passos_real") or [], d.get("passos_it") or []):
+        for x in lista:
+            if norm(x.get("quem")) == norm(de):
+                x["quem"] = para; n += 1
+    F = (d.get("fluxo") or {}).get("asis") or {}
+    existe = next((r for r in F.get("raias") or [] if norm(r.get("nome")) == norm(para)), None)
+    for r in list(F.get("raias") or []):
+        if norm(r.get("nome")) == norm(de):
+            if existe:   # já há raia do setor novo: junta as duas
+                for no in F.get("nos") or []:
+                    if no.get("raia") == r["id"]:
+                        no["raia"] = existe["id"]
+                F["raias"] = [x for x in F["raias"] if x["id"] != r["id"]]
+            else:
+                r["nome"] = para
+    esp = ((d.get("amarracao") or {}).get("asis") or {}).get("espelho")
+    if esp:
+        for info in list((esp.get("passos") or {}).values()) + list((esp.get("nos") or {}).values()):
+            for k in ("quem", "raia"):
+                if norm(info.get(k)) == norm(de):
+                    info[k] = para
+    return n
 
 
 def _nome_alvo(a: str, estrutura: dict) -> str:
@@ -456,30 +573,73 @@ def _proximo_codigo(procs: list) -> str:
     return f"PROC-{n + 1:03d}"
 
 
+_RE_PERGUNTA_CURTA = re.compile(r"^\s*(o\s+que|quem|qual|quais|quando|onde|por\s*que|quanto|existe|tem\b|h[aá]\b|voc[eê]\b)", re.I)
+MIN_PASSOS = 3
+
+
+def nao_vira_fluxo(art: dict) -> str:
+    """Motivo para um artigo NÃO virar processo ('' = vira). Pergunta/definição curta continua só no Agente."""
+    if art.get("fluxo") is False:
+        return "marcado para não virar fluxograma"
+    itens = [p for p in (art.get("passos") or []) if tx(p)]
+    linhas = [l for p in itens for l in str(p).splitlines() if tx(l)]
+    if len(linhas) < MIN_PASSOS:
+        return "curto demais para ser processo"
+    if _RE_PERGUNTA_CURTA.match(tx(art.get("titulo"))) and len(linhas) < 6:
+        return "é uma pergunta/definição, não um processo"
+    return ""
+
+
+def _proc(procs: list, pid: str) -> Optional[dict]:
+    return next((r for r in procs if r.get("id") == pid), None)
+
+
+def _tem_conteudo(d: dict) -> bool:
+    return (any(tx(x.get("descricao")) for x in (d.get("passos_real") or []) + (d.get("passos_it") or []))
+            or bool(((d.get("fluxo") or {}).get("asis") or {}).get("nos")))
+
+
+def _registrar(art: dict, reg: dict, e: dict, acao: str):
+    art["virou_processo"] = reg["id"]
+    art.pop("sem_fluxo", None)
+    A.P["gravar"](A.COL_ART, art["id"], art)
+    A._historico({"nome": "Fluxo automático", "email": ""}, "virou fluxograma" if acao != "refez" else "refez o processo",
+                 {"id": art["id"], "titulo": art.get("titulo"), "versao": art.get("versao", 1)},
+                 f"{(reg.get('dados') or {}).get('codigo')} · {len(e['passos'])} passo(s) · leitura: {e.get('origem')}")
+    A.sincronizar_processo(reg, "Fluxo automático")
+    A.esquecer_cache()
+
+
 def converter_artigo(art: dict, procs: Optional[list] = None, usar_ia: bool = True) -> dict:
-    """Um artigo manual → processo no Fluxo interno (ou liga ao de mesmo nome). Idempotente."""
-    if not _eh_manual(art) or art.get("ativo") is False:
+    """Um artigo manual → processo no Fluxo interno (ou liga ao de mesmo nome). Idempotente.
+    [v7.7] Artigo que já virou processo e foi editado → refaz o processo (IT, como é feito hoje e fluxograma)."""
+    if not _eh_manual(art):
         return {"acao": "ignorado"}
-    if art.get("virou_processo"):
-        return {"acao": "ja_era", "processo_id": art["virou_processo"]}
     if not (A.H.get("criar_processo") and A.H.get("salvar_processo")):
         return {"acao": "sem_mapa"}
-    texto = texto_do_artigo(art)
-    if len(tx(texto)) < 10:
-        return {"acao": "vazio"}
     procs = procs if procs is not None else (A.H.get("processos", lambda: [])() or [])
+    if art.get("virou_processo"):
+        if _proc(procs, art["virou_processo"]):
+            return refazer(art, procs, usar_ia)
+        if art.get("sem_fluxo"):
+            return {"acao": "excluido"}
+        art.pop("virou_processo", None)          # processo sumiu sem passar pela exclusão: pode nascer de novo
+    if art.get("ativo") is False or art.get("sem_fluxo"):
+        return {"acao": "ignorado"}
+    motivo = nao_vira_fluxo(art)
+    if motivo:
+        return {"acao": "fica_no_agente", "motivo": motivo}
+    texto = texto_do_artigo(art)
     e = estruturar(texto, tx(art.get("titulo")), tx(art.get("setor")), usar_ia)
-    if len(e["passos"]) < 1:
-        return {"acao": "sem_passos"}
+    if tx(art.get("setor")):
+        e["area"] = tx(art.get("setor"))
+    if len(e["passos"]) < MIN_PASSOS:
+        return {"acao": "fica_no_agente", "motivo": "poucos passos"}
     mesmo = next((r for r in procs if norm((r.get("dados") or {}).get("nome")) == norm(e["titulo"])), None)
     if mesmo:
         d = json.loads(json.dumps(mesmo.get("dados") or {}))
-        tem_it = any(tx(x.get("descricao")) for x in ((d.get("tobe") or {}).get("passos") or []))
-        if not tem_it and not (((d.get("fluxo") or {}).get("tobe") or {}).get("nos")):
-            novo = montar_dados(e, d.get("codigo") or _proximo_codigo(procs), art["id"])
-            d["tobe"] = novo["tobe"]; d.setdefault("fluxo", {})["tobe"] = novo["fluxo"]["tobe"]
-            d.setdefault("amarracao", {})["tobe"] = novo["amarracao"]["tobe"]; d["origem_agente"] = novo["origem_agente"]
-            d["area"] = d.get("area") or novo["area"]
+        if not _tem_conteudo(d) and not any(tx(x.get("descricao")) for x in ((d.get("tobe") or {}).get("passos") or [])):
+            _aplicar_gerado(d, montar_dados(e, d.get("codigo") or _proximo_codigo(procs), art["id"]))
             res, reg = A.H["salvar_processo"](mesmo["id"], d, None, "Fluxo automático")
             reg = reg if res == "ok" and reg else mesmo
             acao = "preencheu"
@@ -489,15 +649,88 @@ def converter_artigo(art: dict, procs: Optional[list] = None, usar_ia: bool = Tr
         reg = A.H["criar_processo"](montar_dados(e, _proximo_codigo(procs), art["id"]), "Fluxo automático", None)
         procs.append(reg)
         acao = "criou"
-    art["virou_processo"] = reg["id"]
-    A.P["gravar"](A.COL_ART, art["id"], art)
-    A._historico({"nome": "Fluxo automático", "email": ""}, "virou fluxograma",
-                 {"id": art["id"], "titulo": art.get("titulo"), "versao": art.get("versao", 1)},
-                 f"{(reg.get('dados') or {}).get('codigo')} · {len(e['passos'])} passo(s) · leitura: {e.get('origem')}")
-    A.sincronizar_processo(reg, "Fluxo automático")
-    A.esquecer_cache()
+    _registrar(art, reg, e, acao)
     return {"acao": acao, "processo_id": reg["id"], "codigo": (reg.get("dados") or {}).get("codigo"),
             "passos": len(e["passos"]), "leitura": e.get("origem")}
+
+
+def refazer(art: dict, procs: Optional[list] = None, usar_ia: bool = True) -> dict:
+    """O artigo que gerou o processo mudou (edição na ⚙️, ajuste de pendência, DE→PARA): refaz TUDO —
+    IT atual (nova revisão), como é feito hoje e fluxograma AS IS. Área (setor dono), dono e nome continuam."""
+    procs = procs if procs is not None else (A.H.get("processos", lambda: [])() or [])
+    reg = _proc(procs, art.get("virou_processo") or "")
+    if not reg:
+        return {"acao": "sem_processo"}
+    d = json.loads(json.dumps(reg.get("dados") or {}))
+    if (d.get("origem_agente") or {}).get("artigo_id") != art["id"]:
+        return {"acao": "ligado", "processo_id": reg["id"]}     # processo feito à mão: o artigo só aponta para ele
+    texto = texto_do_artigo(art)
+    if len(tx(texto)) < 10:
+        return {"acao": "vazio"}
+    area_orig = tx(art.get("setor")) or tx((d.get("origem_agente") or {}).get("area_gerada")) or tx(d.get("area"))
+    e = estruturar(texto, tx(d.get("nome")) or tx(art.get("titulo")), area_orig, usar_ia)
+    if tx(art.get("setor")):
+        e["area"] = tx(art.get("setor"))
+    if len(e["passos"]) < 1:
+        return {"acao": "sem_passos"}
+    try:
+        ver = int(re.sub(r"\D", "", str((d.get("it") or {}).get("versao") or "1")) or 1) + 1
+    except ValueError:
+        ver = 2
+    _aplicar_gerado(d, montar_dados(e, d.get("codigo") or _proximo_codigo(procs), art["id"]), ver)
+    res, novo = A.H["salvar_processo"](reg["id"], d, None, "Fluxo automático (artigo atualizado)")
+    if res != "ok":
+        return {"acao": "erro", "motivo": res}
+    _registrar(art, novo or {**reg, "dados": d}, e, "refez")
+    return {"acao": "refez", "processo_id": reg["id"], "codigo": d.get("codigo"), "passos": len(e["passos"]), "versao_it": ver}
+
+
+def migrar_tobe_para_asis(procs: Optional[list] = None) -> int:
+    """[v7.7] Processos criados sozinhos na v7.6 (ficaram só no TO BE): passam para o AS IS (Fluxo interno) e
+    ganham a IT atual. Só mexe em quem veio do Fluxo automático e ainda não tem nada no AS IS."""
+    procs = procs if procs is not None else (A.H.get("processos", lambda: [])() or [])
+    n = 0
+    for reg in procs:
+        d = json.loads(json.dumps(reg.get("dados") or {}))
+        oa = d.get("origem_agente") or {}
+        tb = (d.get("tobe") or {}).get("passos") or []
+        F_tb = (d.get("fluxo") or {}).get("tobe") or {}
+        if (oa.get("por") or {}).get("nome") != "Fluxo automático" or _tem_conteudo(d) or not tb or not F_tb.get("nos"):
+            continue
+        hoje, quando = A.agora()[:10], A.agora()
+        ids = {}
+        passos_it, passos_real = [], []
+        for x in tb:
+            it = {"id": uid(), "descricao": x.get("descricao", ""), "rotulo": x.get("rotulo", ""), "quem": x.get("quem", ""),
+                  "sistema": x.get("sistema", ""), "regra": x.get("regra", ""), "obs": ""}
+            real = {"id": uid(), "descricao": x.get("descricao", ""), "rotulo": x.get("rotulo", ""), "quem": x.get("quem", ""),
+                    "sistema": x.get("sistema", ""), "dado": "", "fonte": "Documento / IT", "tempo_min": "", "vezes_mes": "",
+                    "it_ref": it["id"], "aderencia": "Conforme", "diferenca": "", "obs": x.get("regra", ""),
+                    "autor": "Fluxo automático", "criado_em": quando, "data_obs": hoje}
+            if x.get("decisao"):
+                it["decisao"] = real["decisao"] = True
+            ids[x.get("id")] = real["id"]
+            passos_it.append(it); passos_real.append(real)
+        F = json.loads(json.dumps(F_tb))
+        for no in F.get("nos") or []:
+            if no.get("passo") in ids:
+                no["passo"] = ids[no["passo"]]
+        d["passos_it"], d["passos_real"] = passos_it, passos_real
+        it = d.setdefault("it", {})
+        it.update(codigo=tx(it.get("codigo")) or f"IT-{d.get('codigo')}", titulo=tx(it.get("titulo")) or tx(d.get("nome")),
+                  versao=tx(it.get("versao")) or "1", data=tx(it.get("data")) or hoje, regras=(d.get("tobe") or {}).get("regras", ""))
+        d.setdefault("fluxo", {})["asis"] = F
+        d["fluxo"]["tobe"] = {"raias": [], "nos": [], "ligacoes": []}
+        d.setdefault("amarracao", {})["asis"] = {"ativo": True, "espelho": espelho(passos_real, F)}
+        d["amarracao"]["tobe"] = {"ativo": True, "espelho": None}
+        d["tobe"] = {**(d.get("tobe") or {}), "passos": [], "regras": ""}
+        res, novo = A.H["salvar_processo"](reg["id"], d, None, "Fluxo automático (passou para o AS IS)")
+        if res == "ok":
+            A.sincronizar_processo(novo or {**reg, "dados": d}, "Fluxo automático")
+            n += 1
+    if n:
+        A.esquecer_cache()
+    return n
 
 
 def converter_todos(usar_ia: bool = True, pausa: float = 0.0) -> dict:
@@ -508,7 +741,7 @@ def converter_todos(usar_ia: bool = True, pausa: float = 0.0) -> dict:
     try:
         procs = A.H.get("processos", lambda: [])() or []
         for a in A.artigos_salvos():
-            if not _eh_manual(a) or a.get("ativo") is False or a.get("virou_processo"):
+            if not _eh_manual(a) or a.get("ativo") is False or a.get("virou_processo") or a.get("sem_fluxo"):
                 continue
             try:
                 r = converter_artigo(a, procs, usar_ia)
@@ -531,7 +764,8 @@ def ao_salvar_artigo(art: dict) -> None:
     def tarefa():
         try:
             fresco = A.P["ler"](A.COL_ART, art["id"]) or art
-            converter_artigo(fresco)
+            r = converter_artigo(fresco)
+            ESTADO["ultimo"] = {"artigo": fresco.get("titulo"), **r}
         except Exception as e:  # noqa: BLE001
             ESTADO["erros"].append(f"{art.get('titulo')}: {type(e).__name__}: {str(e)[:160]}")
             print(f"[fluxo_auto] {art.get('titulo')}: {e}")
@@ -541,6 +775,10 @@ def ao_salvar_artigo(art: dict) -> None:
 def _laco_inicial():
     """Depois que o servidor liga: converte o que já estava na base. Se falhar (ex.: cota do banco), tenta a cada 3 h."""
     time.sleep(int(os.environ.get("FLUXO_AUTO_ESPERA", "180")))
+    try:
+        ESTADO["migrados_asis"] = migrar_tobe_para_asis()
+    except Exception as e:  # noqa: BLE001
+        print(f"[fluxo_auto] migração para o AS IS falhou: {e}")
     while True:
         try:
             r = converter_todos(usar_ia=True, pausa=6.0)
@@ -590,8 +828,20 @@ def rota_converter_todos(request: Request):
     return {"ok": True, "motivo": "começou — veja em /api/agente/fluxo/status"}
 
 
+def refazer_por_id(artigo_id: str, sincrono: bool = True) -> dict:
+    """Usado pelo agente.py (ajuste DE→PARA, pendência publicada): refaz o processo a partir do artigo de origem."""
+    art = A.P["ler"](A.COL_ART, artigo_id)
+    if not art:
+        return {"acao": "sem_artigo"}
+    if sincrono:
+        return converter_artigo(art)
+    ao_salvar_artigo(art)
+    return {"acao": "em_andamento"}
+
+
 def ligar(app, automatico: bool = True) -> None:
     app.include_router(router)
+    A.H["refazer_do_artigo"] = refazer_por_id
     if ao_salvar_artigo not in A.GANCHOS_ARTIGO:
         A.GANCHOS_ARTIGO.append(ao_salvar_artigo)
     if automatico and os.environ.get("FLUXO_AUTO", "1") != "0":
