@@ -75,12 +75,33 @@ body{display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px)
 .nav-title h2{font-family:'Space Grotesk',sans-serif;font-size:15px;font-weight:600;color:var(--ink);letter-spacing:-0.01em;}
 .nav-title p{font-size:11px;color:var(--ink-muted);}
 
-/* Bloco do Sistema Ativo com o mesmo padrão visual */
-.active-system-display {
-  display: none; align-items: center; gap: 12px;
-  border-left: 1px solid var(--line); padding-left: 16px;
-}
-.active-system-display.visible { display: flex; }
+/* [v8.3] abas dos sistemas no próprio topo: o 1º clique num sistema já vira aba; o Painel de Sistemas é o início */
+.nav-left{min-width:0;flex:1}
+.nav-brand{padding:6px 10px 6px 6px;border-radius:14px;border:1px solid transparent;transition:background .15s,border-color .15s}
+.nav-brand.ativa{background:linear-gradient(180deg,rgba(255,255,255,.08),rgba(255,255,255,.02));border-color:rgba(127,127,140,.22);box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
+.nav-abas{display:flex;align-items:center;gap:6px;min-width:0;overflow-x:auto;scrollbar-width:none;padding-left:14px;border-left:1px solid rgba(127,127,140,.2)}
+.nav-abas:empty{display:none}
+.nav-abas::-webkit-scrollbar{display:none}
+.nav-aba{position:relative;display:flex;align-items:center;gap:10px;padding:6px 30px 6px 7px;border-radius:14px;cursor:pointer;flex:none;border:1px solid transparent;
+  color:var(--ink-muted);transition:background .15s,border-color .15s,color .15s;background:none;font:inherit;text-align:left}
+.nav-aba:hover{background:rgba(127,127,140,.08);color:var(--ink)}
+.nav-aba .mark{width:34px;height:34px}
+.nav-aba .mark span{font-size:12px}
+.nav-aba .nav-title h2{color:inherit;font-size:14px;max-width:170px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nav-aba.ativa{color:var(--ink);background:linear-gradient(180deg,rgba(255,255,255,.1),rgba(255,255,255,.03));border-color:rgba(127,127,140,.28);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 2px 10px rgba(0,0,0,.18)}
+:root[data-theme="light"] .nav-aba.ativa,:root[data-theme="light"] .nav-brand.ativa{background:linear-gradient(180deg,#fff,#f2f4f8);border-color:rgba(20,24,34,.12);box-shadow:inset 0 1px 0 #fff,0 2px 10px rgba(20,24,34,.08)}
+.nav-aba:not(.ativa) .mark{filter:saturate(.35);opacity:.8}
+.nav-aba .fx{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:20px;height:20px;border-radius:6px;display:grid;place-items:center;font-size:10.5px;opacity:.45}
+.nav-aba .fx:hover{opacity:1;background:rgba(127,127,140,.22)}
+/* [v8.3] lado direito: só ícones (o nome aparece ao passar o mouse) */
+.nav-right{gap:8px!important;flex:none}
+.nav-right .btn-home span,.nav-right .btn-full span,.nav-right .btn-theme span,.nav-right .user-info,.nav-right .ag-btn .ag-txt{display:none!important}
+.nav-right .btn-home,.nav-right .btn-full,.nav-right .btn-theme{width:40px;height:40px;padding:0;justify-content:center;border-radius:12px;
+  background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.015)),var(--panel-2);box-shadow:inset 0 1px 0 rgba(255,255,255,.07)}
+.nav-right .user-widget{padding:3px;border-radius:50%}
+.nav-right .ag-btn{padding-left:10px!important;padding-right:10px!important}
+.tabs-bar,.btn-abas{display:none!important}
 
 .nav-right {
   display: flex; align-items: center; gap: 14px;
@@ -451,16 +472,9 @@ body.abas-ocultas .tabs-bar { display: none !important; }
       </div>
     </div>
 
-    <!-- Indicador do sistema ativo no mesmo padrão visual -->
-    <div id="activeSystemDisplay" class="active-system-display">
-      <div class="mark" id="activeMark" style="width: 34px; height: 34px;">
-        <span id="badgeIcon" style="font-size: 11px;">🔗</span>
-      </div>
-      <div class="nav-title">
-        <h2 id="badgeName">Nome do Sistema</h2>
-        <p>Sistema Ativo</p>
-      </div>
-    </div>
+    <!-- [v8.3] cada sistema aberto vira uma ABA aqui mesmo, no topo (ícone + nome + situação) -->
+    <nav class="nav-abas" id="navAbas" aria-label="Sistemas abertos"></nav>
+    <span id="badgeIcon" hidden></span><span id="badgeName" hidden></span><span id="activeSystemDisplay" hidden></span>
   </div>
 
   <div class="nav-right">
@@ -761,6 +775,25 @@ function alternarAbas() {
 }
 try { if (localStorage.getItem('pqi_abas_ocultas') === '1') { if (document.body) document.body.classList.add('abas-ocultas'); else document.addEventListener('DOMContentLoaded', () => document.body.classList.add('abas-ocultas')); } } catch (_) {}
 function renderizarAbas() {
+  // [v8.3] as abas moram no topo
+  const nav = document.getElementById('navAbas');
+  if (nav) {
+    nav.innerHTML = '';
+    abasAbertas.forEach((entrada, chave) => {
+      const b = document.createElement('div');
+      const ativa = chave === chaveAtiva;
+      b.className = 'nav-aba' + (ativa ? ' ativa' : ''); b.setAttribute('role', 'button'); b.tabIndex = 0;
+      b.title = entrada.sistema.nome + (ativa ? '' : ' — clique para voltar a ele');
+      const esc_ = (t) => String(t || '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+      b.innerHTML = `<div class="mark"><span>${esc_(entrada.sistema.icone || '🔗')}</span></div><div class="nav-title"><h2>${esc_(entrada.sistema.nome)}</h2><p>${ativa ? 'Sistema ativo' : 'Aberto'}</p></div><span class="fx" title="Fechar ${esc_(entrada.sistema.nome)}">✕</span>`;
+      b.addEventListener('click', () => ativarAba(chave));
+      b.addEventListener('keydown', (e) => { if (e.key === 'Enter') ativarAba(chave); });
+      b.querySelector('.fx').addEventListener('click', (e) => fecharAba(chave, e));
+      nav.appendChild(b);
+      if (ativa) setTimeout(() => b.scrollIntoView({ block: 'nearest', inline: 'nearest' }), 0);
+    });
+    const marca = document.querySelector('.nav-brand'); if (marca) marca.classList.toggle('ativa', !chaveAtiva);
+  }
   const barra = document.getElementById('tabsBar');
   barra.classList.toggle('show', abasAbertas.size > 0);
   const bA = document.getElementById('btnAbas'); if (bA) { bA.classList.toggle('show', abasAbertas.size > 0); document.getElementById('btnAbasN').textContent = abasAbertas.size; }
