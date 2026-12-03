@@ -472,7 +472,10 @@ function gestorDe(d,p){ return d.pessoas.find(x=>x.id===p.gestor_id); }
 let vista="geral", atual=null, visao="arvore", busca="", buscaGeral="", filtroSub="";
 const zoom={}, recolhidos=new Set();
 try{ const s=JSON.parse(sessionStorage.getItem("org_nav")||"{}"); if(s.vista){ vista=s.vista; atual=s.atual; visao=s.visao||"arvore"; } }catch(_){}
-function guardarNav(){ try{ sessionStorage.setItem("org_nav",JSON.stringify({vista,atual,visao})); }catch(_){} }
+// [v8.4] Fluxo interno novo: "peça" = um setor numa visão, sem as pílulas de setor nem o menu lateral (a casca faz isso)
+const ORG_PECA=!!(window.PQI_EMBED&&window.PQI_EMBED.modo==="peca");
+if(ORG_PECA){ const st=document.createElement("style"); st.textContent="html.pqi-embed-peca body .bar{display:block!important}.setores-pills,.side-rg,#btnVoltar{display:none!important}.shell-item{display:block!important}.doc-head{margin-top:0}"; document.head.appendChild(st); }
+function guardarNav(){ if(ORG_PECA) return; try{ sessionStorage.setItem("org_nav",JSON.stringify({vista,atual,visao})); }catch(_){} }
 function ir(v,id,vis){ vista=v; if(id) atual=id; if(vis) visao=vis; if(v==="setor"){ filtroSub=""; busca=""; } guardarNav(); window.scrollTo(0,0); render(); }
 function botaoBar(rot,fn,cls,ico){ const b=el("button",cls||""); b.type="button"; b.innerHTML=(ico?ico+" ":"")+esc(rot);
   b.onclick=async()=>{ b.disabled=true; try{ await fn(); }catch(e){ alert(e.message); } finally{ b.disabled=false; } }; $("#barAcoes").appendChild(b); }
@@ -1455,8 +1458,9 @@ async function iniciar(){
     // [v3.3] andamento do Diagnóstico de cada setor (setor = departamento do Diagnóstico)
     try{ const r2=await fetch("/api/organograma/resumo-diagnostico",{cache:"no-store"}); if(r2.ok) DIAG_PROG=await r2.json(); }catch(_){}
     // vindo do Diagnóstico ou da Segurança: /organograma?setor=<id> abre direto no setor
-    const q=new URLSearchParams(location.search).get("setor");
-    if(q&&SETORES.some(x=>x.id===q)){ vista="setor"; atual=q; visao="arvore"; guardarNav(); try{ history.replaceState(null,"",location.pathname); }catch(_){} }
+    const q=new URLSearchParams(location.search).get("setor"), qv=new URLSearchParams(location.search).get("visao");
+    if(q&&SETORES.some(x=>x.id===q)){ vista="setor"; atual=q; visao=VISOES.some(v=>Array.isArray(v)&&v[0]===qv)?qv:"arvore"; guardarNav(); if(!ORG_PECA){ try{ history.replaceState(null,"",location.pathname); }catch(_){} } }
+    else if(ORG_PECA||new URLSearchParams(location.search).get("modo")==="geral"){ vista="geral"; }
     setStatus("ok"); render();
   }catch(e){ if(e.message==="sessão expirada") return; setStatus("erro",e.message);
     $("#root").innerHTML=`<div class="conflito"><b>Não consegui carregar os organogramas.</b><br>${esc(e.message)}<div class="acoes"><button type="button" onclick="location.reload()">Tentar de novo</button></div></div>`; }

@@ -139,7 +139,12 @@ button.kpi{display:block;width:100%;white-space:normal}
 .chip.am{background:var(--amber-soft);color:var(--amber)}
 .chip.bad{background:var(--bad-soft);color:var(--bad)}
 .chip.ia{background:var(--prog-soft);color:var(--prog)}
-.tabs-area{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.tabs-area{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;align-items:center}
+.tabs-area .dir{margin-left:auto;display:flex;gap:8px;align-items:center}
+.busca-disc{width:220px!important;padding:6px 10px!important;font-size:13px;border-radius:999px!important}
+.vis-abas{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--rule);margin:0 0 0;padding:0 2px}
+.vis-abas button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;box-shadow:none;padding:10px 14px;color:var(--ink-2)}
+.vis-abas button.on{border-bottom-color:var(--ink);color:var(--ink);font-weight:600}
 .tabs-area button{border-radius:999px;padding:6px 12px;font-size:13px}
 .tabs-area button.on{background:var(--pri);border-color:transparent;color:var(--pri-ink);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 3px 10px rgba(20,26,38,.18)}
 .tabs-area button .n{opacity:.7;margin-left:4px;font-size:11.5px}
@@ -329,15 +334,15 @@ const lerPick = (id) => $$(`#${id} input:checked`).map((c) => c.value);
 // ───────────── navegação ─────────────
 const MENU = [
   ["Visão", [["painel", "Painel", "painel"]]],
-  ["Estrutura", [["pessoas", "Pessoas", "pessoas"], ["atividades", "Atividades", "atividades"], ["processos", "Processos", "processos"]]],
+  ["Estrutura", [["organograma", "Organograma", "pessoas"], ["atividades", "Atividades", "atividades"], ["processos", "Processos", "processos"]]],
   ["Alinhamentos", [["reunioes", "Reuniões", "reunioes"], ["validacoes", "Validações", "validacoes"]]],
   ["Evolução", [["melhorias", "Melhorias", "melhorias"]]],
   ["Inteligência", [["base", "Base da IA", "base"], ["ajustes", "Ajustes", "ajustes"]]],
 ];
-const NOMES = { painel: "Painel", pessoas: "Pessoas", atividades: "Atividades", processos: "Processos", processo: "Processos", reunioes: "Reuniões", validacoes: "Validações", melhorias: "Melhorias", base: "Base da IA", ajustes: "Ajustes" };
+const NOMES = { painel: "Painel", organograma: "Organograma", atividades: "Atividades", processos: "Processos", processo: "Processos", reunioes: "Reuniões", validacoes: "Validações", melhorias: "Melhorias", base: "Base da IA", ajustes: "Ajustes" };
 function liberado(v) {
   if (!S.base) return true;
-  if (v === "pessoas") return lvl("organograma") >= 1;
+  if (v === "organograma") return lvl("organograma") >= 1;
   if (v === "atividades") return lvl("atividades") >= 1;
   if (v === "base" || v === "ajustes") return admin();
   if (["processos", "reunioes", "validacoes"].includes(v)) return podeProc(1);
@@ -352,7 +357,7 @@ function desenharMenu() {
 function ir(v, ...extra) { const h = "#/" + [v, ...extra.filter((x) => x !== undefined && x !== null && x !== "")].join("/"); if (location.hash === h) render(); else location.hash = h; }
 function lerRota() {
   const p = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
-  const v = p[0] || "painel";
+  const v = (p[0] === "pessoas" ? "organograma" : p[0]) || "painel";
   S.rota = { v: NOMES[v] ? v : "painel", id: p[1] || "", aba: p[2] || "" };
 }
 function migalha(partes) {
@@ -361,10 +366,12 @@ function migalha(partes) {
 }
 function topoAcoes(html) { $("#topoAcoes").innerHTML = html || ""; }
 async function render() {
+  const antes = S.rota && S.rota.v;
   lerRota(); desenharMenu(); topoAcoes("");
+  if (antes === "organograma" && S.rota.v !== "organograma") recarregarBase().catch(() => {});   // pessoas mudaram lá dentro
   const palco = $("#palco"); palco.classList.remove("frame"); palco.style.overflow = ""; palco.scrollTop = 0;
   if (!liberado(S.rota.v)) { migalha([[NOMES[S.rota.v]]]); palco.innerHTML = `<div class="pg"><div class="vazio"><b>Sem acesso</b>Peça liberação ao administrador em Segurança.</div></div>`; return; }
-  try { await ({ painel: vPainel, pessoas: vPessoas, atividades: vAtividades, processos: vProcessos, processo: vProcesso, reunioes: vReunioes, validacoes: vValidacoes, melhorias: vMelhorias, base: vBase, ajustes: vAjustes })[S.rota.v](palco); }
+  try { await ({ painel: vPainel, organograma: vOrganograma, atividades: vAtividades, processos: vProcessos, processo: vProcesso, reunioes: vReunioes, validacoes: vValidacoes, melhorias: vMelhorias, base: vBase, ajustes: vAjustes })[S.rota.v](palco); }
   catch (e) { if (e.message !== "sessão expirada") palco.innerHTML = `<div class="pg"><div class="aviso">Não consegui abrir: ${esc(e.message)} <button type="button" class="sm" onclick="location.reload()">Tentar de novo</button></div></div>`; }
 }
 async function recarregarBase() { S.base = await api("/api/fluxo/base"); $("#euNome").textContent = S.base.eu.nome || ""; desenharMenu(); }
@@ -390,7 +397,7 @@ function quadro(palco, url, titulo) {
 // telas antigas abertas aqui dentro pedem para ir a outro lugar (/organograma, /diagnostico, /mapa?processo=…)
 function rotaDoEndereco(url) {
   const u = new URL(url, location.origin), q = u.searchParams;
-  if (u.pathname === "/organograma") return "pessoas";
+  if (u.pathname === "/organograma") return "organograma";
   if (u.pathname === "/diagnostico") return "atividades";
   if (u.pathname === "/mapa" || u.pathname === "/melhoria-solucao") {
     const p = q.get("processo"); if (!p) return "processos";
@@ -423,7 +430,7 @@ async function vPainel(palco) {
     <div class="pg-cab"><div><h1>Olá${B.eu.nome ? ", " + esc(B.eu.nome.split(" ")[0]) : ""}</h1><p>Quem faz o quê, como é feito e o que mudou — tudo amarrado.</p></div>
       <div class="acoes">${podeProc(2) ? '<button type="button" class="pri" id="pNovo">＋ Novo processo</button>' : ""}${podeProc(2) ? '<button type="button" id="pReu">📝 Anotar reunião</button>' : ""}</div></div>
     <div class="kpis">
-      <button type="button" class="kpi" data-ir="pessoas"><b>${pessoas}</b><span>pessoas em ${B.setores.length} área(s)</span></button>
+      <button type="button" class="kpi" data-ir="organograma"><b>${pessoas}</b><span>pessoas em ${B.setores.length} área(s)</span></button>
       <button type="button" class="kpi" data-ir="atividades"><b>${todasAt.length}</b><span>atividades · ${comProc} viraram processo</span></button>
       <button type="button" class="kpi" data-ir="processos"><b>${P.length}</b><span>processos · ${P.filter((p) => p.fluxo_nos).length} com fluxograma</span></button>
       <button type="button" class="kpi ${B.contadores.minhas ? "alerta" : ""}" data-ir="validacoes"><b>${B.contadores.validacoes}</b><span>validações abertas · ${B.contadores.minhas} com você</span></button>
@@ -448,12 +455,25 @@ async function vPainel(palco) {
 }
 
 // ═══════════════════════════════════════════════════════════════════
-// PESSOAS (o Organograma de sempre, aqui dentro)
+// ORGANOGRAMA — setores em abas; no setor, as visões na horizontal (o editor de sempre, aqui dentro)
 // ═══════════════════════════════════════════════════════════════════
-async function vPessoas(palco) {
-  migalha([["Pessoas"]]);
-  topoAcoes(`<span class="dica">Cadastro de colaboradores e organograma · cada área daqui é a mesma de Atividades e Processos</span>`);
-  quadro(palco, "/organograma?embed=mapeamento", "Pessoas e organograma");
+const VIS_ORG = [["arvore", "Organograma"], ["nivel", "Por nível"], ["lista", "Lista e edição"], ["importar", "Importar"], ["config", "Setor"]];
+async function vOrganograma(palco) {
+  const st = S.base.setores;
+  if (S.orgSetor !== "todos" && !st.some((s) => s.id === S.orgSetor)) S.orgSetor = st[0] ? st[0].id : "todos";
+  if (!VIS_ORG.some((v) => v[0] === S.orgVis)) S.orgVis = "arvore";
+  const s = st.find((x) => x.id === S.orgSetor);
+  migalha(s ? [["Organograma", "organograma"], [s.nome]] : [["Organograma"]]);
+  palco.classList.add("frame");
+  palco.innerHTML = `<div class="ficha-cab" style="padding-top:14px"><div class="tabs-area" style="margin-bottom:10px">${st.map((x) => `<button type="button" data-os="${esc(x.id)}" class="${x.id === S.orgSetor ? "on" : ""}">${esc(x.nome)}<span class="n">${x.pessoas.length}</span></button>`).join("")}
+      <span class="dir"><button type="button" class="${S.orgSetor === "todos" ? "pri" : ""}" data-os="todos" title="Todos os setores: visão geral, novo setor, exportar">Todos os setores</button></span></div>
+    ${s ? `<nav class="abas">${VIS_ORG.map(([k, r]) => `<button type="button" data-ov="${k}" class="${k === S.orgVis ? "on" : ""}">${r}</button>`).join("")}</nav>` : ""}</div>
+    <div id="oCorpo" style="flex:1;min-height:0;display:flex;flex-direction:column"></div>`;
+  $$("[data-os]", palco).forEach((b) => (b.onclick = () => { S.orgSetor = b.dataset.os; render(); }));
+  $$("[data-ov]", palco).forEach((b) => (b.onclick = () => { S.orgVis = b.dataset.ov; render(); }));
+  const url = s ? `/organograma?embed=mapeamento&modo=peca&setor=${encodeURIComponent(s.id)}&visao=${S.orgVis}` : "/organograma?embed=mapeamento&modo=geral";
+  frameFicha($("#oCorpo", palco), url, "Organograma");
+  const f = $("#oCorpo iframe", palco); if (f) f.addEventListener("load", () => { clearTimeout(S._ob); }, { once: true });
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -463,15 +483,14 @@ function areaAtual() { const st = S.base.setores; if (!st.length) return null; i
 async function vAtividades(palco) {
   migalha([["Atividades"]]);
   const st = areaAtual();
-  if (!st) { palco.innerHTML = `<div class="pg"><div class="vazio"><b>Nenhuma área ainda</b>Crie as áreas e cadastre as pessoas em <button type="button" class="lnk" id="aP">Pessoas</button>.</div></div>`; $("#aP").onclick = () => ir("pessoas"); return; }
+  if (!st) { palco.innerHTML = `<div class="pg"><div class="vazio"><b>Nenhuma área ainda</b>Crie as áreas e cadastre as pessoas em <button type="button" class="lnk" id="aP">Organograma</button>.</div></div>`; $("#aP").onclick = () => ir("organograma"); return; }
   const f = S.filtro.at || (S.filtro.at = { busca: "", so: "" });
   const lista = (S.base.atividades[st.id] || []).filter((a) => (!f.busca || nrm(a.atividade + " " + a.subsetor + " " + a.pessoas.join(" ")).includes(nrm(f.busca)))
     && (f.so !== "sem_pessoa" || !a.pessoas.length) && (f.so !== "sem_proc" || !a.processo_id) && (f.so !== "com_proc" || a.processo_id));
   const procDe = (id) => S.base.processos.find((p) => p.id === id);
   palco.innerHTML = `<div class="pg">
-    <div class="pg-cab"><div><h1>Atividades</h1><p>O que cada área faz e quem faz. Toda atividade pode virar um processo — e todo processo é uma atividade da área.</p></div>
-      <div class="acoes">${podeAtiv(2) ? '<button type="button" class="pri" id="aNova">＋ Nova atividade</button>' : ""}</div></div>
-    <div class="tabs-area">${S.base.setores.map((s) => `<button type="button" data-a="${esc(s.id)}" class="${s.id === st.id ? "on" : ""}">${esc(s.nome)}<span class="n">${(S.base.atividades[s.id] || []).length}</span></button>`).join("")}</div>
+    <div class="tabs-area">${S.base.setores.map((s) => `<button type="button" data-a="${esc(s.id)}" class="${s.id === st.id ? "on" : ""}">${esc(s.nome)}<span class="n">${(S.base.atividades[s.id] || []).length}</span></button>`).join("")}
+      <span class="dir">${podeAtiv(2) ? '<button type="button" class="pri" id="aNova">＋ Nova atividade</button>' : ""}</span></div>
     <div class="filtros"><input type="search" id="aBusca" placeholder="Buscar atividade, subsetor ou pessoa…" value="${esc(f.busca)}">
       <select id="aSo"><option value="">Todas</option><option value="sem_pessoa"${f.so === "sem_pessoa" ? " selected" : ""}>Sem pessoa ligada</option><option value="sem_proc"${f.so === "sem_proc" ? " selected" : ""}>Ainda sem processo</option><option value="com_proc"${f.so === "com_proc" ? " selected" : ""}>Com processo</option></select>
       <span class="dica">${lista.length} de ${(S.base.atividades[st.id] || []).length}</span></div>
@@ -516,25 +535,22 @@ const SIT = { "Sem passos": "am", "Montado pela IA": "ia", "Em levantamento": "p
 async function vProcessos(palco) {
   migalha([["Processos"]]);
   const f = S.filtro.pr || (S.filtro.pr = { busca: "", area: "", sit: "" });
-  const L = S.base.processos.filter((p) => (!f.busca || nrm(`${p.codigo} ${p.nome} ${p.atividade} ${p.dono} ${p.area}`).includes(nrm(f.busca))) && (!f.area || p.dep === f.area || nrm(p.area) === nrm((S.base.setores.find((s) => s.id === f.area) || {}).nome)) && (!f.sit || p.situacao === f.sit));
+  const doSetor = (p, s) => p.dep === s.id || (!p.dep && nrm(p.area) === nrm(s.nome));
+  const stF = S.base.setores.find((s) => s.id === f.area);
+  const L = S.base.processos.filter((p) => (!f.busca || nrm(`${p.codigo} ${p.nome} ${p.atividade} ${p.dono} ${p.area}`).includes(nrm(f.busca))) && (!stF || doSetor(p, stF)));
   palco.innerHTML = `<div class="pg">
-    <div class="pg-cab"><div><h1>Processos</h1><p>Descreva como é feito hoje: a IA monta o passo a passo, a IT e o fluxograma. Depois é só ajustar.</p></div>
-      <div class="acoes">${podeProc(2) ? '<button type="button" class="pri" id="prNovo">＋ Novo processo</button>' : ""}</div></div>
-    <div class="filtros"><input type="search" id="prBusca" placeholder="Buscar código, nome, atividade, responsável…" value="${esc(f.busca)}">
-      <select id="prArea"><option value="">Todas as áreas</option>${S.base.setores.map((s) => `<option value="${esc(s.id)}"${f.area === s.id ? " selected" : ""}>${esc(s.nome)}</option>`).join("")}</select>
-      <select id="prSit"><option value="">Toda situação</option>${Object.keys(SIT).map((s) => `<option${f.sit === s ? " selected" : ""}>${s}</option>`).join("")}</select>
-      <span class="dica">${L.length} de ${S.base.processos.length}</span></div>
+    <div class="tabs-area"><button type="button" data-pa="" class="${!f.area ? "on" : ""}">Todos<span class="n">${S.base.processos.length}</span></button>${S.base.setores.map((s) => `<button type="button" data-pa="${esc(s.id)}" class="${f.area === s.id ? "on" : ""}">${esc(s.nome)}<span class="n">${S.base.processos.filter((p) => doSetor(p, s)).length}</span></button>`).join("")}
+      <span class="dir"><input type="search" class="busca-disc" id="prBusca" placeholder="🔍 Buscar…" value="${esc(f.busca)}">${podeProc(2) ? '<button type="button" class="pri" id="prNovo">＋ Novo processo</button>' : ""}</span></div>
     <div class="card tbl-wrap"><table class="t"><thead><tr><th>Código</th><th>Processo</th><th>Setor dono</th><th>Responsável</th><th>Passos</th><th>Fluxograma</th><th>IT</th><th>Situação</th></tr></thead><tbody>
     ${L.map((p) => `<tr class="clic" data-proc="${esc(p.id)}"><td class="mono">${esc(p.codigo)}</td><td><b>${esc(p.nome)}</b>${nrm(p.atividade) !== nrm(p.nome) ? `<div class="dica">atividade: ${esc(p.atividade)}</div>` : ""}</td>
       <td>${esc(p.area) || '<span class="dica">—</span>'}</td><td>${esc(p.dono) || '<span class="dica">—</span>'}</td><td>${p.passos || '<span class="dica">0</span>'}</td>
       <td>${p.fluxo_nos ? `<span class="chip ok">${p.raias.length} raia(s)</span>` : '<span class="chip am">—</span>'}</td>
       <td class="mono">${esc(p.it.codigo || "—")}${p.it.versao ? ` <span class="dica">rev.${esc(p.it.versao)}</span>` : ""}</td>
       <td><span class="chip ${SIT[p.situacao] || ""}">${esc(p.situacao)}</span></td></tr>`).join("")
-      || `<tr><td colspan="8"><div class="vazio"><b>Nenhum processo${f.busca || f.area || f.sit ? " com esse filtro" : ""}</b>${podeProc(2) ? "Crie o primeiro em ＋ Novo processo." : ""}</div></td></tr>`}
+      || `<tr><td colspan="8"><div class="vazio"><b>Nenhum processo${f.busca || f.area ? " aqui" : ""}</b>${podeProc(2) ? "Crie o primeiro em ＋ Novo processo." : ""}</div></td></tr>`}
     </tbody></table></div></div>`;
   const b = $("#prBusca", palco); b.oninput = () => { f.busca = b.value; clearTimeout(S._tp); S._tp = setTimeout(() => render().then(() => { const x = $("#prBusca"); if (x) { x.focus(); x.setSelectionRange(x.value.length, x.value.length); } }), 250); };
-  $("#prArea", palco).onchange = (e) => { f.area = e.target.value; render(); };
-  $("#prSit", palco).onchange = (e) => { f.sit = e.target.value; render(); };
+  $$("[data-pa]", palco).forEach((b) => (b.onclick = () => { f.area = b.dataset.pa; render(); }));
   const n = $("#prNovo", palco); if (n) n.onclick = () => novoProcesso({ dep: f.area });
   $$("[data-proc]", palco).forEach((t) => (t.onclick = () => ir("processo", t.dataset.proc)));
 }
@@ -706,8 +722,7 @@ async function vReunioes(palco) {
   const r = S.reuSel === "nova" ? { titulo: "", data: hoje(), participantes: "", setores: [], texto: "" } : S.reus.find((x) => x.id === S.reuSel);
   const props = S.reuSel !== "nova" && r.propostas && r.propostas.length;
   palco.innerHTML = `<div class="pg" style="max-width:none">
-    <div class="pg-cab"><div><h1>Reuniões</h1><p>Anote o que ficou alinhado. A IA lê, encontra o que muda nos processos (ou um processo novo) e manda para validação.</p></div>
-      <div class="acoes">${podeProc(2) ? '<button type="button" class="pri" id="rNova">＋ Nova anotação</button>' : ""}</div></div>
+    <div class="tabs-area"><span class="dir">${podeProc(2) ? '<button type="button" class="pri" id="rNova">＋ Nova anotação</button>' : ""}</span></div>
     <div class="reu"><div class="card reu-l">${S.reus.map((x) => `<button type="button" class="reu-it ${x.id === S.reuSel ? "on" : ""}" data-r="${esc(x.id)}"><b>${esc(x.titulo)}</b><small>${esc(diaBR(x.data))}${x.status === "analisada" ? ` · ${(x.propostas || []).length} proposta(s)` : " · só anotada"}</small></button>`).join("") || '<div class="vazio">Nenhuma reunião anotada.</div>'}</div>
       <div class="card"><h3>${S.reuSel === "nova" ? "Nova anotação" : "📝 " + esc(r.titulo)}${S.reuSel !== "nova" && podeProc(3) ? '<span class="ac"><button type="button" class="sm bad" id="rExcl">Excluir</button></span>' : ""}</h3><div class="cp">
         <div style="display:grid;grid-template-columns:2fr 1fr;gap:12px"><label class="f" style="margin-top:0">Assunto *<input id="rTit" maxlength="160" value="${esc(r.titulo)}" placeholder="Ex.: Alinhamento CX × Fiscal — devoluções Magalu"></label>
@@ -756,7 +771,6 @@ async function vValidacoes(palco) {
   let pend = [];
   if (admin()) { try { pend = (await api("/api/agente/pendencias")).pendencias || []; } catch (_) {} }
   palco.innerHTML = `<div class="pg" style="max-width:1100px">
-    <div class="pg-cab"><div><h1>Validações</h1><p>O que a IA propôs a partir das reuniões. Fluxo: <b>dono do processo</b> valida (pode ajustar o texto) → <b>administrador</b> aplica → passo a passo, IT e fluxograma se refazem.</p></div></div>
     <div class="tabs-area">${[["minhas", "Comigo"], ["abertas", "Todas abertas"], ["fechadas", "Fechadas"]].map(([k, r]) => `<button type="button" data-va="${k}" class="${S.valAba === k ? "on" : ""}">${r}</button>`).join("")}${pend.length ? `<button type="button" data-va="agente" class="${S.valAba === "agente" ? "on" : ""}">O agente não resolveu<span class="n">${pend.length}</span></button>` : ""}</div>
     <div id="vLista"></div></div>`;
   $$("[data-va]", palco).forEach((b) => (b.onclick = () => { S.valAba = b.dataset.va; render(); }));
@@ -855,12 +869,12 @@ async function vAjustes(palco) {
       <p class="dica" style="margin:10px 0 0">Última conversão: ${esc(dataBR(st.ultima) || "—")} · ${st.convertidos || 0} criado(s) · ${(st.erros || []).length} erro(s)</p></div></div>
     <div class="card" style="margin-bottom:16px"><h3>🗑 Lixeira de processos</h3><ul class="lst">${lix.map((p) => `<li><span class="mono">${esc((p.dados || {}).codigo)}</span><span style="flex:1">${esc((p.dados || {}).nome)}</span><span class="dica">${esc(dataBR(p.excluido_em))}</span><button type="button" class="sm" data-rest="${esc(p.id)}">Restaurar</button></li>`).join("") || '<li class="dica">Vazia.</li>'}</ul></div>
     <div class="card"><h3>🔐 Acesso e importação</h3><div class="cp"><p style="margin:0">Quem vê e edita cada parte (Pessoas, Atividades, Processos): <b>Painel › Segurança › Fluxo interno</b>.</p>
-      <p>Importar pessoas de planilha: <button type="button" class="lnk" id="ajPes">Pessoas</button> › escolha a área › Importar.</p>
+      <p>Importar pessoas de planilha: <button type="button" class="lnk" id="ajPes">Organograma</button> › escolha o setor › Importar.</p>
       <p style="margin-bottom:0">Exportar todos os processos para Excel: <button type="button" class="lnk" id="ajExp">abrir exportação</button>.</p></div></div></div>`;
   $("#ajTeste", palco).onclick = async () => { try { const r = await comEspera("Testando a IA…", () => api("/api/agente/ia-teste", "POST")); toast(r.ok ? "A IA respondeu ✅" : "A IA não respondeu: " + (r.motivo || r.erro || ""), 6000); } catch (e) { toast(e.message, 6000); } };
   $("#ajConv", palco).onclick = async () => { try { const r = await api("/api/agente/fluxo/converter-todos", "POST"); toast(r.motivo || "Começou — veja daqui a pouco", 5000); } catch (e) { toast(e.message); } };
   $$("[data-rest]", palco).forEach((b) => (b.onclick = async () => { try { await api(`/api/mapa/excluidos/${encodeURIComponent(b.dataset.rest)}`, "DELETE"); toast("Processo restaurado"); await recarregarBase(); render(); } catch (e) { toast(e.message); } }));
-  $("#ajPes", palco).onclick = () => ir("pessoas");
+  $("#ajPes", palco).onclick = () => ir("organograma");
   $("#ajExp", palco).onclick = () => { const w = window.open("/mapa?embed=mapeamento&modo=completo", "_blank"); if (!w) toast("Libere as janelas."); };
 }
 
@@ -868,7 +882,7 @@ async function vAjustes(palco) {
 async function iniciar() {
   const q = new URLSearchParams(location.search), irPara = q.get("ir");
   if (irPara) { try { history.replaceState(null, "", location.pathname); } catch (_) {} const r = rotaDoEndereco(irPara); if (r) location.hash = "#/" + r; }
-  const passo = q.get("passo"); if (passo && !location.hash) location.hash = "#/" + ({ organograma: "pessoas", areas: "atividades" }[passo] || passo);
+  const passo = q.get("passo"); if (passo && !location.hash) location.hash = "#/" + ({ areas: "atividades" }[passo] || passo);
   try { await recarregarBase(); } catch (e) { $("#palco").innerHTML = `<div class="pg"><div class="aviso">Não consegui carregar o Fluxo interno: ${esc(e.message)} <button type="button" class="sm" onclick="location.reload()">Tentar de novo</button></div></div>`; return; }
   render();
 }

@@ -95,8 +95,8 @@ ok("garantirAtividade" in ler("mapa.html") and "EMB_FLUXO" in ler("mapa.html"), 
 ok('"/api/diagnostico/dep/{dep}/atividade"' in ler("main.py"), "rota que cria a atividade")
 ok(mods.POR_ID["mapeamento"]["nome"] == "Fluxo interno", "módulo se chama Fluxo interno (id continua mapeamento)")
 ok("pqi-ajuda.js" in ler("pqi-acesso.js") and '"/pqi-ajuda.js"' in ler("main.py"), "(i) explicativo carregado só dentro do Fluxo interno")
-ok(all(f"function v{x}(" in ler("mapeamento.html") for x in ("Painel", "Pessoas", "Atividades", "Processos", "Processo", "Reunioes", "Validacoes", "Melhorias", "Base", "Ajustes")),
-   "[v8.0] menu: Painel, Pessoas, Atividades, Processos, Reuniões, Validações, Melhorias, Base da IA, Ajustes")
+ok(all(f"function v{x}(" in ler("mapeamento.html") for x in ("Painel", "Organograma", "Atividades", "Processos", "Processo", "Reunioes", "Validacoes", "Melhorias", "Base", "Ajustes")),
+   "[v8.4] menu: Painel, Organograma, Atividades, Processos, Reuniões, Validações, Melhorias, Base da IA, Ajustes")
 ok('"/api/fluxo": ["areas", "processos"]' in ler("modulos.py") and '"/api/fluxo/atividades": ["atividades"]' in ler("modulos.py"), "[v8.0] /api/fluxo protegido pelas abas do Fluxo interno")
 d = ler("diagnostico.html")
 ok('"Atividades",renderInventario' in d and 'ABAS_FLUXO = ["inventario","organograma"]' in d, "Diagnóstico: Inventário vira Atividades; no Mapeamento só Atividades e Organograma")
