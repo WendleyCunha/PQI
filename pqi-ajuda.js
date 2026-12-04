@@ -142,7 +142,7 @@
     var caps = document.querySelectorAll("p.cap:not([data-pqi-cap])");
     for (var i = 0; i < caps.length; i++) {
       var p = caps[i]; p.setAttribute("data-pqi-cap", "1");
-      if (p.closest(".fx-props,#pqiDica,.vazio,.conflito") || p.querySelector("button,input,select,textarea,a") || !p.textContent.trim()) continue;
+      if (p.closest(".fx-props,#pqiDica,.vazio,.conflito") || /^\s*Carregando/.test(p.textContent) || p.querySelector("button,input,select,textarea,a") || !p.textContent.trim()) continue;
       var b = botao(p.innerHTML), ant = p.previousElementSibling;
       if (ant && /^(H1|H2|H3|H4|HEADER|LABEL)$/.test(ant.tagName)) { (ant.tagName === "HEADER" ? (ant.querySelector("h1,h2,h3") || ant) : ant).appendChild(b); p.remove(); }
       else { var w = document.createElement("div"); w.className = "pqi-cap-i"; w.style.cssText = "margin:2px 0 8px"; w.appendChild(b); p.replaceWith(w); }

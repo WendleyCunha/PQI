@@ -368,7 +368,7 @@
     "html.pqi-embed-areas .side-rg,html.pqi-embed-areas #btnVoltar{display:none!important}" +
     "html.pqi-embed-areas .shell-item{grid-template-columns:1fr!important;display:block!important}" +
     // [v8.0] modo "peça": uma seção de um processo dentro da ficha do Fluxo interno (sem barra, menu lateral nem cabeçalho)
-    "html.pqi-embed-peca .bar,html.pqi-embed-peca .side-rg,html.pqi-embed-peca .ctx-proc,html.pqi-embed-peca .conteudo-item>section>header{display:none!important}" +
+    "html.pqi-embed-peca .bar,html.pqi-embed-peca .side-rg,html.pqi-embed-peca .ctx-proc,html.pqi-embed-peca .conteudo-item>section>header,html.pqi-embed-peca #secCorpo>section>header{display:none!important}" +
     "html.pqi-embed-peca .shell-item{display:block!important}html.pqi-embed-peca .wrap{padding:14px 18px 40px!important}" +
     // [v8.2] "completo" (Avançado da ficha): sem a barra de cima (voltar, situação, Excel, imprimir, excluir — a ficha já tem) e sem o cabeçalho repetido
     "html.pqi-embed-completo .bar,html.pqi-embed-completo .ctx-proc{display:none!important}html.pqi-embed-completo .wrap{padding:12px 18px 40px!important}" +
