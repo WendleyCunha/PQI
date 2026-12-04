@@ -924,7 +924,7 @@ def _ajustar_processo(art: dict, de: str, para: str, u: dict) -> dict:
         if onde:
             break
     if not onde:
-        alvo = d.setdefault("tobe", {}) if qual == "tobe" else d.setdefault("it", {})
+        alvo = (d.__setitem__(qual if qual == "tobe" else "it", d.get(qual if qual == "tobe" else "it") or {}) or d[qual if qual == "tobe" else "it"])
         for campo, nome in (("regras", "regras gerais"), ("fluxo" if qual == "tobe" else "obs", "exceções")):
             novo, ok_ = _trocar(alvo.get(campo), de, para)
             if ok_:

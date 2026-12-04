@@ -354,7 +354,7 @@ def rota_dados(pid: str, payload: DadosProcesso, request: Request):
     u = _eu(request)
     reg = _proc(pid)
     d = json.loads(json.dumps(reg.get("dados") or {}))
-    og = d.setdefault("origem", {})
+    og = d["origem"] = d.get("origem") or {}   # processo antigo pode ter "origem": null
     if payload.nome is not None and tx(payload.nome):
         if norm(og.get("atividade")) == norm(d.get("nome")) and og.get("dep"):   # atividade com o mesmo nome acompanha
             _renomear_atividade(request, og["dep"], d.get("nome"), tx(payload.nome))

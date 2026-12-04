@@ -500,12 +500,12 @@ def _aplicar_gerado(d: dict, novo: dict, versao_it: Optional[int] = None) -> dic
     area_antes, area_ia = tx(d.get("area")), tx(novo.get("area"))
     for k in CAMPOS_GERADOS:
         d[k] = novo[k]
-    it = d.setdefault("it", {})
+    it = d["it"] = d.get("it") or {}
     for k in ("titulo", "data", "regras"):
         it[k] = novo["it"][k]
     it["codigo"] = tx(it.get("codigo")) or novo["it"]["codigo"]
     it["versao"] = str(versao_it) if versao_it else (tx(it.get("versao")) or "1")
-    d.setdefault("fluxo", {})["asis"] = novo["fluxo"]["asis"]
+    (d.__setitem__("fluxo", d.get("fluxo") or {}) or d["fluxo"])["asis"] = novo["fluxo"]["asis"]
     d.setdefault("amarracao", {})["asis"] = novo["amarracao"]["asis"]
     d["origem_agente"] = {**(d.get("origem_agente") or {}), **novo["origem_agente"]}
     if not area_antes:
@@ -716,10 +716,10 @@ def migrar_tobe_para_asis(procs: Optional[list] = None) -> int:
             if no.get("passo") in ids:
                 no["passo"] = ids[no["passo"]]
         d["passos_it"], d["passos_real"] = passos_it, passos_real
-        it = d.setdefault("it", {})
+        it = d["it"] = d.get("it") or {}
         it.update(codigo=tx(it.get("codigo")) or f"IT-{d.get('codigo')}", titulo=tx(it.get("titulo")) or tx(d.get("nome")),
                   versao=tx(it.get("versao")) or "1", data=tx(it.get("data")) or hoje, regras=(d.get("tobe") or {}).get("regras", ""))
-        d.setdefault("fluxo", {})["asis"] = F
+        (d.__setitem__("fluxo", d.get("fluxo") or {}) or d["fluxo"])["asis"] = F
         d["fluxo"]["tobe"] = {"raias": [], "nos": [], "ligacoes": []}
         d.setdefault("amarracao", {})["asis"] = {"ativo": True, "espelho": espelho(passos_real, F)}
         d["amarracao"]["tobe"] = {"ativo": True, "espelho": None}

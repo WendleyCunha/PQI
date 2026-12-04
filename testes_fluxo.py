@@ -132,6 +132,9 @@ def teste_processos(t):
     # processo feito à mão vira gerado do texto
     FL.esquecer()
     man = criar({"codigo": "PROC-050", "nome": "Manual", "area": "CX", "passos_real": [{"id": "a", "descricao": "Fazer algo", "quem": "CX"}]}, "x")
+    velho = criar({"codigo": "PROC-051", "nome": "Antigo", "area": "CX", "origem": None, "passos_real": [{"id": "b", "descricao": "Passo", "quem": "CX"}]}, "x")
+    r = t.put(f"/api/fluxo/processos/{velho['id']}", json={"nome": "Antigo renomeado"})
+    ok(r.status_code == 200 and r.json()["nome"] == "Antigo renomeado", "renomear processo antigo com origem vazia (era erro 500)")
     fi = t.get(f"/api/fluxo/processos/{man['id']}").json()
     ok(fi["texto_de"] == "passos" and "Fazer algo" in fi["texto"], "processo à mão: texto montado dos passos")
     r = t.put(f"/api/fluxo/processos/{man['id']}/texto", json={"texto": "1. Abrir (CX)\n2. Conferir (Fiscal)\n3. Fechar (CX)"})
