@@ -91,7 +91,8 @@ label.f .rot{display:flex;align-items:center;gap:6px}
 .marca small{display:block;font-size:11.5px;color:var(--side-ink-2)}
 .marca .x{margin-left:auto;border:0;background:none;box-shadow:none;color:var(--side-ink-2);padding:6px 7px;border-radius:8px}
 .marca .x:hover{background:var(--side-hover);color:var(--ink)}
-.nav{flex:1;overflow:auto;padding:4px 10px 12px;scrollbar-width:thin}
+.nav{flex:1;overflow-y:auto;overflow-x:hidden;padding:4px 10px 12px;scrollbar-width:thin}
+.nav button>span:not(.n){min-width:0;overflow:hidden;text-overflow:ellipsis}
 .nav .grp{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--side-ink-2);padding:14px 10px 5px;white-space:nowrap;pointer-events:none}
 .nav button{display:flex;align-items:center;gap:10px;width:100%;border:1px solid transparent;background:none;box-shadow:none;color:var(--side-ink);padding:8px 10px;border-radius:10px;font-weight:500;text-align:left;margin:1px 0;white-space:nowrap}
 .nav button:hover{background:var(--side-hover)}
