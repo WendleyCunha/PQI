@@ -150,19 +150,27 @@ def colecoes_pqi(cli) -> list:
 
 
 def _copiar_para_o_novo(velho, novo) -> dict:
+    """Copia as coleções do PQI (mesmos ids). Lotes por tamanho (o Firestore recusa lote acima de ~10 MB) e
+    coleção que já está completa no novo é pulada — se parar no meio, a próxima tentativa continua."""
     contas = {}
+    contar = lambda cli, nome: cli.collection(nome).count().get(timeout=120)[0][0].value
     for nome in colecoes_pqi(velho):
-        lote, n = novo.batch(), 0
+        total = contar(velho, nome)
+        contas[nome] = total
+        if total and contar(novo, nome) >= total:
+            continue
+        lote, n, tam = novo.batch(), 0, 0
         for d in velho.collection(nome).stream(timeout=600):
-            lote.set(novo.collection(nome).document(d.id), d.to_dict() or {})
-            n += 1
-            if n % 300 == 0:
-                lote.commit(timeout=120); lote = novo.batch()
-        if n % 300:
-            lote.commit(timeout=120)
-        contas[nome] = n
+            dados = d.to_dict() or {}
+            t = len(json.dumps(dados, default=str, ensure_ascii=False).encode("utf-8")) + 1024
+            if n and (n >= 200 or tam + t > 4_000_000):
+                lote.commit(timeout=180); lote, n, tam = novo.batch(), 0, 0
+            lote.set(novo.collection(nome).document(d.id), dados)
+            n += 1; tam += t
+        if n:
+            lote.commit(timeout=180)
     for nome, n in contas.items():
-        if n and novo.collection(nome).count().get(timeout=60)[0][0].value < n:
+        if n and contar(novo, nome) < n:
             raise RuntimeError(f"cópia não conferiu em {nome}")
     return contas
 
