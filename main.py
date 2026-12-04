@@ -23,6 +23,7 @@ from pydantic import BaseModel, field_validator
 from typing import Optional, List, Any
 
 import db_diario as db
+import despertar
 import seguranca as seg
 import modulos as mods
 import permissoes as perm
@@ -113,11 +114,13 @@ async def lifespan(_app):
     # check). Antes ela era criada no import do arquivo — e uma conexão gRPC
     # criada antes do servidor iniciar pode ficar travada para sempre.
     threading.Thread(target=_init_em_segundo_plano, daemon=True).start()
+    despertar.iniciar()   # DEV ↔ PQI se visitam no horário escolhido no DEV (Configurações › Sistema)
     yield
 
 
 app = FastAPI(title="PQI — Painel de Sistemas", version="3.0", lifespan=lifespan,
               docs_url=None, redoc_url=None, openapi_url=None)
+app.include_router(despertar.router)
 
 # [REMOVIDO v3.0] O CORS liberado pra qualquer site ("*") saiu: com login
 # por cookie, ele deixaria outro site fazer pedidos em nome de quem está
@@ -130,7 +133,7 @@ app = FastAPI(title="PQI — Painel de Sistemas", version="3.0", lifespan=lifesp
 # com login, cada página/API só abre se o módulo dela estiver liberado.
 # Endereço que não pertence a módulo nenhum é negado por padrão.
 # ══════════════════════════════════════════════════════════════════════════
-ROTAS_PUBLICAS = {"/", "/healthz", "/_stcore/health", "/favicon.ico",
+ROTAS_PUBLICAS = {"/", "/healthz", "/_stcore/health", "/favicon.ico", "/ping",   # /ping: DEV ↔ PQI se acordam (despertar.py)
                   "/api/auth/login", "/api/auth/logout", "/api/auth/me",
                   "/api/auth/esqueci", "/api/auth/config-login"}          # [v4.2] Esqueci minha senha
 ROTAS_PUBLICAS_PREFIXO = ("/api/auth/esqueci/",                      # [v4.2] consulta/conclusão do pedido
