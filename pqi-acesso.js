@@ -378,7 +378,10 @@
     "html.pqi-embed .side-btn{width:auto!important;flex-direction:row!important;gap:6px!important;padding:7px 12px!important;white-space:nowrap;flex:none}" +
     "html.pqi-embed .side-btn svg{width:16px;height:16px}html.pqi-embed .side-btn .fz{display:none!important}html.pqi-embed .side-btn br{display:none}" +
     "html.pqi-embed .side-sep{width:1px!important;height:auto!important;margin:4px 2px!important;align-self:stretch}" +
-    "html.pqi-embed .conteudo-item{width:100%;min-width:0}";
+    "html.pqi-embed .conteudo-item{width:100%;min-width:0}" +
+    // [v8.5] títulos de grupo do menu (ex.: "Usar · coletar") são rótulos, não abas: discretos, com um divisor
+    "html.pqi-embed .side-grp{border-top:0!important;border-left:1px solid var(--rule);margin:4px 0 4px 6px!important;padding:0 6px 0 10px!important;display:flex;align-items:center;white-space:nowrap;text-align:left!important;pointer-events:none;font-size:9.5px!important;letter-spacing:.08em;opacity:.75;flex:none}" +
+    "html.pqi-embed .side-grp:first-child{border-left:0;margin-left:0!important;padding-left:4px!important}";
   (document.head || raiz).appendChild(css);
   // [v7.2] (i) explicativo em cada campo do Fluxo interno
   var aj = document.createElement("script"); aj.src = "/pqi-ajuda.js"; aj.defer = true; (document.head || raiz).appendChild(aj);

@@ -16,35 +16,58 @@
    Mesmo padrão visual do Fluxo interno (Organograma / Processos).
    ═══════════════════════════════════════════════════════════════════ */
 :root{
-  --paper:#F4F6F9; --sheet:#FFFFFF; --ink:#1B2436; --ink-2:#4A5568; --ink-3:#7A8599;
-  --rule:#D9DEE7; --rule-2:#EBEEF3; --steel:#2E4A7A; --steel-soft:#E3EAF5;
-  --amber:#C98A0B; --amber-soft:#FBF1D9; --ok:#2F7D4F; --ok-soft:#E1F2E7; --bad:#B83232; --bad-soft:#F9E2E2;
-  --prog:#2B63B0; --prog-soft:#E1EBF8; --block:#6B46A8; --block-soft:#EEE7F8; --idle:#8A93A3; --idle-soft:#EEF0F3;
+  --paper:#EEF0F4; --sheet:#FFFFFF; --ink:#151A24; --ink-2:#454E60; --ink-3:#7A8496;
+  --rule:rgba(20,26,38,.12); --rule-2:rgba(20,26,38,.07); --steel:#2B3444; --steel-soft:#E9ECF1;
+  --amber:#B7791F; --amber-soft:#FBF1DE; --ok:#2F7D4F; --ok-soft:#E3F2E8; --bad:#B83232; --bad-soft:#F9E3E3;
+  --prog:#3B5B8F; --prog-soft:#E6ECF5; --block:#6B46A8; --block-soft:#EEE7F8; --idle:#8A93A3; --idle-soft:#EEF0F3;
+  --side:linear-gradient(180deg,rgba(255,255,255,.92),rgba(246,247,250,.9)); --side-bd:rgba(20,26,38,.08);
+  --side-ink:#2B3240; --side-ink-2:#8A93A5; --side-hover:rgba(20,26,38,.05);
+  --on-bg:linear-gradient(180deg,#3B414E,#1A1E27); --on-ink:#FFFFFF;
+  --vidro:linear-gradient(180deg,rgba(255,255,255,.98),rgba(250,251,253,.96));
+  --brilho:inset 0 1px 0 rgba(255,255,255,.9);
+  --sh:0 1px 2px rgba(20,26,38,.05),0 6px 20px rgba(20,26,38,.06);
+  --pri:linear-gradient(180deg,#3B414E,#1A1E27); --pri-ink:#fff;
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
-    --paper:#121722; --sheet:#1A2130; --ink:#E6EAF2; --ink-2:#B4BCCB; --ink-3:#8791A3;
-    --rule:#2F384A; --rule-2:#252D3D; --steel:#8FB0E6; --steel-soft:#22304A;
-    --amber:#E8B04A; --amber-soft:#3A2F17; --ok:#6BC28E; --ok-soft:#1D3527; --bad:#EE8080; --bad-soft:#3E2020;
-    --prog:#7FA9EA; --prog-soft:#1E2E48; --block:#B79AE6; --block-soft:#2E2442; --idle:#8A93A3; --idle-soft:#262D3A;
+    --paper:#0C0F15; --sheet:#151A23; --ink:#E9ECF2; --ink-2:#B6BDCB; --ink-3:#8590A3;
+    --rule:rgba(255,255,255,.1); --rule-2:rgba(255,255,255,.06); --steel:#DDE3EE; --steel-soft:rgba(255,255,255,.07);
+    --amber:#E5B25A; --amber-soft:rgba(229,178,90,.13); --ok:#6BC28E; --ok-soft:rgba(107,194,142,.13); --bad:#EE8080; --bad-soft:rgba(238,128,128,.13);
+    --prog:#9DB6E0; --prog-soft:rgba(157,182,224,.12); --block:#B79AE6; --block-soft:#2E2442; --idle:#8A93A3; --idle-soft:#262D3A;
+    --side:linear-gradient(180deg,#161B24,#10141B); --side-bd:rgba(255,255,255,.07);
+    --side-ink:#D3D9E4; --side-ink-2:#7F8A9D; --side-hover:rgba(255,255,255,.05);
+    --on-bg:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,.06)); --on-ink:#FFFFFF;
+    --vidro:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.015)),#151A23;
+    --brilho:inset 0 1px 0 rgba(255,255,255,.07);
+    --sh:0 1px 2px rgba(0,0,0,.35),0 8px 24px rgba(0,0,0,.25);
+    --pri:linear-gradient(180deg,#F4F6FA,#C9CFDA); --pri-ink:#11151C;
   }
 }
 :root[data-theme="dark"]{
-  --paper:#121722; --sheet:#1A2130; --ink:#E6EAF2; --ink-2:#B4BCCB; --ink-3:#8791A3;
-  --rule:#2F384A; --rule-2:#252D3D; --steel:#8FB0E6; --steel-soft:#22304A;
-  --amber:#E8B04A; --amber-soft:#3A2F17; --ok:#6BC28E; --ok-soft:#1D3527; --bad:#EE8080; --bad-soft:#3E2020;
-  --prog:#7FA9EA; --prog-soft:#1E2E48; --block:#B79AE6; --block-soft:#2E2442; --idle:#8A93A3; --idle-soft:#262D3A;
+  --paper:#0C0F15; --sheet:#151A23; --ink:#E9ECF2; --ink-2:#B6BDCB; --ink-3:#8590A3;
+  --rule:rgba(255,255,255,.1); --rule-2:rgba(255,255,255,.06); --steel:#DDE3EE; --steel-soft:rgba(255,255,255,.07);
+  --amber:#E5B25A; --amber-soft:rgba(229,178,90,.13); --ok:#6BC28E; --ok-soft:rgba(107,194,142,.13); --bad:#EE8080; --bad-soft:rgba(238,128,128,.13);
+  --prog:#9DB6E0; --prog-soft:rgba(157,182,224,.12); --block:#B79AE6; --block-soft:#2E2442; --idle:#8A93A3; --idle-soft:#262D3A;
+  --side:linear-gradient(180deg,#161B24,#10141B); --side-bd:rgba(255,255,255,.07);
+  --side-ink:#D3D9E4; --side-ink-2:#7F8A9D; --side-hover:rgba(255,255,255,.05);
+  --on-bg:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,.06)); --on-ink:#FFFFFF;
+  --vidro:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.015)),#151A23;
+  --brilho:inset 0 1px 0 rgba(255,255,255,.07);
+  --sh:0 1px 2px rgba(0,0,0,.35),0 8px 24px rgba(0,0,0,.25);
+  --pri:linear-gradient(180deg,#F4F6FA,#C9CFDA); --pri-ink:#11151C;
 }
 *,*::before,*::after{box-sizing:border-box}
-body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.55 "IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+html,body{margin:0;height:100%}
+body{background:radial-gradient(1200px 500px at 70% -10%,rgba(255,255,255,.55),transparent 60%),var(--paper);color:var(--ink);font:14.5px/1.5 "IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;overflow:hidden}
 h1,h2,h3,.cond{font-family:"IBM Plex Sans Condensed","Arial Narrow","IBM Plex Sans",system-ui,sans-serif}
 h1{font-size:26px;margin:0 0 4px} h2{font-size:19px;margin:0} h3{font-size:16px;margin:16px 0 8px}
-button,.btn{font:500 14px/1 "IBM Plex Sans",system-ui,sans-serif;border:1px solid var(--rule);background:var(--sheet);color:var(--ink);padding:9px 14px;border-radius:6px;cursor:pointer}
-button:hover{border-color:var(--ink-3)} button.primary{background:var(--steel);border-color:var(--steel);color:var(--sheet)}
+button,.btn{font:500 14px/1.1 "IBM Plex Sans",system-ui,sans-serif;border:1px solid var(--rule);background:var(--vidro);color:var(--ink);padding:8px 13px;border-radius:9px;cursor:pointer;box-shadow:var(--brilho),0 1px 2px rgba(20,26,38,.05)}
+button:hover{border-color:color-mix(in srgb,var(--ink) 30%,transparent)} button.primary{background:var(--pri);border-color:transparent;color:var(--pri-ink);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 3px 10px rgba(20,26,38,.2)}
+button.primary:hover{filter:brightness(1.12)}
 button.peq{padding:6px 10px;font-size:13px} button.warn{color:var(--bad)} button.ok{background:var(--ok);border-color:var(--ok);color:var(--sheet)}
 button:disabled{opacity:.5;cursor:not-allowed}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
-input,select,textarea{font:inherit;font-size:14px;color:var(--ink);background:var(--paper);border:1px solid var(--rule);border-radius:5px;padding:7px 9px;width:100%}
+input,select,textarea{font:inherit;font-size:14px;color:var(--ink);background:var(--sheet);border:1px solid var(--rule);border-radius:9px;padding:8px 10px;width:100%;box-shadow:inset 0 1px 2px rgba(20,26,38,.04)}
 textarea{min-height:64px;resize:vertical}
 label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--ink-2)}
 label.f .rot{display:flex;align-items:center;gap:6px}
@@ -57,23 +80,49 @@ label.f .rot{display:flex;align-items:center;gap:6px}
 .p-ok{background:var(--ok-soft);color:var(--ok)} .p-bad{background:var(--bad-soft);color:var(--bad)} .p-amb{background:var(--amber-soft);color:var(--amber)}
 .p-azul{background:var(--prog-soft);color:var(--prog)} .p-cinza{background:var(--idle-soft);color:var(--idle)} .p-rox{background:var(--block-soft);color:var(--block)}
 
-/* barra */
-.bar{position:sticky;top:0;z-index:20;background:var(--paper);border-bottom:1px solid var(--rule);padding-top:env(safe-area-inset-top,0px)}
-.bar-in{display:flex;align-items:center;gap:12px;padding:8px 24px;flex-wrap:wrap}
-.tit{display:flex;flex-direction:column;line-height:1.15;margin-right:8px}
-.tit b{font:700 18px "IBM Plex Sans Condensed",system-ui,sans-serif} .tit span{font-size:12px;color:var(--ink-3)}
-.abas{display:flex;gap:4px;flex:1;flex-wrap:wrap}
-.aba{border-radius:999px;padding:7px 14px;font-size:13.5px;color:var(--ink-2)}
-.aba.ativa{border-color:var(--steel);background:var(--steel-soft);color:var(--ink);font-weight:600}
-.aba .n{display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 5px;border-radius:999px;background:var(--bad);color:#fff;font-size:11px;margin-left:5px}
-.wrap{padding:20px 24px 70px}
+/* casca — igual ao Fluxo interno: menu lateral recolhível + topo com o caminho */
+.app{display:grid;grid-template-columns:236px 1fr;height:100vh;transition:grid-template-columns .22s ease}
+.app.recolhida{grid-template-columns:0 1fr}
+.app.recolhida .side{visibility:hidden;border:0}
+.side{background:var(--side);color:var(--side-ink);display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden;border-right:1px solid var(--side-bd);box-shadow:4px 0 24px rgba(20,26,38,.05);backdrop-filter:blur(14px)}
+.marca{display:flex;align-items:center;gap:10px;padding:16px 16px 10px;white-space:nowrap}
+.marca .lg{width:34px;height:34px;border-radius:10px;background:var(--on-bg);display:grid;place-items:center;font-size:17px;flex:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 3px 10px rgba(20,26,38,.18)}
+.marca b{display:block;font:700 17px "IBM Plex Sans Condensed",sans-serif;color:var(--ink);letter-spacing:.2px}
+.marca small{display:block;font-size:11.5px;color:var(--side-ink-2)}
+.marca .x{margin-left:auto;border:0;background:none;box-shadow:none;color:var(--side-ink-2);padding:6px 7px;border-radius:8px}
+.marca .x:hover{background:var(--side-hover);color:var(--ink)}
+.nav{flex:1;overflow:auto;padding:4px 10px 12px;scrollbar-width:thin}
+.nav .grp{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--side-ink-2);padding:14px 10px 5px;white-space:nowrap;pointer-events:none}
+.nav button{display:flex;align-items:center;gap:10px;width:100%;border:1px solid transparent;background:none;box-shadow:none;color:var(--side-ink);padding:8px 10px;border-radius:10px;font-weight:500;text-align:left;margin:1px 0;white-space:nowrap}
+.nav button:hover{background:var(--side-hover)}
+.nav button.on{background:var(--on-bg);color:var(--on-ink);border-color:rgba(255,255,255,.08);box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 4px 14px rgba(20,26,38,.18)}
+.nav button svg{width:17px;height:17px;flex:none;opacity:.85}
+.nav button .n{margin-left:auto;font-size:11px;background:var(--amber);color:#1b1b1b;border-radius:999px;padding:1px 7px;font-weight:600}
+.side-pe{padding:10px 14px 14px;border-top:1px solid var(--side-bd);font-size:12px;color:var(--side-ink-2);display:flex;align-items:center;gap:8px;white-space:nowrap}
+.side-pe button{padding:5px 9px;font-size:12px;margin-left:auto}
+.main{display:flex;flex-direction:column;min-width:0;min-height:0}
+.topo{flex:none;display:flex;align-items:center;gap:12px;padding:10px 22px;border-bottom:1px solid var(--rule);background:var(--vidro);box-shadow:var(--brilho);backdrop-filter:blur(12px)}
+.topo .menu{display:inline-flex;align-items:center;justify-content:center;padding:7px 8px;border-radius:9px}
+.topo .menu svg{width:18px;height:18px}
+.migalha{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink-3);min-width:0}
+.migalha b{color:var(--ink);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.migalha button{border:0;background:none;box-shadow:none;padding:2px 3px;color:var(--ink-3)}
+.topo .dir{margin-left:auto;display:flex;gap:10px;align-items:center}
+.abasH{display:none;gap:2px;overflow-x:auto;scrollbar-width:none}
+.abasH button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;box-shadow:none;padding:9px 12px;color:var(--ink-2);white-space:nowrap}
+.abasH button.on{border-bottom-color:var(--ink);color:var(--ink);font-weight:600}
+.abasH button .n,.nav button .n{display:inline-grid;place-items:center}
+.palco{flex:1;overflow:auto;min-height:0}
+.wrap{padding:22px 26px 70px}
+/* dentro do Fluxo interno (que já tem o menu dele): sem menu lateral, as seções viram abas no topo */
+html.pqi-embed .app{grid-template-columns:1fr} html.pqi-embed .side,html.pqi-embed .topo .menu,html.pqi-embed .migalha{display:none} html.pqi-embed .abasH{display:flex}
 
 /* (i) */
 .i{width:19px;height:19px;padding:0;border-radius:50%;display:inline-grid;place-items:center;font:700 11px/1 Georgia,serif;font-style:italic;color:var(--prog);background:var(--prog-soft);border:1px solid transparent;flex:none;cursor:help;vertical-align:middle}
 .i:hover,.i[aria-expanded="true"]{border-color:var(--prog)}
 #dica{position:fixed;z-index:200;max-width:340px;background:var(--sheet);color:var(--ink);border:1px solid var(--rule);border-left:3px solid var(--prog);border-radius:8px;padding:10px 12px;font-size:13px;line-height:1.5;box-shadow:0 10px 30px rgba(10,15,25,.18)}
 #dica b{color:var(--prog)}
-.guia{display:flex;gap:12px;align-items:flex-start;background:var(--prog-soft);border-radius:8px;padding:12px 14px;margin:0 0 16px;font-size:14px}
+.guia{display:flex;gap:12px;align-items:flex-start;background:var(--vidro);border:1px solid var(--rule);border-radius:14px;padding:12px 14px;margin:0 0 16px;font-size:14px;box-shadow:var(--brilho),var(--sh)}
 .guia .ic{font-size:20px;line-height:1}
 .guia ol{margin:4px 0 0;padding-left:20px}
 .guia .fechar{margin-left:auto;background:none;border:0;color:var(--ink-3);padding:2px 6px}
@@ -84,10 +133,10 @@ label.f .rot{display:flex;align-items:center;gap:6px}
 .filtros{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
 .filtros input,.filtros select{width:auto;min-width:200px}
 .quadro{display:grid;grid-template-columns:repeat(4,minmax(240px,1fr));gap:12px;align-items:start}
-.col{background:var(--rule-2);border-radius:10px;padding:10px;min-height:120px}
+.col{background:color-mix(in srgb,var(--steel-soft) 70%,transparent);border:1px solid var(--rule-2);border-radius:14px;padding:10px;min-height:120px}
 .col-t{display:flex;align-items:center;gap:8px;font:600 15px "IBM Plex Sans Condensed",sans-serif;margin:2px 4px 10px}
 .col-t .cnt{color:var(--ink-3);font-weight:500}
-.cartao{display:block;width:100%;text-align:left;background:var(--sheet);border:1px solid var(--rule);border-radius:8px;padding:11px 12px;margin-bottom:8px;cursor:pointer;font:inherit;color:inherit}
+.cartao{display:block;width:100%;text-align:left;background:var(--vidro);border:1px solid var(--rule);border-radius:10px;padding:11px 12px;margin-bottom:8px;cursor:pointer;font:inherit;color:inherit;box-shadow:var(--brilho),var(--sh);white-space:normal}
 .cartao:hover{border-color:var(--ink-3)}
 .cartao .cod{font:600 12px "IBM Plex Sans Condensed",sans-serif;color:var(--ink-3)}
 .cartao .tt{font-weight:600;margin:2px 0 4px}
@@ -96,14 +145,14 @@ label.f .rot{display:flex;align-items:center;gap:6px}
 .cartao .prox{font-size:12px;color:var(--amber);margin-top:6px}
 
 /* card aberto */
-.cab{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap;background:var(--sheet);border:1px solid var(--rule);border-left:4px solid var(--steel);border-radius:8px;padding:16px 18px}
+.cab{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap;background:var(--vidro);border:1px solid var(--rule);border-radius:14px;padding:16px 18px;box-shadow:var(--brilho),var(--sh)}
 .cab .info{flex:1;min-width:260px}
 .pdca{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0}
-.et{background:var(--sheet);border:1px solid var(--rule);border-radius:8px;padding:10px 12px;display:flex;gap:10px;align-items:center}
+.et{background:var(--vidro);border:1px solid var(--rule);border-radius:12px;padding:10px 12px;display:flex;gap:10px;align-items:center;box-shadow:var(--brilho)}
 .et .n{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font:700 13px "IBM Plex Sans Condensed",sans-serif;background:var(--rule-2);color:var(--ink-2);flex:none}
 .et.feita .n{background:var(--ok);color:var(--sheet)} .et.atual{border-color:var(--steel);background:var(--steel-soft)} .et.atual .n{background:var(--steel);color:var(--sheet)}
 .et b{display:block;font-size:14px} .et small{color:var(--ink-3);font-size:12px}
-.secao{background:var(--sheet);border:1px solid var(--rule);border-radius:8px;padding:16px 18px;margin-bottom:12px}
+.secao{background:var(--vidro);border:1px solid var(--rule);border-radius:14px;padding:16px 18px;margin-bottom:12px;box-shadow:var(--brilho),var(--sh)}
 .secao > header{display:flex;align-items:center;gap:8px;margin-bottom:6px}
 .secao > header .num{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:var(--steel);color:var(--sheet);font:600 12px sans-serif;flex:none}
 .secao > header .st{margin-left:auto}
@@ -136,7 +185,7 @@ dialog .acts{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:300;background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:8px;font-size:14px}
 .toast.erro{background:var(--bad);color:#fff}
 .diag-top{display:flex;align-items:center;gap:8px;margin:0 0 8px}
-.diag-fr{display:block;width:100%;height:calc(100vh - 118px);min-height:520px;border:1px solid var(--rule);border-radius:8px;background:var(--paper)}
+.diag-fr{display:block;width:100%;height:calc(100vh - 120px);min-height:520px;border:1px solid var(--rule);border-radius:14px;background:var(--paper)}
 body.modo-diag #btNova{display:none}
 .sol-fundo{position:fixed;inset:0;z-index:150;background:var(--paper);display:flex;flex-direction:column}
 .sol-bar{display:flex;align-items:center;gap:12px;padding:8px 18px;border-bottom:1px solid var(--rule);background:var(--steel-soft);font-size:14px;flex-wrap:wrap}
@@ -144,18 +193,27 @@ body.modo-diag #btNova{display:none}
 .salvo{font-size:12.5px;color:var(--ink-3);display:flex;align-items:center;gap:6px}
 .salvo i{width:8px;height:8px;border-radius:50%;background:var(--ok)} .salvo.s i{background:var(--amber)} .salvo.e i{background:var(--bad)}
 @media (max-width:1000px){ .quadro{grid-template-columns:repeat(2,1fr)} .pdca{grid-template-columns:repeat(2,1fr)} }
-@media (max-width:620px){ .quadro,.pdca{grid-template-columns:1fr} .wrap{padding:14px 12px 60px} .bar-in{padding:8px 12px} .tit span{display:none} }
+@media (max-width:620px){ .quadro,.pdca{grid-template-columns:1fr} .wrap{padding:14px 12px 60px} .app{grid-template-columns:0 1fr} .side{visibility:hidden} }
 </style>
 </head>
 <body>
-<div class="bar"><div class="bar-in">
-  <div class="tit"><b>🔁 Melhoria Contínua</b><span>melhorar o que está no Fluxo interno — com prova</span></div>
-  <nav class="abas" id="abas" aria-label="Seções"></nav>
-  <span class="salvo" id="salvo"><i></i><span>Pronto</span></span>
-  <button type="button" class="primary" id="btNova">＋ Nova melhoria</button>
-  <button type="button" id="btTema" title="Alternar tema claro/escuro">◐ Tema</button>
-</div></div>
-<div class="wrap"><div id="root"><p class="cap">Carregando…</p></div></div>
+<div class="app" id="app">
+  <aside class="side" aria-label="Menu da Melhoria Contínua">
+    <div class="marca"><span class="lg">🔁</span><div><b>Melhoria Contínua</b><small>melhorar com prova</small></div>
+      <button type="button" class="x" id="btRecolher" title="Ocultar o menu"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button></div>
+    <nav class="nav" id="abas" aria-label="Seções"></nav>
+    <div class="side-pe"><span id="quemSou"></span><button type="button" id="btTema" title="Alternar tema claro/escuro">Tema</button></div>
+  </aside>
+  <div class="main">
+    <div class="topo">
+      <button type="button" class="menu" id="btMenu" title="Mostrar/ocultar o menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
+      <div class="migalha" id="migalha"><b>Quadro</b></div>
+      <nav class="abasH" id="abasH" aria-label="Seções"></nav>
+      <div class="dir"><span class="salvo" id="salvo"><i></i><span>Pronto</span></span><button type="button" class="primary" id="btNova">＋ Nova melhoria</button></div>
+    </div>
+    <div class="palco" id="palco"><div class="wrap"><div id="root"><p class="cap">Carregando…</p></div></div></div>
+  </div>
+</div>
 
 <dialog id="dlgNova" aria-labelledby="nvTit">
   <h3 id="nvTit">Nova melhoria</h3>
@@ -302,13 +360,30 @@ function seloProva(cd) {
 }
 
 // ─── abas ───
+const ICM = {
+  quadro: '<rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="10" rx="1.5"/><rect x="17" y="4" width="4" height="13" rx="1.5"/>',
+  indicadores: '<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>',
+  pendencias: '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
+  sugestoes: '<path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/>',
+  diagnostico: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>' };
+const svgM = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICM[k] || ""}</svg>`;
+const NOME_V = { quadro: "Quadro", card: "Quadro", indicadores: "Indicadores", indicador: "Indicadores", pendencias: "Minhas pendências", sugestoes: "Sugestões do Fluxo interno", diagnostico: "Ferramentas do diagnóstico" };
 function desenharAbas() {
-  const ab = [["quadro", "Quadro"], ["indicadores", "Indicadores"], ["pendencias", "Minhas pendências", PEND.length], ["sugestoes", "Sugestões do Fluxo interno"]]
-    .concat(DIAG_NIVEL >= 1 ? [["diagnostico", "Ferramentas do diagnóstico"]] : []);
-  $("#abas").innerHTML = ab.map(([k, n, q]) => `<button type="button" class="aba${(vista === k || (vista === "card" && k === "quadro") || (vista === "indicador" && k === "indicadores")) ? " ativa" : ""}" data-v="${k}">${n}${q ? `<span class="n">${q}</span>` : ""}</button>`).join("");
+  const grupos = [["Visão", [["quadro", "Quadro PDCA"]]], ["Acompanhar", [["indicadores", "Indicadores"], ["pendencias", "Minhas pendências", PEND.length]]],
+    ["Ideias", [["sugestoes", "Sugestões do Fluxo interno", SUG.length]]]].concat(DIAG_NIVEL >= 1 ? [["Diagnóstico", [["diagnostico", "Ferramentas do diagnóstico"]]]] : []);
+  const on = (k) => vista === k || (vista === "card" && k === "quadro") || (vista === "indicador" && k === "indicadores");
+  $("#abas").innerHTML = grupos.map(([g, L]) => `<div class="grp">${g}</div>` + L.map(([k, n, q]) => `<button type="button" class="${on(k) ? "on" : ""}" data-v="${k}">${svgM(k)}<span>${n}</span>${q ? `<span class="n">${q}</span>` : ""}</button>`).join("")).join("");
+  $("#abasH").innerHTML = grupos.flatMap(([, L]) => L).map(([k, n, q]) => `<button type="button" class="${on(k) ? "on" : ""}" data-v="${k}">${n}${q ? ` <span class="n" style="font-size:11px;opacity:.7">${q}</span>` : ""}</button>`).join("");
+  const cd = vista === "card" && cardPorId(atual), ind = vista === "indicador" && indPorId(atual);
+  $("#migalha").innerHTML = cd || ind ? `<button type="button" data-v="${cd ? "quadro" : "indicadores"}">${NOME_V[vista]}</button><span>›</span><b>${esc(cd ? cd.dados.codigo + " · " + cd.dados.titulo : (ind.dados.nome || "Indicador"))}</b>` : `<b>${NOME_V[vista] || ""}</b>`;
   document.querySelectorAll("[data-v]").forEach((b) => (b.onclick = () => ir(b.dataset.v)));
+  const qs = $("#quemSou"); if (qs) qs.textContent = ((B.eu || {}).nome || "").split(" ")[0];
 }
-function ir(v, id) { vista = v; atual = id ?? null; guardarNav(); scrollTo(0, 0); render(); }
+// menu lateral recolhível (fica guardado neste navegador)
+try { if (localStorage.getItem("mc_menu") === "0") $("#app").classList.add("recolhida"); } catch (_) {}
+const alternarMenu = () => { const r = $("#app").classList.toggle("recolhida"); try { localStorage.setItem("mc_menu", r ? "0" : "1"); } catch (_) {} };
+$("#btMenu").onclick = alternarMenu; $("#btRecolher").onclick = alternarMenu;
+function ir(v, id) { vista = v; atual = id ?? null; guardarNav(); const pc = $("#palco"); if (pc) pc.scrollTop = 0; render(); }
 function render() {
   desenharAbas();
   const c = $("#root");
@@ -325,8 +400,8 @@ function render() {
 // Atividades e Organograma real ficam no Fluxo interno (passo 2).
 let DIAG_FRAME = null;
 function vDiagnostico(c) {
-  c.innerHTML = `<div class="diag-top"><span class="cap">Entender o trabalho do setor antes de melhorar: <b>usar</b> (RACI, Diário de Bordo, Entrevistas, Gemba), <b>consultar</b> (Matriz, Jornada, 6 Perguntas, Relatório) e <b>💡 IA</b> (resumo e sugestões).</span>
-    ${i("São as ferramentas do antigo sistema <b>Diagnóstico</b>, com os mesmos dados. As <b>atividades</b> e o <b>organograma</b> de cada setor são cadastrados no <b>Fluxo interno</b> (passos 1 e 2). Tudo o que for escrito aqui também vira base do Agente.")}</div>`;
+  c.innerHTML = `<div class="diag-top" style="display:none"><span class="cap"></span>
+    ${i("Entender o trabalho do setor antes de melhorar: <b>usar</b> (RACI, Diário de Bordo, Entrevistas, Gemba), <b>consultar</b> (Matriz, Jornada, 6 Perguntas, Relatório) e <b>IA</b> (resumo e sugestões).<br><br>São as ferramentas do antigo sistema <b>Diagnóstico</b>, com os mesmos dados. As <b>atividades</b> e o <b>organograma</b> de cada setor são cadastrados no <b>Fluxo interno</b> (passos 1 e 2). Tudo o que for escrito aqui também vira base do Agente.")}</div>`;
   if (!DIAG_FRAME) {
     DIAG_FRAME = document.createElement("iframe");
     DIAG_FRAME.className = "diag-fr"; DIAG_FRAME.title = "Ferramentas do diagnóstico";
