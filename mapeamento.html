@@ -544,7 +544,7 @@ async function vAtividades(palco) {
     ${lista.map((a, i) => { const p = procDe(a.processo_id); return `<tr><td><b>${esc(a.atividade)}</b>${a.descricao ? `<div class="dica">${esc(a.descricao)}</div>` : ""}</td><td>${esc(a.subsetor) || '<span class="dica">—</span>'}</td>
       <td><div class="chips">${a.pessoas.map((n) => `<span class="chip p">${esc(n)}</span>`).join("") || '<span class="chip am">ninguém ligado</span>'}</div></td>
       <td>${p ? `<button type="button" class="lnk" data-proc="${esc(p.id)}"><span class="mono">${esc(p.codigo)}</span></button> ${p.fluxo_nos ? '<span class="chip ok">fluxo</span>' : '<span class="chip am">sem fluxo</span>'}` : podeProc(2) ? `<button type="button" class="sm" data-criar="${i}">＋ Criar processo</button>` : '<span class="dica">—</span>'}</td>
-      <td style="text-align:right">${podeAtiv(3) ? `<button type="button" class="sm" data-ed="${i}">Editar</button>` : ""}</td></tr>`; }).join("")
+      <td style="text-align:right;white-space:nowrap">${podeAtiv(3) ? `<button type="button" class="sm" data-ed="${i}">Editar</button> <button type="button" class="sm" data-mv="${i}" title="Transferir para outro setor">Mover</button>` : ""}${podeAtiv(4) ? ` <button type="button" class="sm bad" data-del="${i}" title="Excluir a atividade">🗑</button>` : ""}</td></tr>`; }).join("")
       || `<tr><td colspan="5"><div class="vazio"><b>Nenhuma atividade${f.busca || f.so ? " com esse filtro" : ""}</b>${podeAtiv(2) && !f.busca && !f.so ? "Cadastre o que esta área faz em ＋ Nova atividade." : ""}</div></td></tr>`}
     </tbody></table></div></div>`;
   $$("[data-a]", palco).forEach((b) => (b.onclick = () => { S.area = b.dataset.a; render(); }));
@@ -552,6 +552,17 @@ async function vAtividades(palco) {
   $("#aSo", palco).onchange = (e) => { f.so = e.target.value; render(); };
   const n = $("#aNova", palco); if (n) n.onclick = () => editarAtividade(st, null);
   $$("[data-ed]", palco).forEach((b) => (b.onclick = () => editarAtividade(st, lista[+b.dataset.ed])));
+  $$("[data-del]", palco).forEach((b) => (b.onclick = async () => { const a = lista[+b.dataset.del];
+    if (!(await confirma("Excluir atividade", `Excluir “<b>${esc(a.atividade)}</b>” de ${esc(st.nome)}?${a.processo_id ? " O processo dela continua em Processos (exclua lá se também não existir mais)." : ""}`, "Excluir", "bad"))) return;
+    try { await api(`/api/fluxo/atividades?dep=${encodeURIComponent(st.id)}&atividade=${encodeURIComponent(a.atividade)}`, "DELETE"); toast("Atividade excluída"); await recarregarBase(); render(); } catch (e) { toast(e.message); } }));
+  $$("[data-mv]", palco).forEach((b) => (b.onclick = () => { const a = lista[+b.dataset.mv];
+    modal(`Mover atividade`, `<p style="margin-top:0">Transferir “<b>${esc(a.atividade)}</b>” de <b>${esc(st.nome)}</b> para:</p>
+      <label class="f">Setor de destino<select id="mvPara">${S.base.setores.filter((x) => x.id !== st.id).map((x) => `<option value="${esc(x.id)}">${esc(x.nome)}</option>`).join("")}</select></label>
+      ${a.processo_id ? `<div class="aviso info" style="margin-top:12px">O processo <b>${esc((S.base.processos.find((p) => p.id === a.processo_id) || {}).codigo || "")}</b> vai junto: passa a ser do novo setor e a raia do dono acompanha.</div>` : ""}
+      <p class="dica">As pessoas ligadas continuam ligadas; o subsetor só fica se existir no novo setor.</p><div class="erro" id="dlgErro"></div>`,
+      [{ r: "Cancelar" }, { r: "Mover", c: "pri", f: async () => { const para = $("#mvPara").value;
+        const r = await api("/api/fluxo/atividades/mover", "POST", { dep: st.id, atividade: a.atividade, para });
+        toast(`Atividade movida${r.processos && r.processos.length ? " com o processo " + r.processos.join(", ") : ""}`); S.area = para; await recarregarBase(); render(); } }]); }));
   $$("[data-criar]", palco).forEach((b) => (b.onclick = () => { const a = lista[+b.dataset.criar]; novoProcesso({ dep: st.id, atividade: a.atividade, subsetor: a.subsetor, dono: a.pessoas.join(", ") }); }));
   $$("[data-proc]", palco).forEach((b) => (b.onclick = () => ir("processo", b.dataset.proc)));
 }
@@ -630,9 +641,12 @@ function novoProcesso(pre) {
 // ═══════════════════════════════════════════════════════════════════
 // FICHA DO PROCESSO
 // ═══════════════════════════════════════════════════════════════════
-const ABAS_P = [["hoje", "Como é hoje"], ["fluxograma", "Fluxograma"], ["it", "IT"], ["quem", "Quem faz"], ["melhorar", "Melhorar"], ["historico", "Histórico"], ["avancado", "Avançado"]];
+// [v8.4] "Melhorar" saiu daqui: o confronto, GAPs, oportunidades e TO BE ficam na Melhoria Contínua (mesmos dados).
+// IT = quem tem a aba "4a · IT"; Avançado = quem EDITA a aba "4b · Avançado" (gestores).
+const ABAS_P_TODAS = [["hoje", "Como é hoje"], ["fluxograma", "Fluxograma"], ["it", "IT"], ["quem", "Quem faz"], ["historico", "Histórico"], ["avancado", "Avançado"]];
+const abasP = () => ABAS_P_TODAS.filter(([k]) => k === "it" ? lvl("it") >= 1 : k === "avancado" ? lvl("avancado") >= 3 : true);
 async function vProcesso(palco) {
-  const id = S.rota.id, aba = ABAS_P.some((a) => a[0] === S.rota.aba) ? S.rota.aba : "hoje";
+  const ABAS_P = abasP(), id = S.rota.id, aba = ABAS_P.some((a) => a[0] === S.rota.aba) ? S.rota.aba : "hoje";
   if (!S.ficha || S.ficha.id !== id || S.fichaVelha || aba === "hoje" || aba === "it" || aba === "historico" || aba === "quem") {
     if (!S.ficha || S.ficha.id !== id) palco.innerHTML = `<div class="carregando"><span class="spin"></span>Abrindo o processo…</div>`;
     S.ficha = await api(`/api/fluxo/processos/${encodeURIComponent(id)}`); S.fichaVelha = false;
@@ -659,7 +673,6 @@ async function vProcesso(palco) {
   const corpo = $("#fCorpo", palco);
   const rolar = () => { corpo.style.overflow = "auto"; };
   if (aba === "fluxograma") return frameFicha(corpo, `/mapa?processo=${encodeURIComponent(id)}&sec=fluxo&embed=mapeamento&modo=peca`, "Fluxograma");
-  if (aba === "melhorar") return frameFicha(corpo, `/melhoria-solucao?processo=${encodeURIComponent(id)}&sec=confronto&embed=melhoria`, "Melhorar (TO BE)");
   if (aba === "avancado") return frameFicha(corpo, `/mapa?processo=${encodeURIComponent(id)}&sec=identificacao&embed=mapeamento&modo=completo`, "Avançado");
   rolar();
   if (aba === "hoje") return abaHoje(corpo, P);
@@ -1044,12 +1057,15 @@ async function vAjustes(palco) {
       <p style="margin:0">${ia.ligada ? `IA ligada: <b>${esc(ia.provedor)}</b>.` : "IA <b>desligada</b> — o texto é lido por regras (lista numerada, “(Setor)” no fim, linhas com “?”)."} ${!st.gemini ? '<span class="dica">Para uma IA grátis e melhor em texto livre, crie a GEMINI_API_KEY (Google AI Studio) no Render do PQI.</span>' : ""}</p>
       <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button type="button" id="ajTeste">Testar a IA</button><button type="button" id="ajConv">Transformar em processo os textos antigos da base</button></div>
       <p class="dica" style="margin:10px 0 0">Última conversão: ${esc(dataBR(st.ultima) || "—")} · ${st.convertidos || 0} criado(s) · ${(st.erros || []).length} erro(s)</p></div></div>
-    <div class="card" style="margin-bottom:16px"><h3>🗑 Lixeira de processos</h3><ul class="lst">${lix.map((p) => `<li><span class="mono">${esc((p.dados || {}).codigo)}</span><span style="flex:1">${esc((p.dados || {}).nome)}</span><span class="dica">${esc(dataBR(p.excluido_em))}</span><button type="button" class="sm" data-rest="${esc(p.id)}">Restaurar</button></li>`).join("") || '<li class="dica">Vazia.</li>'}</ul></div>
+    <div class="card" style="margin-bottom:16px"><h3>🗑 Lixeira de processos</h3><ul class="lst">${lix.map((p) => `<li><span class="mono">${esc((p.dados || {}).codigo)}</span><span style="flex:1">${esc((p.dados || {}).nome)}</span><span class="dica">${esc(dataBR(p.excluido_em))}</span><button type="button" class="sm" data-rest="${esc(p.id)}">Restaurar</button><button type="button" class="sm bad" data-apaga="${esc(p.id)}" data-cod="${esc((p.dados || {}).codigo)}">Apagar de vez</button></li>`).join("") || '<li class="dica">Vazia.</li>'}</ul></div>
     <div class="card"><h3>🔐 Acesso e importação</h3><div class="cp"><p style="margin:0">Quem vê e edita cada parte (Pessoas, Atividades, Processos): <b>Painel › Segurança › Fluxo interno</b>.</p>
       <p>Importar pessoas de planilha: <button type="button" class="lnk" id="ajPes">Organograma</button> › escolha o setor › Importar.</p>
       <p style="margin-bottom:0">Exportar todos os processos para Excel: <button type="button" class="lnk" id="ajExp">abrir exportação</button>.</p></div></div></div>`;
   $("#ajTeste", palco).onclick = async () => { try { const r = await comEspera("Testando a IA…", () => api("/api/agente/ia-teste", "POST")); toast(r.ok ? "A IA respondeu ✅" : "A IA não respondeu: " + (r.motivo || r.erro || ""), 6000); } catch (e) { toast(e.message, 6000); } };
   $("#ajConv", palco).onclick = async () => { try { const r = await api("/api/agente/fluxo/converter-todos", "POST"); toast(r.motivo || "Começou — veja daqui a pouco", 5000); } catch (e) { toast(e.message); } };
+  $$("[data-apaga]", palco).forEach((b) => (b.onclick = async () => {
+    if (!(await confirma("Apagar de vez", `Apagar o processo <b>${esc(b.dataset.cod)}</b> do banco, <b>sem volta</b>? O passo a passo, a IT e o fluxograma dele somem para sempre.`, "Apagar de vez", "bad"))) return;
+    try { await api(`/api/mapa/excluidos/${encodeURIComponent(b.dataset.apaga)}/definitivo`, "DELETE"); toast("Processo apagado de vez"); render(); } catch (e) { toast(e.message); } }));
   $$("[data-rest]", palco).forEach((b) => (b.onclick = async () => { try { await api(`/api/mapa/excluidos/${encodeURIComponent(b.dataset.rest)}`, "DELETE"); toast("Processo restaurado"); await recarregarBase(); render(); } catch (e) { toast(e.message); } }));
   $("#ajPes", palco).onclick = () => ir("organograma");
   $("#ajExp", palco).onclick = () => { const w = window.open("/mapa?embed=mapeamento&modo=completo", "_blank"); if (!w) toast("Libere as janelas."); };

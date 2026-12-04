@@ -581,6 +581,16 @@ def mapa_restaurar(processo_id: str, usuario: str) -> Optional[dict]:
     return reg
 
 
+def mapa_apagar_definitivo(processo_id: str) -> bool:
+    """[v8.4] Lixeira › Apagar de vez: só o que já está na lixeira (excluído) sai do banco para sempre."""
+    ref = _col_mapa().document(processo_id)
+    snap = ref.get(timeout=TIMEOUT_FS)
+    if not snap.exists or not (snap.to_dict() or {}).get("excluido"):
+        return False
+    ref.delete(timeout=TIMEOUT_FS)
+    return True
+
+
 def mapa_excluir(processo_id: str, usuario: str) -> bool:
     ref = _col_mapa().document(processo_id)
     if not ref.get(timeout=TIMEOUT_FS).exists:

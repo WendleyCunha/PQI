@@ -60,6 +60,22 @@ button[hidden]{display:none}
 .banner{margin:0 0 16px;padding:10px 14px;border-radius:6px;background:var(--amber-soft);color:var(--ink);font-size:14px}
 .banner:empty{display:none}
 .cap{color:var(--ink-3);font-size:13px;margin:2px 0 12px;max-width:80ch}
+/* [v8.4] IT atual com o visual limpo da IT, editável direto (salva sozinho) */
+.doc-it{background:var(--sheet);border:1px solid var(--rule);border-radius:10px;padding:26px 30px;max-width:900px}
+.doc-it input,.doc-it textarea{font:inherit;color:inherit;background:transparent;border:1px solid transparent;border-radius:6px;padding:4px 6px;width:100%;box-sizing:border-box}
+.doc-it input:hover,.doc-it textarea:hover{border-color:var(--rule)} .doc-it input:focus,.doc-it textarea:focus{border-color:#2B63B0;outline:none;background:var(--paper,#fff)}
+.doc-it .it-tit{font-size:20px;font-weight:600;margin:0 0 4px}
+.doc-it table{width:100%;border-collapse:collapse;margin:12px 0 18px;font-size:13px}
+.doc-it td{border:1px solid var(--rule);padding:3px 6px} .doc-it td.k{background:var(--paper);font-weight:600;width:15%;padding:6px 9px}
+.doc-it h3{font-size:15px;margin:18px 0 6px}
+.doc-it ol{padding-left:22px;margin:0} .doc-it ol li{margin:4px 0;position:relative}
+.doc-it ol li .ln{display:flex;gap:6px;align-items:flex-start}
+.doc-it ol li textarea.ds{min-height:30px;resize:vertical;flex:1}
+.doc-it ol li .sub{display:grid;grid-template-columns:200px 1fr;gap:6px;font-size:12.5px;color:var(--ink-3);margin:0 0 4px}
+.doc-it ol li .ac{display:flex;gap:2px;opacity:.15;transition:opacity .15s} .doc-it ol li:hover .ac,.doc-it ol li:focus-within .ac{opacity:1}
+.doc-it ol li .ac button{border:0;background:none;cursor:pointer;padding:3px 5px;border-radius:5px;color:var(--ink-3);font-size:13px} .doc-it ol li .ac button:hover{background:var(--rule)}
+.doc-it .rg{min-height:90px;background:var(--paper);border-radius:8px;padding:10px 12px;font-size:13.5px;white-space:pre-wrap}
+.doc-it .add{margin-top:8px}
 .muted{color:var(--ink-3)}
 code{background:var(--rule-2);border-radius:4px;padding:0 5px;font-size:12.5px}
 
@@ -1061,6 +1077,7 @@ function blocoColar(c, rotulo, aoAdicionar){
   c.appendChild(det);
 }
 function abaIT(c,p,d,sv){
+  if(window.PQI_EMBED&&!MODO_MELHORIA) return abaITDoc(c,p,d,sv);
   c.innerHTML=`<p class="cap">Como o processo <b>deveria</b> ser feito, segundo a Instrução de Trabalho oficial. Cadastre a IT e os passos dela na ordem.</p>
     <div class="grade">${campo("Código da IT","iCod",d.it.codigo,'placeholder="Ex.: IT-LOG-012"')}${campo("Título","iTit",d.it.titulo)}
       ${campo("Versão / revisão","iVer",d.it.versao)}<label class="f">Data da versão<input type="date" id="iData" value="${esc(d.it.data)}"></label>
@@ -1076,6 +1093,35 @@ function abaIT(c,p,d,sv){
     colunas:[{campo:"descricao",label:"Passo (como a IT manda fazer)",tipo:"textarea",largura:320},{campo:"quem",label:"Quem faz",lista:"dl-quem",largura:130},
       {campo:"sistema",label:"Sistema",lista:"dl-sistemas",largura:120},{campo:"regra",label:"Regra / controle",tipo:"textarea",largura:200},{campo:"obs",label:"Observação",tipo:"textarea",largura:180}]}));
   blocoColar($("#iColar",c),"Colar passos da IT",linhas=>{ linhas.forEach(t=>d.passos_it.push({id:uid(),descricao:t,quem:"",sistema:"",regra:"",obs:""})); sv(); render(); });
+}
+// [v8.4] IT atual no visual do documento (o mesmo da aba IT da ficha), editável e salvo sozinho
+function abaITDoc(c,p,d,sv){
+  const L=d.passos_it, auto=el=>{ el.style.height="auto"; el.style.height=Math.max(30,el.scrollHeight+2)+"px"; };
+  c.innerHTML=`<div class="doc-it">
+    <input class="it-tit" id="iTit" value="${esc(d.it.titulo||d.nome||"")}" placeholder="Título da IT" aria-label="Título da IT">
+    <table><tr><td class="k">Código</td><td><input id="iCod" value="${esc(d.it.codigo||"")}" placeholder="Ex.: IT-LOG-012"></td><td class="k">Revisão</td><td><input id="iVer" value="${esc(d.it.versao||"")}"></td></tr>
+      <tr><td class="k">Data</td><td><input type="date" id="iData" value="${esc(d.it.data||"")}"></td><td class="k">Processo</td><td style="padding:6px 9px;font-family:monospace">${esc(d.codigo||"")}</td></tr>
+      <tr><td class="k">Setor dono</td><td style="padding:6px 9px">${esc(d.area||"—")}</td><td class="k">Link</td><td><input id="iLink" value="${esc(d.it.link||"")}" placeholder="SharePoint, Drive, Fluig…"></td></tr></table>
+    <h3>Passo a passo</h3>
+    <ol id="iLista">${L.map((x,i)=>`<li data-i="${i}"><div class="ln"><textarea class="ds" data-k="descricao" rows="1" placeholder="Como a IT manda fazer">${esc(x.descricao||"")}</textarea>
+        <span class="ac"><button type="button" data-up="${i}" title="Subir"${i?"":" disabled"}>↑</button><button type="button" data-dn="${i}" title="Descer"${i<L.length-1?"":" disabled"}>↓</button><button type="button" data-del="${i}" title="Excluir o passo">🗑</button></span></div>
+        <div class="sub"><input data-k="quem" list="dl-quem" value="${esc(x.quem||"")}" placeholder="Quem faz"><input data-k="regra" value="${esc(x.regra||"")}" placeholder="Regra / controle (opcional)"></div></li>`).join("")}</ol>
+    <button type="button" class="btn add" id="iAdd">＋ Passo</button>
+    <h3>Regras gerais <span class="pqi-i" tabindex="0" role="button" aria-label="Ajuda" data-i="Prazos, o que nunca fazer, perguntas frequentes — o Agente do PQI usa para responder.">i</span></h3>
+    <textarea class="rg" id="iReg" placeholder="Ex.: troca de empenho só com o pedido doador fora da operação…">${esc(d.it.regras||"")}</textarea>
+    <h3>Observações</h3><textarea class="rg" id="iObs" style="min-height:50px">${esc(d.it.obs||"")}</textarea></div>
+    <div id="iColar" style="max-width:900px;margin-top:12px"></div>`;
+  [["iCod","codigo"],["iTit","titulo"],["iVer","versao"],["iLink","link"],["iObs","obs"],["iReg","regras"]].forEach(([id,k])=>ligar(c,id,d.it,k,sv));
+  ligar(c,"iData",d.it,"data",sv,"change");
+  c.querySelectorAll("#iLista li").forEach(li=>{ const x=L[+li.dataset.i];
+    li.querySelectorAll("[data-k]").forEach(e=>{ if(e.tagName==="TEXTAREA"){ auto(e); e.addEventListener("input",()=>auto(e)); } e.addEventListener("input",()=>{ x[e.dataset.k]=e.value; sv(); }); }); });
+  const mover=(i,j)=>{ [L[i],L[j]]=[L[j],L[i]]; sv(); render(); };
+  c.querySelectorAll("[data-up]").forEach(b=>b.onclick=()=>mover(+b.dataset.up,+b.dataset.up-1));
+  c.querySelectorAll("[data-dn]").forEach(b=>b.onclick=()=>mover(+b.dataset.dn,+b.dataset.dn+1));
+  c.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{ const r=L[+b.dataset.del];
+    if(!confirm(d.passos_real.some(x=>x.it_ref===r.id)?"Há passos de como é feito hoje ligados a este passo da IT. Excluir mesmo assim?":"Excluir este passo da IT?")) return; L.splice(+b.dataset.del,1); sv(); render(); });
+  $("#iAdd",c).onclick=()=>{ L.push({id:uid(),descricao:"",quem:"",sistema:"",regra:"",obs:""}); sv(); render(); setTimeout(()=>{ const t=[...document.querySelectorAll("#iLista textarea.ds")].pop(); t&&t.focus(); },30); };
+  blocoColar($("#iColar",c),"Colar passos da IT",linhas=>{ linhas.forEach(t=>L.push({id:uid(),descricao:t,quem:"",sistema:"",regra:"",obs:""})); sv(); render(); });
 }
 function blocoDoDiario(c,d,sv){
   const ad=atividadeDiag(d); if(!ad) return;

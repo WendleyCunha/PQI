@@ -155,6 +155,13 @@ def teste_atividades(t, p):
     ok(r.status_code == 200 and reg["dados"]["origem"]["atividade"] == "Troca de empenho de pedido", "renomear a atividade leva o processo junto")
     ok(t.delete("/api/fluxo/atividades", params={"dep": "cx", "atividade": "Fechar o caixa"}).status_code == 200
        and not any(a["atividade"] == "Fechar o caixa" for a in INV["cx"]), "excluir atividade")
+    # [v8.4] mover a atividade (com o processo) para outro setor
+    r = t.post("/api/fluxo/atividades/mover", json={"dep": "mkt", "atividade": "Troca de empenho de pedido", "para": "fis"})
+    reg = next(x for x in PROCS if x["id"] == p["id"])
+    ok(r.status_code == 200 and any(a["atividade"] == "Troca de empenho de pedido" for a in INV.get("fis", []))
+       and not any(a["atividade"] == "Troca de empenho de pedido" for a in INV.get("mkt", []))
+       and reg["dados"]["area"] == "Fiscal" and reg["dados"]["origem"]["dep"] == "fis", "mover atividade: vai para o setor novo com o processo")
+    ok(t.post("/api/fluxo/atividades/mover", json={"dep": "fis", "atividade": "Troca de empenho de pedido", "para": "fis"}).status_code == 400, "mover para o mesmo setor recusado")
 
 
 def teste_reuniao(t, p):

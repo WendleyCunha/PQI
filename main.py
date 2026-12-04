@@ -3285,6 +3285,16 @@ def mapa_restaurar(processo_id: str, request: Request):
     return reg
 
 
+# [v8.4] apagar de vez da lixeira (só administrador; não tem volta)
+@app.delete("/api/mapa/excluidos/{processo_id}/definitivo")
+def mapa_apagar_definitivo(processo_id: str, request: Request):
+    if usuario_atual(request).get("papel") != "admin":
+        raise HTTPException(status_code=403, detail="Só o administrador apaga de vez.")
+    if not db.mapa_apagar_definitivo(processo_id):
+        raise HTTPException(status_code=404, detail="Processo não está na lixeira.")
+    return {"ok": True}
+
+
 @app.delete("/api/mapa/processos/{processo_id}")
 def mapa_excluir(processo_id: str, request: Request):
     if not db.mapa_excluir(processo_id, _nome_de(request)):

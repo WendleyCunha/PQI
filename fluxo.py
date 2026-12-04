@@ -258,7 +258,7 @@ def base(request: Request):
         pend = len(A._abertas()) if _admin(u) else 0
     except Exception:  # noqa: BLE001
         pend = 0
-    niv = {a: int(H["nivel_aba"](request, "mapeamento", a)) for a in ("organograma", "atividades", "areas", "processos")}
+    niv = {a: int(H["nivel_aba"](request, "mapeamento", a)) for a in ("organograma", "atividades", "areas", "processos", "it", "avancado")}
     return {"eu": {**_quem(u), "admin": _admin(u), "papel": u.get("papel")}, "niveis": niv, "setores": setores, "atividades": ativs,
             "processos": sorted(procs, key=lambda x: x["codigo"]),
             "contadores": {"validacoes": len(vals), "minhas": len([v for v in vals if _pode_validar(u, v)]), "pendencias_agente": pend},
@@ -556,6 +556,52 @@ def ativ_editar(payload: Atividade, request: Request):
                 d2 = json.loads(json.dumps(d)); d2["origem"]["atividade"] = novo_nome
                 _salvar_proc(reg, d2, _quem(u)["nome"])
     return {"ok": True}
+
+
+class MoverAtividade(BaseModel):
+    dep: str
+    atividade: str
+    para: str
+
+
+@router.post("/atividades/mover")
+def ativ_mover(payload: MoverAtividade, request: Request):
+    """[v8.4] Transfere a atividade para outro setor; o processo dela (se houver) passa a ser desse setor, com a raia do dono."""
+    u = _eu(request)
+    _setor_por_id(u, payload.dep)
+    dest = _setor_por_id(u, payload.para)
+    if payload.para == payload.dep:
+        raise HTTPException(status_code=400, detail="Escolha outro setor.")
+    inv = _inv(payload.dep)
+    alvo = next((i for i in inv if norm(i.get("atividade")) == norm(payload.atividade)), None)
+    if not alvo:
+        raise HTTPException(status_code=404, detail="Atividade não encontrada.")
+    inv2 = _inv(payload.para)
+    if any(norm(i.get("atividade")) == norm(alvo.get("atividade")) for i in inv2):
+        raise HTTPException(status_code=409, detail=f"{dest['nome']} já tem uma atividade com esse nome.")
+    item = dict(alvo)
+    if tx(item.get("subsetor")) and tx(item.get("subsetor")) not in (dest.get("subsetores") or []):
+        item["subsetor"] = ""   # subsetor do setor antigo não existe no novo
+    inv2.append(item)
+    inv2.sort(key=lambda i: norm(i.get("atividade")))
+    H["inv_salvar"](payload.para, "inventario", inv2, H["nome"](request))
+    H["inv_salvar"](payload.dep, "inventario", [i for i in inv if i is not alvo], H["nome"](request))
+    movidos = []
+    for reg in _procs():
+        d = reg.get("dados") or {}
+        og = d.get("origem") or {}
+        if og.get("dep") == payload.dep and norm(og.get("atividade")) == norm(alvo.get("atividade")):
+            d2 = json.loads(json.dumps(d))
+            o2 = d2["origem"] = d2.get("origem") or {}
+            antes = tx(d2.get("area"))
+            if antes and norm(antes) != norm(dest["nome"]) and (d2.get("origem_agente") or {}).get("artigo_id"):
+                F.trocar_raia(d2, antes, dest["nome"])
+            d2["area"] = dest["nome"]
+            o2["dep"] = payload.para
+            o2["subsetor"] = item.get("subsetor", "")
+            _salvar_proc(reg, d2, _quem(u)["nome"])
+            movidos.append(tx(d2.get("codigo")))
+    return {"ok": True, "processos": movidos}
 
 
 @router.delete("/atividades")

@@ -77,6 +77,8 @@ MODULOS = [
             {"id": "atividades", "nome": "2 · Atividades (o que cada setor faz)"},
             {"id": "areas", "nome": "3 · Atividade → Processo (por área)"},
             {"id": "processos", "nome": "4 · Processos (como é feito hoje, fluxograma, IT)"},
+            {"id": "it", "nome": "4a · Processos › IT (ver a IT do processo)"},                         # [v8.4]
+            {"id": "avancado", "nome": "4b · Processos › Avançado (editar a IT e o levantamento — gestores)"},   # [v8.4]
         ],
         # cada endereço é protegido pelo nível da(s) aba(s) do passo (o maior deles)
         "rotas_aba": {"/api/fluxo/base": ["organograma", "atividades", "areas", "processos"],
@@ -418,6 +420,8 @@ def abas_do_usuario(usuario: dict, perfil, niveis: dict, perfis: dict = None) ->
                     v = nivel_aba_herdado(a, leg[a["id"]])
                 elif leg[a["id"]] > 0:   # configurado: nunca fica abaixo do que já tinha (para reduzir, defina a aba)
                     v = max(nivel_aba_herdado(a, leg[a["id"]]), nivel_aba_herdado(a, ns))
+            if v is None and m["id"] == "mapeamento" and a["id"] in ("it", "avancado") and "processos" in r:
+                v = r["processos"]   # [v8.4] aba nova sem configurar: o mesmo nível de Processos (ninguém ganha nem perde)
             r[a["id"]] = nivel_aba_herdado(a, ns) if v is None else v
         saida[m["id"]] = r
     return saida
