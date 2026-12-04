@@ -111,7 +111,9 @@ def _uso_firestore() -> dict:
                     total += int(v.get("int64Value") or v.get("doubleValue") or 0)
             out[nome] = total
     except urllib.error.HTTPError as e:
-        out.update(erro="permissao" if e.code == 403 else f"HTTP {e.code}", conta=info.get("client_email", ""))
+        corpo = e.read().decode("utf-8", "replace") if hasattr(e, "read") else ""
+        erro = ("api_desligada" if "SERVICE_DISABLED" in corpo or "has not been used" in corpo else "permissao") if e.code == 403 else f"HTTP {e.code}"
+        out.update(erro=erro, conta=info.get("client_email", ""))
     except Exception as e:  # noqa: BLE001
         out["erro"] = f"{type(e).__name__}: {str(e)[:120]}"
     return out
@@ -164,6 +166,8 @@ def iniciar():
 @router.get("/ping", include_in_schema=False)
 def ping(request: Request):
     q = request.query_params
+    if q.get("de") == "dev" and q.get("fb") == "1" and time.time() - _est["fb_em"] > 60:
+        _est.update(fb=_uso_firestore(), fb_em=time.time())
     if q.get("de") == "dev" and all(k in q for k in ("l", "d", "i", "f", "n")):
         aplicar({"ligado": q["l"], "dias": [c for c in q["d"] if c.isdigit()], "inicio": q["i"], "fim": q["f"], "intervalo": q["n"]})
     return {"ok": True, "s": "pqi", "cfg": dict(_cfg), "uso_min": _est["uso_min"], "mes": _est["mes"],
