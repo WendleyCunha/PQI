@@ -112,7 +112,7 @@ def _uso_firestore() -> dict:
             out[nome] = total
     except urllib.error.HTTPError as e:
         corpo = e.read().decode("utf-8", "replace") if hasattr(e, "read") else ""
-        erro = ("api_desligada" if "SERVICE_DISABLED" in corpo or "has not been used" in corpo else "permissao") if e.code == 403 else f"HTTP {e.code}"
+        erro = ("faturamento" if "billing" in corpo.lower() else "api_desligada" if "SERVICE_DISABLED" in corpo or "has not been used" in corpo else "permissao") if e.code == 403 else f"HTTP {e.code}"
         out.update(erro=erro, conta=info.get("client_email", ""))
     except Exception as e:  # noqa: BLE001
         out["erro"] = f"{type(e).__name__}: {str(e)[:120]}"
