@@ -137,9 +137,20 @@
       } else el.appendChild(b);
     }
   }
+  // [v8.2] textos de explicação (p.cap) viram um (i): aparecem ao passar o mouse, a tela ganha espaço
+  function capsParaI() {
+    var caps = document.querySelectorAll("p.cap:not([data-pqi-cap])");
+    for (var i = 0; i < caps.length; i++) {
+      var p = caps[i]; p.setAttribute("data-pqi-cap", "1");
+      if (p.closest(".fx-props,#pqiDica,.vazio,.conflito") || p.querySelector("button,input,select,textarea,a") || !p.textContent.trim()) continue;
+      var b = botao(p.innerHTML), ant = p.previousElementSibling;
+      if (ant && /^(H1|H2|H3|H4|HEADER|LABEL)$/.test(ant.tagName)) { (ant.tagName === "HEADER" ? (ant.querySelector("h1,h2,h3") || ant) : ant).appendChild(b); p.remove(); }
+      else { var w = document.createElement("div"); w.className = "pqi-cap-i"; w.style.cssText = "margin:2px 0 8px"; w.appendChild(b); p.replaceWith(w); }
+    }
+  }
   var pend = false;
-  function agendar() { if (pend) return; pend = true; requestAnimationFrame(function () { pend = false; marcar(); }); }
-  function iniciar() { marcar(); new MutationObserver(agendar).observe(document.body, { childList: true, subtree: true }); }
+  function agendar() { if (pend) return; pend = true; requestAnimationFrame(function () { pend = false; marcar(); capsParaI(); }); }
+  function iniciar() { marcar(); capsParaI(); new MutationObserver(agendar).observe(document.body, { childList: true, subtree: true }); }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", iniciar); else iniciar();
   window.PQI_AJUDA = { AJUDA: AJUDA, achar: achar };
 })();

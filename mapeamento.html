@@ -169,6 +169,25 @@ table.t tr.clic:hover td{background:var(--steel-soft)}
 .ficha-cab .cod{font:600 12.5px "IBM Plex Mono",monospace;color:var(--steel);background:var(--steel-soft);padding:3px 8px;border-radius:5px;margin-top:4px}
 .ficha-cab .meta{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 12px;font-size:13px;color:var(--ink-3);align-items:center}
 .ficha-cab .acoes{margin-left:auto;display:flex;gap:8px}
+/* [v8.2] ficha editável direto (salva sozinha) */
+.tit-ed{font:600 24px/1.15 inherit;font-family:inherit;color:var(--ink);background:transparent;border:1px solid transparent;border-radius:8px;padding:2px 6px;margin-left:-6px;width:100%;max-width:900px}
+.tit-ed:hover{border-color:var(--rule)} .tit-ed:focus{border-color:var(--pri,#2B63B0);outline:none;background:var(--sheet)}
+.meta.clic{cursor:pointer;border-radius:8px} .meta.clic:hover{background:color-mix(in srgb,var(--rule) 30%,transparent)}
+.pqi-i{display:inline-grid;place-items:center;width:17px;height:17px;margin:0 0 0 6px;border-radius:50%;font:italic 700 11px/1 Georgia,serif;color:#2B63B0;background:rgba(43,99,176,.12);cursor:help;vertical-align:middle;flex:none;border:1px solid transparent}
+.pqi-i:hover,.pqi-i:focus{border-color:#2B63B0;outline:none}
+#pqiDica{position:fixed;z-index:9999;max-width:360px;background:var(--sheet,#fff);color:var(--ink,#1B2436);border:1px solid var(--rule,#D9DEE7);border-left:3px solid #2B63B0;border-radius:8px;padding:10px 12px;font:13px/1.5 'IBM Plex Sans',system-ui,sans-serif;box-shadow:0 10px 30px rgba(10,15,25,.2)}
+.ped{display:flex;gap:10px;padding:10px 0;border-bottom:1px dashed var(--rule-2)}
+.ped .nn{width:24px;height:24px;border-radius:50%;background:var(--steel-soft);color:var(--steel);display:grid;place-items:center;font:600 12px "IBM Plex Sans Condensed",sans-serif;flex:none;margin-top:6px}
+.ped.dec .nn{border-radius:5px;transform:rotate(45deg)} .ped.dec .nn span{transform:rotate(-45deg)}
+.ped .tx{flex:1;min-width:0;display:grid;gap:6px}
+.ped .linha1{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ped input.rot{font-weight:600;flex:1;min-width:200px}
+.ped textarea{min-height:58px;resize:vertical}
+.ped input,.ped textarea{background:transparent;border:1px solid transparent;border-radius:6px;padding:6px 8px;font:inherit;color:inherit;width:100%}
+.ped input:hover,.ped textarea:hover{border-color:var(--rule)} .ped input:focus,.ped textarea:focus{border-color:var(--pri,#2B63B0);outline:none;background:var(--sheet)}
+.ped .quem{font-size:12px;color:var(--ink-3);white-space:nowrap}
+details.card>summary{cursor:pointer;padding:12px 16px;font-weight:600;list-style:none} details.card>summary::-webkit-details-marker{display:none}
+details.card>summary::before{content:"▸ ";color:var(--ink-3)} details.card[open]>summary::before{content:"▾ "}
 .abas{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none}
 .abas button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;box-shadow:none;padding:10px 14px;color:var(--ink-2)}
 .abas button.on{border-bottom-color:var(--ink);color:var(--ink);font-weight:600}
@@ -298,6 +317,16 @@ async function api(url, metodo, corpo) {
   return j;
 }
 function toast(t, ms) { const d = document.createElement("div"); d.className = "toast"; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), ms || 3200); }
+// [v8.2] (i): a explicação fica escondida e aparece ao passar o mouse — ganha espaço na tela
+function ii(t) { return `<span class="pqi-i" tabindex="0" role="button" aria-label="Ajuda" data-i="${esc(t)}">i</span>`; }
+(function () { let dica = null, de = null;
+  const mostrar = (b) => { if (!dica) { dica = document.createElement("div"); dica.id = "pqiDica"; dica.setAttribute("role", "tooltip"); document.body.appendChild(dica); }
+    dica.innerHTML = b.getAttribute("data-i"); dica.hidden = false; de = b; const r = b.getBoundingClientRect(), w = Math.min(360, innerWidth - 16);
+    dica.style.left = Math.max(8, Math.min(r.left - 10, innerWidth - w - 8)) + "px"; const h = dica.offsetHeight; dica.style.top = (r.bottom + 8 + h < innerHeight ? r.bottom + 8 : Math.max(8, r.top - h - 8)) + "px"; };
+  const esconder = () => { if (dica) dica.hidden = true; de = null; };
+  document.addEventListener("mouseover", (e) => { const b = e.target.closest && e.target.closest(".pqi-i"); if (b) mostrar(b); else if (de) esconder(); });
+  document.addEventListener("focusin", (e) => { if (e.target.classList && e.target.classList.contains("pqi-i")) mostrar(e.target); });
+  addEventListener("scroll", esconder, true); })();
 function trabalhando(msg) { const d = document.createElement("div"); d.className = "trabalhando"; d.innerHTML = `<div><span class="spin"></span><span>${esc(msg)}</span></div>`; document.body.appendChild(d); return () => d.remove(); }
 async function comEspera(msg, fn) { const fim = trabalhando(msg); try { return await fn(); } finally { fim(); } }
 
@@ -410,6 +439,7 @@ window.addEventListener("message", (e) => {
   if (e.origin !== location.origin || !e.data) return;
   if (e.data.pqi === "mapeamento-ir" && typeof e.data.url === "string") { const r = rotaDoEndereco(e.data.url); if (r) location.hash = "#/" + r; }
   if (e.data.pqi === "fluxo-salvo") { S.fichaVelha = true; }
+  if (e.data.pqi === "relatorio" && typeof e.data.html === "string") imprimirRelatorio(e.data.titulo || "Processo", e.data.html);
 });
 
 // ═══════════════════════════════════════════════════════════════════
@@ -594,16 +624,21 @@ async function vProcesso(palco) {
   const P = S.ficha;
   migalha([["Processos", "processos"], [`${P.codigo} · ${P.nome}`]]);
   const cont = { hoje: P.passos, historico: (P.historico || []).length };
-  palco.innerHTML = `<div class="ficha-cab"><div class="l1"><span class="cod">${esc(P.codigo)}</span><div style="min-width:0;flex:1"><h1>${esc(P.nome)}</h1>
-      <div class="meta"><span class="chip p" title="Setor dono">${esc(P.area || "sem setor")}</span>${P.subsetor ? `<span class="chip">${esc(P.subsetor)}</span>` : ""}
+  const ed = podeProc(3);
+  palco.innerHTML = `<div class="ficha-cab"><div class="l1"><span class="cod">${esc(P.codigo)}</span><div style="min-width:0;flex:1">${ed ? `<input class="tit-ed" id="fNome" maxlength="120" value="${esc(P.nome)}" aria-label="Nome do processo">` : `<h1>${esc(P.nome)}</h1>`}
+      <div class="meta${ed ? " clic" : ""}" id="fMeta"${ed ? ' title="Clique para mudar setor, responsável, criticidade ou objetivo"' : ""}><span class="chip p" title="Setor dono">${esc(P.area || "sem setor")}</span>${P.subsetor ? `<span class="chip">${esc(P.subsetor)}</span>` : ""}
         <span>· responsável: <b>${esc(P.dono || "—")}</b></span>${P.it.codigo ? `<span>· <span class="mono">${esc(P.it.codigo)}</span> rev. ${esc(P.it.versao || "1")}</span>` : ""}
         <span class="chip ${SIT[P.situacao] || ""}">${esc(P.situacao)}</span>${P.auto ? '<span class="chip ia" title="Passos, IT e fluxograma saem do texto">gerado do texto</span>' : ""}</div></div>
-      <div class="acoes">${podeProc(3) ? '<button type="button" id="fDados">Editar dados</button>' : ""}${podeProc(3) ? '<button type="button" class="bad" id="fExcl">Excluir</button>' : ""}</div></div>
+      <div class="acoes"><button type="button" id="fPdf">⬇ Baixar PDF</button>${podeProc(3) ? '<button type="button" class="bad" id="fExcl">Excluir</button>' : ""}</div></div>
     <nav class="abas">${ABAS_P.map(([k, r]) => `<button type="button" data-ab="${k}" class="${k === aba ? "on" : ""}">${r}${cont[k] ? `<span class="n">${cont[k]}</span>` : ""}</button>`).join("")}</nav></div>
     <div id="fCorpo" style="flex:1;min-height:0;display:flex;flex-direction:column"></div>`;
   palco.classList.add("frame"); palco.style.overflow = "hidden";
   $$("[data-ab]", palco).forEach((b) => (b.onclick = () => ir("processo", encodeURIComponent(id) + "/" + b.dataset.ab)));
-  const fd = $("#fDados", palco); if (fd) fd.onclick = () => editarDados(P);
+  if (ed) { $("#fMeta", palco).onclick = (e) => { if (!e.target.closest(".pqi-i")) editarDados(P); };
+    const nm = $("#fNome", palco); nm.onkeydown = (e) => { if (e.key === "Enter") nm.blur(); };
+    nm.onchange = async () => { const v = nm.value.trim(); if (!v || v === P.nome) { nm.value = P.nome; return; }
+      try { await api(`/api/fluxo/processos/${encodeURIComponent(id)}`, "PUT", { nome: v }); P.nome = v; toast("Nome salvo"); recarregarBase(); } catch (er) { toast(er.message); nm.value = P.nome; } }; }
+  $("#fPdf", palco).onclick = () => baixarPDF(P);
   const fx = $("#fExcl", palco); if (fx) fx.onclick = () => excluirProcesso(P);
   const corpo = $("#fCorpo", palco);
   const rolar = () => { corpo.style.overflow = "auto"; };
@@ -626,34 +661,68 @@ function passosHTML(L) {
     <small>${x.quem ? "👤 " + esc(x.quem) : ""}${x.regra ? ` · ${esc(x.regra)}` : ""}</small></div></div>`).join("") : '<div class="vazio"><b>Sem passos ainda</b>Escreva o texto ao lado e clique em Salvar e refazer.</div>';
 }
 function abaHoje(corpo, P) {
-  const pend = S.pendencia && S.pendencia.processo_id === P.id ? S.pendencia : null;
-  corpo.innerHTML = `<div class="pg" style="max-width:none">
-    ${pend ? `<div class="aviso">📥 Respondendo: “${esc(pend.pergunta)}”${pend.obs ? ` — ${esc(pend.obs)}` : ""}. Corrija o texto e salve: a pergunta fica respondida.</div>` : ""}
-    ${P.texto_de !== "fonte" && P.passos ? `<div class="aviso">Este processo foi montado à mão. Se você salvar um texto aqui, <b>a IA refaz o passo a passo, a IT e o fluxograma a partir dele</b> (o que foi desenhado à mão é substituído). O texto abaixo foi montado com os passos atuais.</div>` : ""}
-    <div class="duas">
-      <div class="card"><h3>✍️ Como é feito hoje <span class="dica" style="font-weight:400">— o texto que gera tudo</span></h3><div class="cp">
-        <textarea class="texto" id="hTx" ${podeProc(3) ? "" : "readonly"} placeholder="${esc(MODELO_TEXTO)}">${esc(P.texto)}</textarea>
-        ${podeProc(3) ? `<label class="f">O que mudou? <span class="dica">(vai para o histórico)</span><input id="hMot" maxlength="200" placeholder="Ex.: incluí a conferência do Fiscal"></label>
-        <div style="display:flex;gap:8px;margin-top:12px;align-items:center;flex-wrap:wrap"><button type="button" class="pri" id="hSalvar">Salvar e refazer com IA</button><span class="dica">Refaz o passo a passo, a IT (nova revisão) e o fluxograma.</span></div>` : ""}
-      </div></div>
-      <div class="card"><h3>📋 Passo a passo montado <span class="ac"><button type="button" class="sm" data-ab2="fluxograma">Ver fluxograma</button></span></h3><div class="cp">${passosHTML(P.passos_real.length ? P.passos_real : P.passos_it)}</div></div>
+  const pend = S.pendencia && S.pendencia.processo_id === P.id ? S.pendencia : null, ed = podeProc(3);
+  const L = P.passos_real.length ? P.passos_real : [], soIT = !L.length && P.passos_it.length;
+  const linha = (x, i) => `<div class="ped${x.decisao ? " dec" : ""}" data-pid="${esc(x.id || "")}"><span class="nn"><span>${i + 1}</span></span><div class="tx">
+      <div class="linha1">${ed && x.id ? `<input class="rot" data-k="rotulo" maxlength="120" value="${esc(x.rotulo || "")}" placeholder="Nome no fluxograma" aria-label="Nome no fluxograma">` : `<b>${esc(x.rotulo || x.descricao)}</b>`}
+        <span class="quem">${x.quem ? "👤 " + esc(x.quem) : ""}</span></div>
+      ${ed && x.id ? `<textarea data-k="descricao" placeholder="Detalhes: como é feito, regras, exceções, o que é conferido" aria-label="Detalhes do passo">${esc(x.descricao || "")}</textarea>
+      <input data-k="sistema" value="${esc(x.sistema || "")}" placeholder="Sistema (ERP, planilha, WhatsApp…)" aria-label="Sistema">` : `<div>${esc(x.descricao || "")}</div>${x.sistema ? `<small class="dica">${esc(x.sistema)}</small>` : ""}`}
     </div></div>`;
+  corpo.innerHTML = `<div class="pg" style="max-width:1100px">
+    ${pend ? `<div class="aviso">📥 Respondendo: “${esc(pend.pergunta)}”${pend.obs ? ` — ${esc(pend.obs)}` : ""}. Corrija o passo ou reescreva abaixo: a pergunta fica respondida.</div>` : ""}
+    <div class="card"><h3>✍️ Como é feito hoje ${ii("Cada símbolo do <b>fluxograma</b> é um passo aqui. No fluxograma fica o resumo (o nome do símbolo); aqui ficam os <b>detalhes</b> de cada passo. Tudo é salvo sozinho.<br><br>Para <b>incluir, tirar, mudar de ordem ou de raia</b> um passo, mexa no fluxograma — ele aparece aqui na hora. Mudar o nome aqui muda o símbolo.")}
+      <span class="ac"><span class="dica" id="hSt"></span><button type="button" class="sm" data-ab2="fluxograma">Ver fluxograma</button></span></h3>
+      <div class="cp" id="hLista">${L.length ? L.map(linha).join("") : soIT ? `<div class="aviso">Ainda não há passo de como é feito hoje. Abaixo, os passos da IT.</div>${passosHTML(P.passos_it)}`
+        : '<div class="vazio"><b>Sem passos ainda</b>Desenhe no <b>Fluxograma</b> (cada símbolo vira um passo aqui) ou escreva o processo abaixo e a IA monta tudo.</div>'}</div></div>
+    ${ed ? `<details class="card" style="margin-top:16px"${L.length ? "" : " open"}><summary>🤖 Escrever o processo inteiro e montar com IA ${ii("A IA lê o texto e monta o passo a passo, a IT (nova revisão) e o fluxograma. <b>O que foi desenhado à mão é substituído.</b> O texto já vem com os passos de hoje.")}</summary><div class="cp">
+        <textarea class="texto" id="hTx" placeholder="${esc(MODELO_TEXTO)}">${esc(P.texto)}</textarea>
+        <label class="f">O que mudou? <span class="dica">(vai para o histórico)</span><input id="hMot" maxlength="200" placeholder="Ex.: incluí a conferência do Fiscal"></label>
+        <div style="margin-top:12px"><button type="button" class="pri" id="hSalvar">${L.length ? "Refazer com IA" : "Montar com IA"}</button></div></div></details>` : ""}
+  </div>`;
+  // salva sozinho: cada campo do passo, ~0,7 s depois de parar de digitar
+  const st = $("#hSt", corpo), timers = {};
+  const gravar = async (pid, k, v, campo) => {
+    st.textContent = "Salvando…";
+    try { const r = await api(`/api/fluxo/processos/${encodeURIComponent(P.id)}/passos/${encodeURIComponent(pid)}`, "PUT", { [k]: v });
+      const x = P.passos_real.find((y) => y.id === pid); if (x) Object.assign(x, r.passo); st.textContent = "Salvo"; S.fichaVelha = true;
+      setTimeout(() => { if (st.textContent === "Salvo") st.textContent = ""; }, 2000);
+    } catch (e) { st.textContent = ""; toast(e.message, 6000); if (campo) campo.style.borderColor = "var(--bad,#c33)"; } };
+  $$(".ped[data-pid] [data-k]", corpo).forEach((c) => {
+    const pid = c.closest(".ped").dataset.pid, k = c.dataset.k, chave = pid + k;
+    c.addEventListener("input", () => { clearTimeout(timers[chave]); st.textContent = "…"; timers[chave] = setTimeout(() => gravar(pid, k, c.value, c), 700); });
+    c.addEventListener("blur", () => { if (timers[chave]) { clearTimeout(timers[chave]); timers[chave] = null; gravar(pid, k, c.value, c); } });
+  });
   const b = $("#hSalvar", corpo); if (b) b.onclick = async () => {
     const texto = $("#hTx", corpo).value;
-    if (P.texto_de !== "fonte" && P.passos && !(await confirma("Refazer a partir do texto", "O passo a passo, a IT e o fluxograma deste processo serão refeitos a partir do texto. O que foi feito à mão é substituído. Continuar?", "Refazer"))) return;
+    if (L.length && !(await confirma("Refazer com IA", "O passo a passo, a IT e o fluxograma deste processo serão refeitos a partir do texto. O que foi feito à mão é substituído. Continuar?", "Refazer"))) return;
     try {
-      await comEspera("A IA está refazendo o passo a passo, a IT e o fluxograma…", () => api(`/api/fluxo/processos/${encodeURIComponent(P.id)}/texto`, "PUT", { texto, motivo: $("#hMot", corpo).value, pendencia_id: pend ? pend.id : null }));
+      await comEspera("A IA está montando o passo a passo, a IT e o fluxograma…", () => api(`/api/fluxo/processos/${encodeURIComponent(P.id)}/texto`, "PUT", { texto, motivo: $("#hMot", corpo).value, pendencia_id: pend ? pend.id : null }));
       if (pend) S.pendencia = null;
-      toast("Processo refeito — nova revisão da IT"); S.ficha = null; await recarregarBase(); render();
+      toast("Processo montado — nova revisão da IT"); S.ficha = null; await recarregarBase(); render();
     } catch (e) { toast(e.message, 6000); }
   };
   $$("[data-ab2]", corpo).forEach((x) => (x.onclick = () => ir("processo", encodeURIComponent(P.id) + "/" + x.dataset.ab2)));
 }
+// [v8.2] um botão só de PDF: o relatório do processo (passos, IT e fluxograma) é montado pelo mapa e impresso aqui
+function baixarPDF(P) {
+  toast("Montando o PDF…");
+  const f = document.createElement("iframe"); Object.assign(f.style, { position: "fixed", width: "0", height: "0", border: "0", right: "0", bottom: "0" });
+  f.src = `/mapa?processo=${encodeURIComponent(P.id)}&embed=mapeamento&modo=peca&imprimir=1`; document.body.appendChild(f);
+  setTimeout(() => f.remove(), 60000);
+}
+function imprimirRelatorio(titulo, html) {
+  const f = document.createElement("iframe"); Object.assign(f.style, { position: "fixed", width: "0", height: "0", border: "0", right: "0", bottom: "0" }); document.body.appendChild(f);
+  const d = f.contentDocument; d.open();
+  d.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(titulo)}</title><style>@page{size:A4 landscape;margin:12mm} body{font:11px/1.45 Arial,sans-serif;color:#1a1c23}
+    h1{font-size:18px;margin:0 0 4px} h2{font-size:14px;margin:16px 0 6px;border-bottom:1px solid #ccc;padding-bottom:3px} table{border-collapse:collapse;width:100%;margin:4px 0}
+    td,th{border:1px solid #bbb;padding:4px 6px;vertical-align:top;text-align:left} th{background:#2b2a27;color:#fff} .rg{white-space:pre-wrap} svg{max-width:100%;height:auto}</style></head><body>${html}</body></html>`); d.close();
+  setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { toast("Impressão indisponível: " + e.message); } setTimeout(() => f.remove(), 4000); }, 400);
+}
 function abaIT(corpo, P) {
   const it = P.it_dados || {}, L = P.passos_it.length ? P.passos_it : P.passos_real;
-  corpo.innerHTML = `<div class="pg"><div class="nao-imprime" style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap"><button type="button" id="itPrint">🖨 Imprimir / PDF</button>
-      <span class="dica" style="align-self:center">A IT é montada sozinha do texto em “Como é hoje”. Cada correção gera uma nova revisão.</span></div>
-    <div class="doc-it" id="itDoc"><h2>${esc(it.titulo || P.nome)}</h2>
+  corpo.innerHTML = `<div class="pg">
+    <div class="doc-it" id="itDoc"><h2>${esc(it.titulo || P.nome)}${ii("A IT é montada sozinha do passo a passo em “Como é hoje”. Para baixar, use <b>⬇ Baixar PDF</b> no alto.")}</h2>
       <table><tr><td>Código</td><td class="mono">${esc(it.codigo || "—")}</td><td>Revisão</td><td>${esc(it.versao || "—")}</td></tr>
         <tr><td>Data</td><td>${esc(diaBR(it.data) || "—")}</td><td>Processo</td><td class="mono">${esc(P.codigo)}</td></tr>
         <tr><td>Setor dono</td><td>${esc(P.area || "—")}</td><td>Responsável</td><td>${esc(P.dono || "—")}</td></tr></table>
@@ -661,9 +730,6 @@ function abaIT(corpo, P) {
       <h3>Passo a passo</h3>${L.length ? `<ol>${L.map((x) => `<li>${esc(x.descricao)}${x.quem ? ` <b>(${esc(x.quem)})</b>` : ""}${x.regra ? `<div class="dica">${esc(x.regra)}</div>` : ""}</li>`).join("")}</ol>` : '<p class="dica">Sem passos ainda.</p>'}
       ${it.regras ? `<h3>Regras gerais</h3><div class="rg">${esc(it.regras)}</div>` : ""}
       ${it.obs ? `<h3>Observações</h3><p>${esc(it.obs)}</p>` : ""}</div></div>`;
-  $("#itPrint", corpo).onclick = () => { const w = window.open("", "_blank"); if (!w) return toast("Libere as janelas para imprimir.");
-    w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc((it.codigo || P.codigo) + " — " + P.nome)}</title><style>body{font:13px Arial,sans-serif;margin:28px;color:#111}table{width:100%;border-collapse:collapse;margin:10px 0 16px}td{border:1px solid #999;padding:5px 8px}td:nth-child(odd){background:#eee;font-weight:bold;width:15%}.dica{color:#555;font-size:12px}.rg{white-space:pre-wrap}.mono{font-family:monospace}ol li{margin:5px 0}</style>${$("#itDoc", corpo).innerHTML}`);
-    w.document.close(); w.focus(); w.print(); };
 }
 function abaQuem(corpo, P) {
   const st = S.base.setores.find((s) => s.id === P.dep), ats = st ? S.base.atividades[st.id] || [] : [];
@@ -672,14 +738,16 @@ function abaQuem(corpo, P) {
     <div class="card"><h3>🧩 Atividade da área</h3><div class="cp">
       ${at ? `<p style="margin:0"><b>${esc(at.atividade)}</b> · ${esc(st.nome)}${at.subsetor ? " · " + esc(at.subsetor) : ""}</p>
         <label class="f">Quem faz esta atividade${htmlPick("qPk", at.pessoas, st.id)}</label>
-        ${podeAtiv(3) ? '<div style="margin-top:12px"><button type="button" class="pri" id="qSalvar">Salvar pessoas</button></div>' : ""}`
+        <span class="dica" id="qSt"></span>`
       : `<div class="aviso">Este processo ainda não está ligado a uma atividade${st ? ` de ${esc(st.nome)}` : ""}.</div>${podeProc(3) ? `<button type="button" id="qLigar">Ligar a uma atividade</button>` : ""}`}
     </div></div>
-    <div class="card"><h3>🏊 Raias do fluxograma <span class="dica" style="font-weight:400">— quem faz cada parte</span></h3><div class="cp">
+    <div class="card"><h3>🏊 Raias do fluxograma ${ii("Quem faz cada parte. Cada passo cai na raia do setor que executa. Trocar o <b>setor dono</b> (clique nos dados abaixo do nome) muda a raia do dono junto.")}</h3><div class="cp">
       ${P.raias.length ? P.raias.map((r) => { const n = P.passos_real.filter((x) => nrm(x.quem) === nrm(r)).length; return `<div class="passo"><span class="nn"><span>${n}</span></span><div class="tx"><b>${esc(r)}</b><small>${n} passo(s)${nrm(r) === nrm(P.area) ? " · setor dono" : ""}</small></div></div>`; }).join("") : '<p class="dica">Sem fluxograma ainda.</p>'}
-      <p class="dica" style="margin-top:10px">Cada passo cai na raia do setor que executa. Trocar o <b>setor dono</b> (Editar dados) muda a raia do dono junto.</p>
+
     </div></div></div></div>`;
-  if (at) { ligarPick("qPk"); const b = $("#qSalvar", corpo); if (b) b.onclick = async () => { try { await api("/api/fluxo/atividades", "PUT", { dep: st.id, atividade: at.atividade, original: at.atividade, subsetor: at.subsetor, descricao: at.descricao, pessoas: lerPick("qPk") }); toast("Pessoas salvas"); await recarregarBase(); } catch (e) { toast(e.message); } }; }
+  if (at) { ligarPick("qPk"); const box = $("#qPk", corpo), qs = $("#qSt", corpo); let tm = null;   // [v8.2] salva sozinho ao marcar/desmarcar
+    if (box && podeAtiv(3)) box.addEventListener("change", (e) => { if (e.target.type !== "checkbox") return; clearTimeout(tm); qs.textContent = "…";
+      tm = setTimeout(async () => { qs.textContent = "Salvando…"; try { await api("/api/fluxo/atividades", "PUT", { dep: st.id, atividade: at.atividade, original: at.atividade, subsetor: at.subsetor, descricao: at.descricao, pessoas: lerPick("qPk") }); qs.textContent = "Salvo"; recarregarBase(); } catch (er) { qs.textContent = ""; toast(er.message); } }, 600); }); }
   const lg = $("#qLigar", corpo); if (lg) lg.onclick = () => editarDados(P);
 }
 function abaHist(corpo, P) {
@@ -693,20 +761,24 @@ function abaHist(corpo, P) {
 function editarDados(P) {
   const st0 = P.dep || (S.base.setores.find((s) => nrm(s.nome) === nrm(P.area)) || {}).id || "";
   modal(`Dados — ${P.codigo}`, `
-    <label class="f">Nome do processo<input id="edNome" maxlength="120" value="${esc(P.nome)}"></label>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-      <label class="f">Setor dono<select id="edDep">${S.base.setores.map((s) => `<option value="${esc(s.id)}"${s.id === st0 ? " selected" : ""}>${esc(s.nome)}</option>`).join("")}</select></label>
-      <label class="f">Criticidade<select id="edCrit">${["Alta", "Média", "Baixa"].map((c) => `<option${P.criticidade === c ? " selected" : ""}>${c}</option>`).join("")}</select></label></div>
-    <label class="f">Atividade da área<input id="edAt" list="edAtL" value="${esc(P.atividade)}"><datalist id="edAtL"></datalist></label>
-    <label class="f">Subsetor<input id="edSub" value="${esc(P.subsetor)}"></label>
-    <label class="f">Objetivo<input id="edObj" maxlength="300" value="${esc(P.objetivo || "")}"></label>
-    <label class="f">Responsável (dono do processo) <span class="dica">— recebe as validações e as perguntas que o agente não resolveu</span>${htmlPick("edPk", (P.dono || "").split(/\s*,\s*/).filter(Boolean), st0)}</label>
-    <div class="erro" id="dlgErro"></div>`,
-    [{ r: "Cancelar" }, { r: "Salvar", c: "pri", f: async () => {
-      await api(`/api/fluxo/processos/${encodeURIComponent(P.id)}`, "PUT", { nome: $("#edNome").value, dep: $("#edDep").value, criticidade: $("#edCrit").value, atividade: $("#edAt").value, subsetor: $("#edSub").value, objetivo: $("#edObj").value, dono: lerPick("edPk").join(", ") });
-      toast("Dados salvos"); S.ficha = null; await recarregarBase(); render(); } }], true);
+      <label class="f">Setor dono<select id="edDep" data-k="dep">${S.base.setores.map((s) => `<option value="${esc(s.id)}"${s.id === st0 ? " selected" : ""}>${esc(s.nome)}</option>`).join("")}</select></label>
+      <label class="f">Criticidade<select id="edCrit" data-k="criticidade">${["Alta", "Média", "Baixa"].map((c) => `<option${P.criticidade === c ? " selected" : ""}>${c}</option>`).join("")}</select></label></div>
+    <label class="f">Atividade da área<input id="edAt" data-k="atividade" list="edAtL" value="${esc(P.atividade)}"><datalist id="edAtL"></datalist></label>
+    <label class="f">Subsetor<input id="edSub" data-k="subsetor" value="${esc(P.subsetor)}"></label>
+    <label class="f">Objetivo<input id="edObj" data-k="objetivo" maxlength="300" value="${esc(P.objetivo || "")}"></label>
+    <label class="f">Responsável (dono do processo) ${ii("Recebe as validações e as perguntas que o agente não resolveu.")}${htmlPick("edPk", (P.dono || "").split(/\s*,\s*/).filter(Boolean), st0)}</label>
+    <p class="dica" id="edSt" style="min-height:18px;margin:8px 0 0"></p><div class="erro" id="dlgErro"></div>`,
+    [{ r: "Fechar" }], true);
+  let mudou = false; const est = $("#edSt");
+  const gravar = async (corpo) => { est.textContent = "Salvando…"; try { await api(`/api/fluxo/processos/${encodeURIComponent(P.id)}`, "PUT", corpo); mudou = true; est.textContent = "Salvo"; } catch (e) { est.textContent = ""; $("#dlgErro").textContent = e.message; } };
+  $$("#dlgCorpo [data-k]").forEach((c) => c.addEventListener("change", () => gravar({ [c.dataset.k]: c.value })));
+  const donoIni = lerPick("edPk").join(", ");
+  DLG.addEventListener("close", async () => { const dono = lerPick("edPk").join(", ");
+    if (dono !== donoIni) { try { await api(`/api/fluxo/processos/${encodeURIComponent(P.id)}`, "PUT", { dono }); mudou = true; } catch (e) { toast(e.message); } }
+    if (mudou) { toast("Dados salvos"); S.ficha = null; await recarregarBase(); render(); } }, { once: true });
   const al = () => { $("#edAtL").innerHTML = (S.base.atividades[$("#edDep").value] || []).map((a) => `<option value="${esc(a.atividade)}">`).join(""); };
-  $("#edDep").onchange = al; al(); ligarPick("edPk");
+  $("#edDep").addEventListener("change", al); al(); ligarPick("edPk");
 }
 async function excluirProcesso(P) {
   modal(`Excluir ${P.codigo}`, `<p>Excluir <b>${esc(P.nome)}</b>? O processo, a IT e o fluxograma vão para a lixeira (dá para restaurar em Ajustes).</p>

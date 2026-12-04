@@ -369,7 +369,16 @@
     "html.pqi-embed-areas .shell-item{grid-template-columns:1fr!important;display:block!important}" +
     // [v8.0] modo "peça": uma seção de um processo dentro da ficha do Fluxo interno (sem barra, menu lateral nem cabeçalho)
     "html.pqi-embed-peca .bar,html.pqi-embed-peca .side-rg,html.pqi-embed-peca .ctx-proc,html.pqi-embed-peca .conteudo-item>section>header{display:none!important}" +
-    "html.pqi-embed-peca .shell-item{display:block!important}html.pqi-embed-peca .wrap{padding:14px 18px 40px!important}";
+    "html.pqi-embed-peca .shell-item{display:block!important}html.pqi-embed-peca .wrap{padding:14px 18px 40px!important}" +
+    // [v8.2] "completo" (Avançado da ficha): sem a barra de cima (voltar, situação, Excel, imprimir, excluir — a ficha já tem) e sem o cabeçalho repetido
+    "html.pqi-embed-completo .bar,html.pqi-embed-completo .ctx-proc{display:none!important}html.pqi-embed-completo .wrap{padding:12px 18px 40px!important}" +
+    // [v8.2] dentro do PQI, todo menu lateral vira abas na horizontal
+    "html.pqi-embed .shell-item{flex-direction:column!important;gap:12px!important;display:flex!important}" +
+    "html.pqi-embed .side-rg{width:100%!important;flex-direction:row!important;overflow-x:auto;position:static!important;max-height:none!important;padding:5px!important;gap:4px!important;align-items:stretch!important;border-radius:10px}" +
+    "html.pqi-embed .side-btn{width:auto!important;flex-direction:row!important;gap:6px!important;padding:7px 12px!important;white-space:nowrap;flex:none}" +
+    "html.pqi-embed .side-btn svg{width:16px;height:16px}html.pqi-embed .side-btn .fz{display:none!important}html.pqi-embed .side-btn br{display:none}" +
+    "html.pqi-embed .side-sep{width:1px!important;height:auto!important;margin:4px 2px!important;align-self:stretch}" +
+    "html.pqi-embed .conteudo-item{width:100%;min-width:0}";
   (document.head || raiz).appendChild(css);
   // [v7.2] (i) explicativo em cada campo do Fluxo interno
   var aj = document.createElement("script"); aj.src = "/pqi-ajuda.js"; aj.defer = true; (document.head || raiz).appendChild(aj);

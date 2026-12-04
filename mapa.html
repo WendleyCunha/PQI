@@ -1211,6 +1211,17 @@ function relatorioHTML(p){
     ${d.implantacao.acoes.length?`<h2>Plano de implantação</h2><table><tr><th>#</th><th>Ação</th><th>Responsável</th><th>Prazo</th><th>Status</th></tr>${d.implantacao.acoes.map((a,i)=>`<tr><td>${i+1}</td><td>${esc(a.acao)}</td><td>${esc(a.responsavel)}</td><td>${esc(a.prazo)}</td><td>${esc(a.status)}</td></tr>`).join("")}</table>`:""}`;
 }
 
+// [v8.2] o PDF da ficha do Fluxo interno: o que o processo é hoje (detalhes, IT e fluxograma)
+function relatorioFluxoHTML(p){
+  const d=p.dados, L=(d.passos_real||[]).filter(x=>tx(x.descricao)||tx(x.rotulo)), I=(d.passos_it||[]).filter(x=>tx(x.descricao));
+  return `<h1>${esc(d.codigo)} — ${esc(d.nome)}</h1><p>Setor dono: <b>${esc(d.area||"—")}</b> · Responsável: <b>${esc(d.dono||"—")}</b>${d.it&&d.it.codigo?` · IT: <b>${esc(d.it.codigo)} rev. ${esc(d.it.versao||"1")}</b>`:""} · Gerado em ${esc(dataBR(new Date().toISOString()))}</p>
+    ${tx(d.objetivo)?`<p>Objetivo: ${esc(d.objetivo)}</p>`:""}
+    <h2>Como é feito hoje</h2>${L.length?`<table><tr><th>#</th><th>Passo (no fluxograma)</th><th>Detalhes</th><th>Quem faz</th><th>Sistema</th></tr>${L.map((x,i)=>`<tr><td>${i+1}</td><td>${esc(rotuloDe(x))}</td><td>${esc(x.descricao||"")}</td><td>${esc(x.quem||"")}</td><td>${esc(x.sistema||"")}</td></tr>`).join("")}</table>`:"<p>Sem passos.</p>"}
+    ${(d.fluxo&&d.fluxo.asis&&d.fluxo.asis.nos.length)?`<h2>Fluxograma</h2>${svgFluxo(d.fluxo.asis).replace(/width="\d+(\.\d+)?" height="\d+(\.\d+)?"/,'width="100%"')}`:""}
+    <h2>Instrução de Trabalho${d.it&&d.it.codigo?` — ${esc(d.it.codigo)}`:""}</h2>${I.length?`<ol>${I.map(x=>`<li>${esc(x.descricao)}${x.quem?` <b>(${esc(x.quem)})</b>`:""}${x.regra?`<div>${esc(x.regra)}</div>`:""}</li>`).join("")}</ol>`:"<p>Sem passos na IT.</p>"}
+    ${d.it&&tx(d.it.regras)?`<h2>Regras gerais</h2><div class="rg">${esc(d.it.regras)}</div>`:""}`;
+}
+
 // ═══════════════════════════════════════════════════════════════════
 // CONFRONTO GERAL · OPORTUNIDADES · EXPORTAR
 // ═══════════════════════════════════════════════════════════════════
@@ -1901,14 +1912,18 @@ function abaFluxo(c,p,d,sv){
   fxNormalizar(d);
   const F=d.fluxo[FX.ver], temPassos=(FX.ver==="asis"?d.passos_real:d.tobe.passos).some(x=>tx(x.descricao));
   const setor=BASE&&BASE.setores.find(s=>nrm(s.nome)===nrm(d.area));
-  c.innerHTML=`<p class="cap">Fluxograma em raias (swimlane): cada <b>raia</b> é quem executa — pessoa, função ou subsetor. Assim fica visível quem faz cada passo e onde o trabalho passa de mão em mão. Desenhe o <b>AS IS</b> (como é hoje) e o <b>TO BE</b> (como será).</p>
-    ${faixaAmarracao(d,FX.ver,"fluxo")}
+  const EMBF=!!window.PQI_EMBED;   // [v8.2] dentro do PQI: sem textos de explicação (vão para o (i)), sem SVG/PNG/PDF
+  const ajudaFx=`Fluxograma em raias (swimlane): cada <b>raia</b> é quem executa — pessoa, função ou subsetor. Cada símbolo é um passo do <b>Como é hoje</b> (mudou um, muda o outro: o nome do símbolo é o resumo, os detalhes ficam no Como é hoje). Tudo é salvo sozinho.<br><br>Arraste os símbolos · puxe pelos pontos ● da borda para ligar · clique numa ligação e arraste o ponto do meio para desviar · duplo clique edita o texto · <b>Delete</b> exclui · arraste o fundo para mover a tela · dois cliques no fundo e arraste para selecionar vários · <b>Ctrl+Z</b> desfaz · <b>Ctrl+Y</b> refaz · <b>Ctrl+C / Ctrl+V</b> copia e cola.`;
+  const faixa=faixaAmarracao(d,FX.ver,"fluxo");
+  c.innerHTML=`${EMBF?"":`<p class="cap">Fluxograma em raias (swimlane): cada <b>raia</b> é quem executa — pessoa, função ou subsetor. Assim fica visível quem faz cada passo e onde o trabalho passa de mão em mão. Desenhe o <b>AS IS</b> (como é hoje) e o <b>TO BE</b> (como será).</p>`}
+    ${EMBF&&/amarra ok/.test(faixa)&&!/⚠️/.test(faixa)?"":faixa}
     <div class="fx-barra">
       <span class="fx-seg" role="tablist">${MODO_MELHORIA?`<button type="button" data-ver="tobe" class="ativo">TO BE · como vai ficar</button>`:`<button type="button" data-ver="asis" class="ativo">AS IS · como é hoje</button>`}</span>
       <span class="fx-seg"><button type="button" id="fxMenos" title="Diminuir">−</button><span id="fxZ">${Math.round(FX.zoom*100)}%</span><button type="button" id="fxMais" title="Aumentar">+</button></span>
       <button type="button" id="fxAjustar">Ajustar à tela</button>
+      ${EMBF?`<span class="pqi-i" tabindex="0" role="button" aria-label="Ajuda" data-i="${esc(ajudaFx)}">i</span>`:""}
       <span style="flex:1"></span>
-      <button type="button" id="fxSvgB">⬇️ SVG</button><button type="button" id="fxPngB">⬇️ PNG</button><button type="button" id="fxPdf">${ICO.imprimir} PDF</button>
+      ${EMBF?"":`<button type="button" id="fxSvgB">⬇️ SVG</button><button type="button" id="fxPngB">⬇️ PNG</button><button type="button" id="fxPdf">${ICO.imprimir} PDF</button>`}
     </div>
     <div class="fx-grid">
       <div class="fx-paleta"><div class="fx-pt">Símbolos</div>${Object.entries(SIMB).map(([k,S])=>`<button type="button" class="fx-simb" data-simb="${k}" title="Clique para adicionar ou arraste para o desenho">
@@ -1916,7 +1931,7 @@ function abaFluxo(c,p,d,sv){
       <div class="fx-area" id="fxArea">${!F.nos.length&&!F.raias.length?telaInicioFluxo(d,temPassos,setor):svgFluxo(F,{edicao:true,sel:FX.sel,id:"fxSvg",zoom:FX.zoom})}</div>
       <div class="fx-props" id="fxProps"></div>
     </div>
-    <p class="cap" style="margin-top:8px">Arraste os símbolos · puxe pelos pontos <b>●</b> da borda para ligar · clique numa ligação e arraste o ponto do meio para desviar (ou as pontas para religar) · duplo clique edita o texto · <code>Delete</code> exclui o selecionado · segure e arraste o <b>fundo</b> para mover a tela · <b>dois cliques no fundo</b> e arraste para selecionar vários símbolos — depois segure um deles e mova o grupo · <code>Ctrl+Z</code> desfaz · <code>Ctrl+Y</code> refaz · <code>Ctrl+C</code> / <code>Ctrl+V</code> copia e cola o símbolo.</p>`;
+    ${EMBF?"":`<p class="cap" style="margin-top:8px">Arraste os símbolos · puxe pelos pontos <b>●</b> da borda para ligar · clique numa ligação e arraste o ponto do meio para desviar (ou as pontas para religar) · duplo clique edita o texto · <code>Delete</code> exclui o selecionado · segure e arraste o <b>fundo</b> para mover a tela · <b>dois cliques no fundo</b> e arraste para selecionar vários símbolos — depois segure um deles e mova o grupo · <code>Ctrl+Z</code> desfaz · <code>Ctrl+Y</code> refaz · <code>Ctrl+C</code> / <code>Ctrl+V</code> copia e cola o símbolo.</p>`}`;
   const svg=$("#fxSvg",c), area=$("#fxArea",c), props=$("#fxProps",c);
   ligarFaixaAmarracao(c,p,d,sv);
   if(!svg){ ligarInicioFluxo(c,d,sv,setor);
@@ -1967,10 +1982,10 @@ function abaFluxo(c,p,d,sv){
   $("#fxMenos",c).onclick=()=>setZ(FX.zoom-.1); $("#fxMais",c).onclick=()=>setZ(FX.zoom+.1);
   $("#fxAjustar",c).onclick=()=>{ const G=fxGeom(F); setZ(Math.min(1.2,(area.clientWidth-20)/G.W)); };
   const nomeArq=()=>`fluxograma_${(d.codigo||"processo").replace(/\W+/g,"_")}_${FX.ver}`;
-  $("#fxSvgB",c).onclick=()=>baixarBlob(new Blob([svgFluxo(F)],{type:"image/svg+xml"}),nomeArq()+".svg");
-  $("#fxPngB",c).onclick=()=>{ const G=fxGeom(F), img=new Image(); img.onload=()=>{ const cv=document.createElement("canvas"); cv.width=G.W*2; cv.height=G.H*2; const x=cv.getContext("2d"); x.scale(2,2); x.drawImage(img,0,0); cv.toBlob(b=>baixarBlob(b,nomeArq()+".png"),"image/png"); };
+  if($("#fxSvgB",c)) $("#fxSvgB",c).onclick=()=>baixarBlob(new Blob([svgFluxo(F)],{type:"image/svg+xml"}),nomeArq()+".svg");
+  if($("#fxSvgB",c)) $("#fxPngB",c).onclick=()=>{ const G=fxGeom(F), img=new Image(); img.onload=()=>{ const cv=document.createElement("canvas"); cv.width=G.W*2; cv.height=G.H*2; const x=cv.getContext("2d"); x.scale(2,2); x.drawImage(img,0,0); cv.toBlob(b=>baixarBlob(b,nomeArq()+".png"),"image/png"); };
     img.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svgFluxo(F)); };
-  $("#fxPdf",c).onclick=()=>imprimir(`Fluxograma ${FX.ver==="asis"?"AS IS":"TO BE"} — ${d.nome}`,`<h1>${esc(d.codigo)} — ${esc(d.nome)}</h1><p>Fluxograma ${FX.ver==="asis"?"AS IS (como é hoje)":"TO BE (como será)"} · Área: ${esc(d.area||"—")}</p>${svgFluxo(F).replace(/width="\d+(\.\d+)?" height="\d+(\.\d+)?"/,'width="100%"')}`);
+  if($("#fxSvgB",c)) $("#fxPdf",c).onclick=()=>imprimir(`Fluxograma ${FX.ver==="asis"?"AS IS":"TO BE"} — ${d.nome}`,`<h1>${esc(d.codigo)} — ${esc(d.nome)}</h1><p>Fluxograma ${FX.ver==="asis"?"AS IS (como é hoje)":"TO BE (como será)"} · Área: ${esc(d.area||"—")}</p>${svgFluxo(F).replace(/width="\d+(\.\d+)?" height="\d+(\.\d+)?"/,'width="100%"')}`);
   // paleta: clique adiciona; arrastar solta no ponto
   c.querySelectorAll(".fx-simb").forEach(b=>b.onpointerdown=e=>{ e.preventDefault(); const tipo=b.dataset.simb, ini={x:e.clientX,y:e.clientY}; let arr=false, fant=null;
     const mov=ev=>{ if(!arr&&Math.hypot(ev.clientX-ini.x,ev.clientY-ini.y)<6) return; arr=true;
@@ -2496,10 +2511,12 @@ function menuVertical(secoes, ativa, cont, aoClicar){
 }
 function renderProcessoShell(c){
   const p=procPorId(atual), d=p.dados, R=confronto(d), sv=()=>salvar(p);
+  if(!window.PQI_EMBED){
   botaoBar("Baixar Excel deste processo",async()=>{ await salvarTudo(); await excelMulti(`mapa_${d.codigo||"processo"}`,linhasExport([p])); },"",ICO.exportar);
   botaoBar("Imprimir ou salvar PDF",()=>imprimir(`${d.codigo} — ${d.nome}`,relatorioHTML(p)),"",ICO.imprimir);
   if(!MODO_MELHORIA) botaoBar("Excluir",async()=>{ if(!confirm(`Excluir o processo ${d.codigo} — ${d.nome}? (fica guardado no banco como excluído)`)) return;
     const {r,j}=await api(`${API}/${p.id}`,{method:"DELETE"}); if(!r.ok) throw new Error(j.detail||r.status); PROCS=PROCS.filter(x=>x!==p); ir("lista"); },"warn");
+  }
   const cont={real:d.passos_real.filter(x=>tx(x.descricao)).length, it:d.passos_it.filter(x=>tx(x.descricao)).length, confronto:R.gaps,
     oportunidades:d.oportunidades.length, anotacoes:d.anotacoes.length, historico:registrosDo(p).length};
   c.innerHTML=`<div class="shell-item">${menuVertical(SECOES_PROC,secProc,cont)}<div class="conteudo-item">
@@ -2517,7 +2534,9 @@ function renderProcessoShell(c){
   const og=d.origem, ativ=og&&tx(og.atividade)&&nrm(og.atividade)!==nrm(d.nome)?og.atividade:"";
   if(secProc==="registrar") tit=`Registrando: ${d.nome||"(sem nome)"}`;
   const ctx=`<div class="ctx-proc"><b>${esc(d.codigo)}</b><span class="nm">${esc(d.nome||"(sem nome)")}</span>${ativ?`<span>· atividade: ${esc(ativ)}</span>`:""}<span>· ${esc(d.area||"sem área")}${d.macroprocesso?" · "+esc(d.macroprocesso):""}</span>${d.dono?`<span>· responsável: ${esc(d.dono)}</span>`:""}</div>`;
-  corpo.innerHTML=`<section>${ctx}<header><h2>${esc(tit)}</h2>${desc?`<p>${esc(desc)}</p>`:""}</header><div id="secBody"></div></section>`;
+  corpo.innerHTML=window.PQI_EMBED
+    ? `<section>${ctx}<header><h2>${esc(tit)}${desc?`<span class="pqi-i" tabindex="0" role="button" aria-label="Ajuda" data-i="${esc(desc)}">i</span>`:""}</h2></header><div id="secBody"></div></section>`
+    : `<section>${ctx}<header><h2>${esc(tit)}</h2>${desc?`<p>${esc(desc)}</p>`:""}</header><div id="secBody"></div></section>`;
   const body=$("#secBody",corpo);
   const etapasAbertas=ETAPAS_LEV.filter(([id])=>!d.etapas[id].feito).map(e=>e[1]);
   const pendAbertas=d.tobe.pendencias.filter(x=>!["Definida","Descartada"].includes(x.status)).length;
@@ -2726,6 +2745,8 @@ async function iniciar(){
     if(qp||qd){ try{ history.replaceState(null,"",location.pathname); }catch(_){} }
     const qs=q.get("sec"), secOk=SECOES_PROC.some(x=>Array.isArray(x)&&x[0]===qs);   // [v6.4] abrir direto numa seção
     if(qp&&procPorId(qp)){ vista="processo"; atual=qp; secProc=secOk?qs:"linha"; guardarNav(); }
+    if(q.get("imprimir")==="1"&&qp&&procPorId(qp)&&window.parent!==window){   // [v8.2] "Baixar PDF" da ficha: monta e devolve para a ficha imprimir
+      const pp=procPorId(qp); window.parent.postMessage({pqi:"relatorio",titulo:`${pp.dados.codigo} — ${pp.dados.nome}`,html:relatorioFluxoHTML(pp)},location.origin); return; }
     setStatus("ok"); render();
     if(qd&&qa){   // vindo do Diagnóstico: abre o processo da atividade, ou oferece criar
       const dep=ATIV_DIAG.find(x=>x.id===qd)||(BASE&&BASE.setores.find(x=>x.id===qd));

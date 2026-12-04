@@ -110,8 +110,18 @@ def teste_processos(t):
     ok(at and at["processo_id"] == p["id"], "o processo entrou na lista de atividades da área (amarrado)")
     ok(t.post("/api/fluxo/processos", json={"nome": "Troca de empenho", "dep": "cx", "texto": TEXTO}).status_code == 409, "nome repetido recusado")
     fi = t.get(f"/api/fluxo/processos/{p['id']}").json()
-    ok("Receber a solicitação" in fi["texto"] and fi["texto_de"] == "fonte" and len(fi["passos_it"]) == 5 and "nunca trocar" in (fi["it_dados"]["regras"] + json.dumps(fi["passos_it"], ensure_ascii=False)),
+    ok("Receber a solicitação" in fi["texto"] and fi["texto_de"] == "passos" and len(fi["passos_it"]) == 5 and "nunca trocar" in (fi["it_dados"]["regras"] + json.dumps(fi["passos_it"], ensure_ascii=False)),
        "ficha: texto, IT (as regras não se perdem)")
+    # [v8.2] Como é hoje: detalhe de um passo salvo sozinho; o nome muda o símbolo do fluxograma junto
+    x0 = fi["passos_real"][0]
+    r = t.put(f"/api/fluxo/processos/{p['id']}/passos/{x0['id']}", json={"descricao": "Receber a solicitação pelo WhatsApp e conferir o pedido", "rotulo": "Receber pedido"})
+    reg = next(x for x in PROCS if x["id"] == p["id"])
+    no = next((n for n in reg["dados"]["fluxo"]["asis"]["nos"] if n.get("passo") == x0["id"]), None)
+    ok(r.status_code == 200 and r.json()["passo"]["rotulo"] == "Receber pedido" and no and no["texto"] == "Receber pedido",
+       "passo editado: detalhe salvo e o símbolo amarrado mudou de nome junto")
+    fi2 = t.get(f"/api/fluxo/processos/{p['id']}").json()
+    ok("pelo WhatsApp" in fi2["texto"] and fi2["texto_de"] == "passos", "o texto do processo sai dos passos (o fluxograma gera o processo)")
+    ok(t.put(f"/api/fluxo/processos/{p['id']}/passos/nao-existe", json={"descricao": "x"}).status_code == 404, "passo que não existe: 404")
     # corrigir o texto → refaz
     r = t.put(f"/api/fluxo/processos/{p['id']}/texto", json={"texto": TEXTO.replace("5. Trocar", "5. Registrar o motivo da troca (CX)\n6. Trocar"), "motivo": "teste"})
     ok(r.status_code == 200 and r.json()["passos"] == 6 and r.json()["it"]["versao"] == "2", "corrigiu o texto → 6 passos, IT rev. 2")

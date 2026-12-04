@@ -17,6 +17,7 @@ Rotas (/api/fluxo…, protegidas pela aba do Fluxo interno — ver modulos.py):
   POST   /api/fluxo/processos                    novo processo (com o texto: a IA monta tudo) — cria/liga a atividade
   PUT    /api/fluxo/processos/{pid}              nome, setor dono, responsável, criticidade, atividade
   PUT    /api/fluxo/processos/{pid}/texto        corrigiu o texto → IA refaz passos, IT (nova revisão) e fluxograma
+  PUT    /api/fluxo/processos/{pid}/passos/{id}  [v8.2] detalhe de um passo (salvo sozinho); o nome muda o símbolo junto
   DELETE /api/fluxo/processos/{pid}              exclui (vai para a lixeira); ?atividade=1 apaga a atividade junto
   POST/PUT/DELETE /api/fluxo/atividades          atividades da área, com as pessoas ligadas
   GET/POST/PUT/DELETE /api/fluxo/reunioes        anotações de reunião; POST …/{id}/analisar → IA propõe
@@ -145,11 +146,12 @@ def _fonte(reg: dict) -> Optional[dict]:
 
 
 def texto_do_processo(reg: dict) -> tuple:
-    """(texto, de_onde): o texto que gera o processo; sem texto de origem, monta a partir dos passos de hoje."""
+    """(texto, de_onde): [v8.2] o processo é o que está no passo a passo (que o fluxograma também mexe): o texto sai
+    dos passos de hoje. O texto de origem só vale enquanto ainda não há passos (processo recém-criado)."""
     f = _fonte(reg)
-    if f:
-        return "\n".join(str(x) for x in f.get("passos") or []), "fonte"
     d = reg.get("dados") or {}
+    if f and not any(tx(x.get("descricao")) for x in d.get("passos_real") or []):
+        return "\n".join(str(x) for x in f.get("passos") or []), "fonte"
     linhas = []
     for i, x in enumerate([x for x in d.get("passos_real") or [] if tx(x.get("descricao"))] or
                           [x for x in d.get("passos_it") or [] if tx(x.get("descricao"))], 1):
@@ -426,6 +428,54 @@ def rota_texto(pid: str, payload: Texto, request: Request):
         except Exception:  # noqa: BLE001
             pass
     return resumo(reg, _setores(u))
+
+
+class PassoEd(BaseModel):
+    rotulo: Optional[str] = None
+    descricao: Optional[str] = None
+    sistema: Optional[str] = None
+    obs: Optional[str] = None
+
+
+def editar_passo(d: dict, passo_id: str, payload: PassoEd) -> dict:
+    """[v8.2] Como é hoje = detalhe de cada passo; o fluxograma = o resumo (nome no símbolo). Muda um passo e, se o
+    nome mudou, o símbolo amarrado a ele muda junto (e o espelho da amarração, para o fluxograma não desfazer)."""
+    passos = d.get("passos_real") or []
+    x = next((p for p in passos if p.get("id") == passo_id), None)
+    if not x:
+        raise HTTPException(status_code=404, detail="Passo não encontrado (o fluxograma pode ter mudado — recarregue).")
+    if payload.descricao is not None:
+        x["descricao"] = str(payload.descricao)[:2000]
+    for k in ("sistema", "obs"):
+        v = getattr(payload, k)
+        if v is not None:
+            x[k] = str(v)[:500]
+    if payload.rotulo is not None and tx(payload.rotulo):
+        rot = tx(payload.rotulo)[:120]
+        x["rotulo"] = rot
+        F_ = (d.get("fluxo") or {}).get("asis") or {}
+        nos = [n for n in F_.get("nos") or [] if n.get("passo") == passo_id]
+        pr = sorted([n for n in nos if n.get("tipo") != "decisao"] or nos, key=lambda n: n.get("x") or 0)
+        if pr:
+            pr[0]["texto"] = rot
+            E = (((d.get("amarracao") or {}).get("asis") or {}).get("espelho")) or None
+            if E:
+                (E.setdefault("passos", {}).setdefault(passo_id, {}))["rotulo"] = rot
+                if pr[0].get("id") in (E.get("nos") or {}):
+                    E["nos"][pr[0]["id"]]["texto"] = rot
+    if not tx(x.get("descricao")):
+        x["descricao"] = tx(x.get("rotulo"))
+    return x
+
+
+@router.put("/processos/{pid}/passos/{passo_id}")
+def rota_passo(pid: str, passo_id: str, payload: PassoEd, request: Request):
+    u = _eu(request)
+    reg = _proc(pid)
+    d = json.loads(json.dumps(reg.get("dados") or {}))
+    x = editar_passo(d, passo_id, payload)
+    _salvar_proc(reg, d, _quem(u)["nome"])
+    return {"ok": True, "passo": {k: x.get(k) for k in ("id", "descricao", "rotulo", "quem", "sistema", "obs")}}
 
 
 @router.delete("/processos/{pid}")
