@@ -867,6 +867,10 @@ function visaoArvore(c,s){
     sizer.style.width=tree.offsetWidth*z+"px"; sizer.style.height=tree.offsetHeight*z+"px"; $("#zVal").textContent=Math.round(z*100)+"%"; };
   redesenhar=()=>{ if(!document.body.contains(tree)) return; setZ(zoom[s.id]||1); desenharLinhas(s,tree,T.sugPai); setZ(zoom[s.id]||1); };
   redesenhar(); requestAnimationFrame(redesenhar); if(document.fonts&&document.fonts.ready) document.fonts.ready.then(redesenhar);
+  // [v8.3] Ctrl + rolar o mouse no organograma = zoom do desenho (não da página), mantendo o ponto do mouse no lugar
+  area.addEventListener("wheel",e=>{ if(!(e.ctrlKey||e.metaKey)) return; e.preventDefault();
+    const r=area.getBoundingClientRect(), mx=e.clientX-r.left, my=e.clientY-r.top, z0=zoom[s.id]||1, px=(area.scrollLeft+mx)/z0, py=(area.scrollTop+my)/z0;
+    setZ(z0*(e.deltaY<0?1.1:1/1.1)); const z1=zoom[s.id]; area.scrollLeft=px*z1-mx; area.scrollTop=py*z1-my; },{passive:false});
   $("#zMenos",c).onclick=()=>{ setZ((zoom[s.id]||1)-.1); };
   $("#zMais",c).onclick=()=>{ setZ((zoom[s.id]||1)+.1); };
   $("#zAjustar",c).onclick=()=>{ tree.style.minWidth="0"; tree.style.transform="none"; const w=area.clientWidth-40, sw=tree.offsetWidth; setZ(sw>w?w/sw:1); desenharLinhas(s,tree,T.sugPai); setZ(zoom[s.id]); };

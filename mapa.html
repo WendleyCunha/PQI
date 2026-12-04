@@ -1738,10 +1738,24 @@ function fxLados(F,G){
   // portas distribuídas no lado (ordenadas pela posição do outro símbolo, para as linhas não se cruzarem na saída)
   const fr={}; Object.entries(uso).forEach(([k,lst])=>{ const [no,lado]=k.split("|"), o=G.nos[no];
     if(lst.length<2||!FX_ESPALHA.has(o.n.tipo)||((o.n.tipo==="inicio"||o.n.tipo==="fim")&&(lado==="left"||lado==="right"))){ lst.forEach(u=>(fr[u.l.id]=fr[u.l.id]||[.5,.5])[u.ponta]=.5); return; }
-    const hor=lado==="top"||lado==="bottom"; lst.sort((p,q)=>hor?(p.alvo.x+p.alvo.w/2)-(q.alvo.x+q.alvo.w/2):(p.alvo.y+p.alvo.h/2)-(q.alvo.y+q.alvo.h/2));
-    lst.forEach((u,i)=>{ (fr[u.l.id]=fr[u.l.id]||[.5,.5])[u.ponta]=(i+1)/(lst.length+1); }); });
+    const hor=lado==="top"||lado==="bottom", pos=a=>hor?a.x+a.w/2:a.y+a.h/2;
+    // [v8.3] as setas que CHEGAM pelo mesmo lado entram pelo mesmo ponto e se juntam antes de chegar (um grupo só)
+    const ent=lst.filter(u=>u.ponta===1), sai=lst.filter(u=>u.ponta===0);
+    const itens=sai.map(u=>({us:[u],p:pos(u.alvo)})); if(ent.length) itens.push({us:ent,p:ent.reduce((t,u)=>t+pos(u.alvo),0)/ent.length});
+    if(itens.length<2){ lst.forEach(u=>(fr[u.l.id]=fr[u.l.id]||[.5,.5])[u.ponta]=.5); return; }
+    itens.sort((a,b)=>a.p-b.p);
+    itens.forEach((it,i)=>it.us.forEach(u=>{ (fr[u.l.id]=fr[u.l.id]||[.5,.5])[u.ponta]=(i+1)/(itens.length+1); })); });
   return {lados,fr};
 }
+// [v8.3] rótulo da ligação arrastável: posição guardada como fração do comprimento da linha (acompanha quando a linha muda)
+function fxComprimentos(pts){ const L=[0]; for(let i=1;i<pts.length;i++) L.push(L[i-1]+Math.hypot(pts[i].x-pts[i-1].x,pts[i].y-pts[i-1].y)); return L; }
+function fxNaFracao(pts,t){ const L=fxComprimentos(pts), alvo=Math.max(0,Math.min(1,t))*L[L.length-1];
+  for(let i=1;i<pts.length;i++) if(L[i]>=alvo){ const k=(alvo-L[i-1])/((L[i]-L[i-1])||1); return {x:pts[i-1].x+(pts[i].x-pts[i-1].x)*k,y:pts[i-1].y+(pts[i].y-pts[i-1].y)*k}; }
+  return pts[pts.length-1]; }
+function fxFracaoProxima(pts,q){ const L=fxComprimentos(pts); let melhor={d:1e9,t:.5};
+  for(let i=1;i<pts.length;i++){ const a=pts[i-1], b=pts[i], dx=b.x-a.x, dy=b.y-a.y, l2=dx*dx+dy*dy||1, k=Math.max(0,Math.min(1,((q.x-a.x)*dx+(q.y-a.y)*dy)/l2));
+    const x=a.x+dx*k, y=a.y+dy*k, d=Math.hypot(q.x-x,q.y-y); if(d<melhor.d) melhor={d,t:(L[i-1]+(L[i]-L[i-1])*k)/(L[L.length-1]||1)}; }
+  return Math.round(melhor.t*1000)/1000; }
 function fxLadoProximo(o,p){ const c=[["top",Math.abs(p.y-o.y)],["bottom",Math.abs(p.y-(o.y+o.h))],["left",Math.abs(p.x-o.x)],["right",Math.abs(p.x-(o.x+o.w))]]; return c.sort((a,b)=>a[1]-b[1])[0][0]; }
 function fxRotas(F,G){
   const obst=Object.values(G.nos).map(o=>({x1:o.x-FX_FOLGA,y1:o.y-FX_FOLGA,x2:o.x+o.w+FX_FOLGA,y2:o.y+o.h+FX_FOLGA}));
@@ -1843,10 +1857,11 @@ function svgFluxo(F, op={}){
       const livre=(x,y)=>{ const x1=x-tw/2-2,x2=x+tw/2+2,y1=y-12,y2=y+12;
         return !outras.some(([p,q])=>{ const lx=Math.min(p.x,q.x),hx=Math.max(p.x,q.x),ly=Math.min(p.y,q.y),hy=Math.max(p.y,q.y); return hx>=x1&&lx<=x2&&hy>=y1&&ly<=y2; }); };
       let mx=null, my=null;
-      busca: for(let i=0;i<pts.length-1;i++){ const p=pts[i], q=pts[i+1], len=Math.abs(q.x-p.x)+Math.abs(q.y-p.y), sx=Math.sign(q.x-p.x), sy=Math.sign(q.y-p.y), m=(p.y===q.y?tw/2:12)+(i===0?16:4);
+      if(l.rot_t!=null){ const q=fxNaFracao(pts,l.rot_t); mx=q.x; my=q.y; }   // [v8.3] posição escolhida arrastando
+      else busca: for(let i=0;i<pts.length-1;i++){ const p=pts[i], q=pts[i+1], len=Math.abs(q.x-p.x)+Math.abs(q.y-p.y), sx=Math.sign(q.x-p.x), sy=Math.sign(q.y-p.y), m=(p.y===q.y?tw/2:12)+(i===0?16:4);
         for(let t=m;t<=len-m;t+=6){ const x=p.x+sx*t, y=p.y+sy*t; if(livre(x,y)){ mx=x; my=y; break busca; } } }
       if(mx==null){ let best=[pts[0],pts[1]],bl=0; for(let i=0;i<pts.length-1;i++){ const len=Math.abs(pts[i+1].x-pts[i].x)+Math.abs(pts[i+1].y-pts[i].y); if(len>bl){ bl=len; best=[pts[i],pts[i+1]]; } } mx=(best[0].x+best[1].x)/2; my=(best[0].y+best[1].y)/2; }
-      s+=`<g class="fx-rot" data-l="${l.id}"><rect x="${mx-tw/2}" y="${my-10}" width="${tw}" height="20" rx="4" fill="#FFFFFF" stroke="#D9DEE7"/><text x="${mx}" y="${my+1}" text-anchor="middle" dominant-baseline="middle" font-size="12" font-weight="600" fill="#1B2436">${esc(l.rotulo)}</text></g>`; }
+      s+=`<g class="fx-rot" data-l="${l.id}"${op.edicao?' style="cursor:grab"':""}><rect x="${mx-tw/2}" y="${my-10}" width="${tw}" height="20" rx="4" fill="#FFFFFF" stroke="#D9DEE7"/><text x="${mx}" y="${my+1}" text-anchor="middle" dominant-baseline="middle" font-size="12" font-weight="600" fill="#1B2436">${esc(l.rotulo)}</text></g>`; }
     if(op.edicao&&ativo){ const mid=l.via||(()=>{ const i=Math.floor((pts.length-1)/2); return {x:(pts[i].x+pts[i+1].x)/2,y:(pts[i].y+pts[i+1].y)/2}; })();
       topo+=`<circle class="fx-mid" data-l="${l.id}" cx="${mid.x}" cy="${mid.y}" r="7" fill="#2B63B0" stroke="#FFFFFF" stroke-width="2" style="cursor:move"><title>Arraste para desviar a ligação</title></circle>
         <rect class="fx-ponta" data-l="${l.id}" data-p="de" x="${pts[0].x-6}" y="${pts[0].y-6}" width="12" height="12" fill="#FFFFFF" stroke="#2B63B0" stroke-width="2" style="cursor:crosshair"><title>Arraste para ligar a outro símbolo</title></rect>
@@ -1980,6 +1995,10 @@ function abaFluxo(c,p,d,sv){
   c.querySelectorAll("[data-ver]").forEach(b=>b.onclick=()=>{ FX.ver=b.dataset.ver; FX.sel={}; FX.multi=new Set(); FX.modoArea=false; render(); });
   const setZ=z=>{ FX.zoom=Math.max(.3,Math.min(2,Math.round(z*100)/100)); $("#fxZ").textContent=Math.round(FX.zoom*100)+"%"; redesenhar(); };
   $("#fxMenos",c).onclick=()=>setZ(FX.zoom-.1); $("#fxMais",c).onclick=()=>setZ(FX.zoom+.1);
+  // [v8.3] Ctrl + rolar o mouse no desenho = zoom do fluxograma (não da página), mantendo o ponto do mouse no lugar
+  area.addEventListener("wheel",e=>{ if(!(e.ctrlKey||e.metaKey)) return; e.preventDefault();
+    const r=area.getBoundingClientRect(), mx=e.clientX-r.left, my=e.clientY-r.top, z0=FX.zoom, px=(area.scrollLeft+mx)/z0, py=(area.scrollTop+my)/z0;
+    setZ(z0*(e.deltaY<0?1.1:1/1.1)); const z1=FX.zoom; area.scrollLeft=px*z1-mx; area.scrollTop=py*z1-my; },{passive:false});
   $("#fxAjustar",c).onclick=()=>{ const G=fxGeom(F); setZ(Math.min(1.2,(area.clientWidth-20)/G.W)); };
   const nomeArq=()=>`fluxograma_${(d.codigo||"processo").replace(/\W+/g,"_")}_${FX.ver}`;
   if($("#fxSvgB",c)) $("#fxSvgB",c).onclick=()=>baixarBlob(new Blob([svgFluxo(F)],{type:"image/svg+xml"}),nomeArq()+".svg");
@@ -2019,6 +2038,12 @@ function abaFluxo(c,p,d,sv){
           ev=>{ const alvo=noSob(ev); if(alvo){ const outro=qual==="de"?l.para:l.de; if(alvo.dataset.n!==outro){ const ob=fxGeom(F).nos[alvo.dataset.n];
               if(qual==="de"){ l.de=alvo.dataset.n; l.ds=fxLadoProximo(ob,pt(ev)); } else { l.para=alvo.dataset.n; l.ps=fxLadoProximo(ob,pt(ev)); } l.via=null; salvarFx(); } }
             redesenhar(); }); return; }
+      const rot=e.target.closest(".fx-rot");
+      if(rot){ const l=F.ligacoes.find(x=>x.id===rot.dataset.l), pts=fxRotas(F,fxGeom(F))[l.id], q0=pt(e); let arr=false, t=l.rot_t;
+        acompanhar(ev=>{ const q=pt(ev); if(!arr&&Math.hypot(q.x-q0.x,q.y-q0.y)<4) return; arr=true; if(!pts) return;
+            t=fxFracaoProxima(pts,q); const p=fxNaFracao(pts,t), r0=rot.querySelector("rect"), cx=+r0.getAttribute("x")+ +r0.getAttribute("width")/2, cy=+r0.getAttribute("y")+10;
+            rot.setAttribute("transform",`translate(${p.x-cx},${p.y-cy})`); },
+          ()=>{ if(arr&&pts){ l.rot_t=t; FX.sel={tipo:"lig",id:l.id}; salvarFx(); } else FX.sel={tipo:"lig",id:l.id}; redesenhar(); }); return; }
       if(hit){ FX.sel={tipo:"lig",id:hit.dataset.l}; redesenhar(); return; }
       if(no&&FX.multi.size>1&&FX.multi.has(no.dataset.n)){   // [v5.11] arrasta o GRUPO; as setas acompanham ao vivo
         const G0=fxGeom(F), q0=pt(e), grupo=F.nos.filter(n=>FX.multi.has(n.id)), ini=new Map(grupo.map(n=>[n.id,{...G0.nos[n.id]}]));

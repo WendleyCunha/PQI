@@ -216,7 +216,23 @@ textarea.texto{min-height:440px;font-size:14px}
 .reu{display:grid;grid-template-columns:300px 1fr;gap:16px;align-items:start}
 .reu-l{max-height:calc(100vh - 190px);overflow:auto}
 .reu-it{display:block;width:100%;text-align:left;white-space:normal;border:0;border-bottom:1px solid var(--rule-2);border-radius:0;padding:11px 14px;background:none;box-shadow:none}
-.reu-it.on{background:var(--steel-soft)}
+.reu-it.on{background:var(--sheet,#fff);box-shadow:inset 3px 0 0 var(--pri,#2B63B0)}
+/* [v8.3] lista de reuniões: fundo cinza, a selecionada fica branca; busca + datas; dá para ocultar (fica só o ícone) */
+.reu-l{background:color-mix(in srgb,var(--steel-soft) 70%,transparent);padding:0}
+.reu-l .reu-top{position:sticky;top:0;z-index:2;background:var(--vidro,var(--sheet));padding:10px;border-bottom:1px solid var(--rule);display:grid;gap:6px}
+.reu-l .reu-top .l{display:flex;gap:6px;align-items:center}
+.reu-l .reu-top input{padding:6px 8px;font-size:13px}
+.reu-l .reu-top .datas{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.reu-l mark{background:#FFE58A;color:inherit;padding:0 1px;border-radius:2px}
+.reu-it .tr{display:block;font-size:12px;color:var(--ink-3);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.reu.oculta{grid-template-columns:46px 1fr}
+.reu.oculta .reu-l{padding:8px 4px;display:flex;flex-direction:column;align-items:center}
+.ic-btn{width:32px;height:32px;display:grid;place-items:center;padding:0;border-radius:8px;flex:none}
+.parts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;align-items:center}
+.parts .pt{display:inline-flex;align-items:center;gap:6px;padding:4px 6px 4px 4px;border:1px solid var(--rule);border-radius:999px;background:var(--sheet);font-size:12.5px}
+.parts .pt .av{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--steel-soft);color:var(--steel);font:600 10px "IBM Plex Sans",sans-serif}
+.parts .pt.fora .av{background:#FFF3D6;color:#8A5A00}
+.parts .pt button{border:0;background:none;padding:0 2px;color:var(--ink-3);cursor:pointer;font-size:14px;line-height:1;box-shadow:none}
 .reu-it b{display:block;font-size:14px}
 .reu-it small{color:var(--ink-3)}
 .val{margin-bottom:14px}
@@ -793,39 +809,125 @@ async function excluirProcesso(P) {
 async function vReunioes(palco) {
   migalha([["Reuniões"]]);
   S.reus = (await api("/api/fluxo/reunioes")).reunioes || [];
-  if (S.reuSel !== "nova" && !S.reus.some((r) => r.id === S.reuSel)) S.reuSel = S.reus[0] ? S.reus[0].id : "nova";
+  const F = S.filtro.reu || (S.filtro.reu = { busca: "", de: "", ate: "" });
+  let oculta = false; try { oculta = localStorage.getItem("pqi_reu_lista") === "0"; } catch (_) {}
+  const texto = (x) => nrm([x.titulo, x.texto, x.participantes, x.data, diaBR(x.data)].join(" "));
+  const termos = nrm(F.busca).split(/\s+/).filter(Boolean);
+  const L = S.reus.filter((x) => termos.every((t) => texto(x).includes(t)) && (!F.de || (x.data || "") >= F.de) && (!F.ate || (x.data || "") <= F.ate));
+  if (S.reuSel !== "nova" && !S.reus.some((r) => r.id === S.reuSel)) S.reuSel = L[0] ? L[0].id : S.reus[0] ? S.reus[0].id : "nova";
   const r = S.reuSel === "nova" ? { titulo: "", data: hoje(), participantes: "", setores: [], texto: "" } : S.reus.find((x) => x.id === S.reuSel);
+  if (!S.reuPart || S.reuPart.id !== (r.id || "nova")) S.reuPart = { id: r.id || "nova", nomes: String(r.participantes || "").split(/\s*[,;]\s*/).filter(Boolean) };
   const props = S.reuSel !== "nova" && r.propostas && r.propostas.length;
+  const marcar = (t) => { let h = esc(t); termos.forEach((w) => { if (w.length < 2) return; const re = new RegExp("(" + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")", "gi"); h = h.replace(re, "<mark>$1</mark>"); }); return h; };
+  const trecho = (x) => { if (!termos.length) return ""; const t = String(x.texto || ""), i = nrm(t).indexOf(termos[0]); return i < 0 ? "" : `<span class="tr">…${marcar(t.slice(Math.max(0, i - 30), i + 70))}…</span>`; };
+  const ICO_L = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>`;
   palco.innerHTML = `<div class="pg" style="max-width:none">
-    <div class="tabs-area"><span class="dir">${podeProc(2) ? '<button type="button" class="pri" id="rNova">＋ Nova anotação</button>' : ""}</span></div>
-    <div class="reu"><div class="card reu-l">${S.reus.map((x) => `<button type="button" class="reu-it ${x.id === S.reuSel ? "on" : ""}" data-r="${esc(x.id)}"><b>${esc(x.titulo)}</b><small>${esc(diaBR(x.data))}${x.status === "analisada" ? ` · ${(x.propostas || []).length} proposta(s)` : " · só anotada"}</small></button>`).join("") || '<div class="vazio">Nenhuma reunião anotada.</div>'}</div>
-      <div class="card"><h3>${S.reuSel === "nova" ? "Nova anotação" : "📝 " + esc(r.titulo)}${S.reuSel !== "nova" && podeProc(3) ? '<span class="ac"><button type="button" class="sm bad" id="rExcl">Excluir</button></span>' : ""}</h3><div class="cp">
+    <div class="reu${oculta ? " oculta" : ""}"><div class="card reu-l">${oculta
+      ? `<button type="button" class="ic-btn" id="rMostra" title="Mostrar a lista de reuniões">${ICO_L}</button>${podeProc(2) ? '<button type="button" class="ic-btn pri" id="rNova" title="Nova anotação" style="margin-top:8px">＋</button>' : ""}`
+      : `<div class="reu-top"><div class="l"><input type="search" id="rBusca" placeholder="Buscar no título, no texto, participantes, data…" value="${esc(F.busca)}">
+          <button type="button" class="ic-btn" id="rOculta" title="Ocultar a lista">${ICO_L}</button></div>
+          <div class="datas"><input type="date" id="rDe" value="${esc(F.de)}" title="De"><input type="date" id="rAte" value="${esc(F.ate)}" title="Até"></div>
+          ${podeProc(2) ? '<button type="button" class="pri" id="rNova">＋ Nova anotação</button>' : ""}
+          ${termos.length || F.de || F.ate ? `<span class="dica">${L.length} de ${S.reus.length} · <button type="button" class="lnk" id="rLimpa">limpar</button></span>` : ""}</div>
+        ${L.map((x) => `<button type="button" class="reu-it ${x.id === S.reuSel ? "on" : ""}" data-r="${esc(x.id)}"><b>${marcar(x.titulo)}</b><small>${esc(diaBR(x.data))}${x.status === "analisada" ? ` · ${(x.propostas || []).length} proposta(s)` : " · só anotada"}</small>${trecho(x)}</button>`).join("") || '<div class="vazio">Nenhuma reunião encontrada.</div>'}`}</div>
+      <div class="card"><h3>${S.reuSel === "nova" ? "Nova anotação" : "📝 " + esc(r.titulo)}<span class="ac">${S.reuSel !== "nova" ? '<button type="button" class="sm" id="rPdf">⬇ Baixar ata (PDF)</button>' : ""}${S.reuSel !== "nova" && podeProc(3) ? '<button type="button" class="sm bad" id="rExcl">Excluir</button>' : ""}</span></h3><div class="cp">
         <div style="display:grid;grid-template-columns:2fr 1fr;gap:12px"><label class="f" style="margin-top:0">Assunto *<input id="rTit" maxlength="160" value="${esc(r.titulo)}" placeholder="Ex.: Alinhamento CX × Fiscal — devoluções Magalu"></label>
           <label class="f" style="margin-top:0">Data<input type="date" id="rData" value="${esc(r.data || "")}"></label></div>
-        <label class="f">Participantes <span class="dica">— busque no organograma ou inclua quem é de fora</span>${htmlPick("rPk", String(r.participantes || "").split(/\s*[,;]\s*/).filter(Boolean), "")}</label>
-        <div style="display:flex;gap:8px;margin-top:6px"><input id="rFora" maxlength="80" placeholder="Pessoa de fora do organograma (ex.: João — Transportadora X)"><button type="button" id="rForaAdd">＋ Incluir</button></div>
+        <div class="f" style="margin-top:12px">Participantes <span class="dica">(${S.reuPart.nomes.length})</span><div class="parts" id="rParts"></div></div>
         <label class="f">O que ficou alinhado<textarea id="rTx" style="min-height:300px" placeholder="Anote do seu jeito: decisões, mudanças de processo, responsáveis, prazos, processos novos que surgiram…">${esc(r.texto || "")}</textarea></label>
         ${podeProc(2) ? `<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button type="button" id="rSalvar">Salvar anotação</button><button type="button" class="pri" id="rIA">🧠 Salvar e pedir à IA o que muda</button></div>` : ""}
         ${props ? `<div class="aviso info" style="margin-top:14px">A IA gerou ${r.propostas.length} proposta(s) em ${esc(dataBR(r.analisada_em))}. <button type="button" class="lnk" id="rVer">Ver em Validações</button></div>` : r.status === "analisada" ? '<div class="aviso" style="margin-top:14px">A IA não encontrou mudança de processo nesta anotação.</div>' : ""}
       </div></div></div></div>`;
+  // participantes: fichas compactas + janela com busca
+  const todas = pessoasTodas(), daOrg = (n) => todas.find((p) => nrm(p.nome) === nrm(n));
+  const ini = (n) => String(n).trim().split(/\s+/).slice(0, 2).map((w) => w[0] || "").join("").toUpperCase();
+  const pintarParts = () => { const box = $("#rParts", palco); if (!box) return;
+    box.innerHTML = S.reuPart.nomes.map((n, i) => { const p = daOrg(n); return `<span class="pt${p ? "" : " fora"}" title="${esc(p ? [p.cargo, p.setor].filter(Boolean).join(" · ") : "de fora do organograma")}"><span class="av">${esc(ini(n))}</span>${esc(n)}${podeProc(2) ? `<button type="button" data-tira="${i}" aria-label="Tirar">×</button>` : ""}</span>`; }).join("")
+      + (podeProc(2) ? `<button type="button" class="sm" id="rPartAdd">＋ Participantes</button>` : S.reuPart.nomes.length ? "" : '<span class="dica">ninguém</span>');
+    $$("[data-tira]", box).forEach((b) => (b.onclick = () => { S.reuPart.nomes.splice(+b.dataset.tira, 1); pintarParts(); }));
+    const ad = $("#rPartAdd", box); if (ad) ad.onclick = abrirParts; };
+  const abrirParts = () => {
+    modal("Participantes da reunião", `${htmlPick("rPk", S.reuPart.nomes, "")}
+      <div style="display:flex;gap:8px;margin-top:10px"><input id="rFora" maxlength="80" placeholder="Pessoa de fora do organograma (ex.: João — Transportadora X)"><button type="button" id="rForaAdd">＋ Incluir</button></div>`,
+      [{ r: "Cancelar" }, { r: "Pronto", c: "pri", f: () => { S.reuPart.nomes = lerPick("rPk"); pintarParts(); } }]);
+    ligarPick("rPk"); setTimeout(() => { const b = $('[data-pkb="rPk"]'); if (b) b.focus(); }, 40);
+    const addFora = () => { const i = $("#rFora"), n = i.value.trim(); if (!n) return; const box = $("#rPk");
+      const ja = $$("input", box).find((c) => nrm(c.value) === nrm(n)); if (ja) { ja.checked = true; i.value = ""; return; }
+      const l = document.createElement("label"); l.innerHTML = `<input type="checkbox" value="${esc(n)}" checked>${esc(n)}<small>de fora</small>`; box.prepend(l); i.value = ""; i.focus(); };
+    $("#rForaAdd").onclick = addFora; $("#rFora").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); addFora(); } };
+  };
+  pintarParts();
+  // lista: busca, datas, ocultar
+  const guardarOculta = (v) => { try { localStorage.setItem("pqi_reu_lista", v ? "0" : "1"); } catch (_) {} render(); };
+  const oc = $("#rOculta", palco); if (oc) oc.onclick = () => guardarOculta(true);
+  const mo = $("#rMostra", palco); if (mo) mo.onclick = () => guardarOculta(false);
+  const bu = $("#rBusca", palco); let tb = null;
+  if (bu) { bu.oninput = () => { clearTimeout(tb); tb = setTimeout(() => { F.busca = bu.value; render(); setTimeout(() => { const n = $("#rBusca"); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 0); }, 250); }; }
+  const de = $("#rDe", palco); if (de) de.onchange = () => { F.de = de.value; render(); };
+  const at = $("#rAte", palco); if (at) at.onchange = () => { F.ate = at.value; render(); };
+  const lp = $("#rLimpa", palco); if (lp) lp.onclick = () => { F.busca = ""; F.de = ""; F.ate = ""; render(); };
   $$("[data-r]", palco).forEach((b) => (b.onclick = () => { S.reuSel = b.dataset.r; render(); }));
-  const nv = $("#rNova", palco); if (nv) nv.onclick = () => { S.reuSel = "nova"; render(); };
-  ligarPick("rPk");
-  const addFora = () => { const i = $("#rFora", palco), n = i.value.trim(); if (!n) return;
-    const box = $("#rPk", palco); if ($$("input", box).some((c) => nrm(c.value) === nrm(n))) { $$("input", box).find((c) => nrm(c.value) === nrm(n)).checked = true; i.value = ""; return; }
-    const g = box.querySelector(".g.fora") || (() => { const d = document.createElement("div"); d.className = "g fora"; d.textContent = "De fora do organograma"; box.prepend(d); return d; })();
-    const l = document.createElement("label"); l.innerHTML = `<input type="checkbox" value="${esc(n)}" checked>${esc(n)}<small>de fora</small>`; g.after(l); i.value = ""; i.focus(); };
-  const bf = $("#rForaAdd", palco); if (bf) bf.onclick = addFora;
-  const rf = $("#rFora", palco); if (rf) rf.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); addFora(); } };
-  const corpo = () => ({ titulo: $("#rTit").value, data: $("#rData").value, participantes: lerPick("rPk").join(", "), setores: [], texto: $("#rTx").value });
+  const nv = $("#rNova", palco); if (nv) nv.onclick = () => { S.reuSel = "nova"; S.reuPart = null; render(); };
+  const corpo = () => ({ titulo: $("#rTit").value, data: $("#rData").value, participantes: S.reuPart.nomes.join(", "), setores: [], texto: $("#rTx").value });
   const salvar = async () => { const c = corpo(); if (!c.titulo.trim()) throw new Error("Dê um assunto à reunião.");
-    const x = S.reuSel === "nova" ? await api("/api/fluxo/reunioes", "POST", c) : await api(`/api/fluxo/reunioes/${encodeURIComponent(S.reuSel)}`, "PUT", c); S.reuSel = x.id; return x; };
+    const x = S.reuSel === "nova" ? await api("/api/fluxo/reunioes", "POST", c) : await api(`/api/fluxo/reunioes/${encodeURIComponent(S.reuSel)}`, "PUT", c); S.reuSel = x.id; S.reuPart = null; return x; };
   const sv = $("#rSalvar", palco); if (sv) sv.onclick = async () => { try { await salvar(); toast("Anotação salva"); render(); } catch (e) { toast(e.message); } };
   const ia = $("#rIA", palco); if (ia) ia.onclick = async () => { try { const x = await salvar();
       const r2 = await comEspera("A IA está lendo a reunião e comparando com os processos…", () => api(`/api/fluxo/reunioes/${encodeURIComponent(x.id)}/analisar`, "POST"));
       toast(r2.n ? `${r2.n} proposta(s) enviada(s) para validação` : "A IA não encontrou mudança de processo", 5000); await recarregarBase(); if (r2.n) { S.valAba = "abertas"; ir("validacoes"); } else render(); } catch (e) { toast(e.message, 6000); } };
   const ve = $("#rVer", palco); if (ve) ve.onclick = () => { S.valAba = "todas"; ir("validacoes"); };
+  const pd = $("#rPdf", palco); if (pd) pd.onclick = () => ataPDF({ ...r, titulo: $("#rTit").value || r.titulo, data: $("#rData").value || r.data, texto: $("#rTx").value, participantes: S.reuPart.nomes.join(", ") });
   const ex = $("#rExcl", palco); if (ex) ex.onclick = async () => { if (!(await confirma("Excluir anotação", "Excluir esta anotação de reunião? As validações que ela gerou continuam.", "Excluir", "bad"))) return; await api(`/api/fluxo/reunioes/${encodeURIComponent(S.reuSel)}`, "DELETE"); S.reuSel = null; render(); };
+}
+// [v8.3] ATA em PDF, no modelo do Wendley (faixa azul-marinho, dourado, cabeçalho e rodapé em todas as páginas)
+function textoAtaHTML(t) {
+  const L = String(t || "").split("\n"); let h = "", lista = null;
+  const fecha = () => { if (lista) { h += `</${lista}>`; lista = null; } };
+  L.forEach((l) => { const s = l.trim();
+    const num = s.match(/^(\d+)[.)]\s+(.*)$/), bul = s.match(/^[-•*–]\s+(.*)$/);
+    if (num) { if (lista !== "ol") { fecha(); h += "<ol>"; lista = "ol"; } h += `<li>${esc(num[2])}</li>`; }
+    else if (bul) { if (lista !== "ul") { fecha(); h += "<ul>"; lista = "ul"; } h += `<li>${esc(bul[1])}</li>`; }
+    else if (!s) fecha();
+    else if (/:$/.test(s) && s.length < 80) { fecha(); h += `<h3>${esc(s.replace(/:$/, ""))}</h3>`; }
+    else { fecha(); h += `<p>${esc(s)}</p>`; } });
+  fecha(); return h;
+}
+async function ataPDF(r) {
+  let props = [];
+  if (r.propostas && r.propostas.length) { try { const ids = new Set(r.propostas); props = ((await api("/api/fluxo/validacoes?todas=1")).validacoes || []).filter((v) => ids.has(v.id)); } catch (_) {} }
+  const quem = (r.criado_por && (r.criado_por.nome || r.criado_por.email)) || (S.base.eu && S.base.eu.nome) || "";
+  const dataExt = r.data ? new Date(r.data + "T12:00:00").toLocaleDateString("pt-BR", { day: "numeric", month: "short", year: "numeric" }) : "";
+  const parts = String(r.participantes || "").split(/\s*[,;]\s*/).filter(Boolean);
+  const ST = { dono: "com o dono", admin: "com o administrador", aplicada: "aplicada", recusada: "recusada" };
+  const rod = `${esc(r.titulo)} | ${esc(dataExt)}${quem ? " • @" + esc(quem.split(" ")[0]) : ""}`;
+  const corpo = `<div class="faixa"><div class="sob">ATA DE REUNIÃO • ALINHAMENTO E GOVERNANÇA</div><h1>${esc(r.titulo)}</h1><div class="meta">${esc(dataExt)}${quem ? " · @" + esc(quem.split(" ")[0]) : ""}</div></div>
+    <div class="caixa"><b>Participantes (${parts.length})</b><div>${parts.length ? parts.map(esc).join(" · ") : "—"}</div></div>
+    <h2>O que ficou alinhado</h2>${textoAtaHTML(r.texto) || "<p>—</p>"}
+    ${props.length ? `<h2>Encaminhamentos</h2><table class="t"><tr><th>Processo</th><th>O que muda</th><th>Responsável</th><th>Situação</th></tr>${props.map((v) => `<tr><td><b>${v.tipo === "novo" ? "Novo: " + esc(v.nome) : esc((v.processo_codigo || "") + " · " + (v.processo_nome || ""))}</b></td><td>${esc(v.resumo || "")}</td><td>${esc((v.dono || {}).nome || "")}</td><td>${esc(ST[v.status] || v.status || "")}</td></tr>`).join("")}</table>` : ""}`;
+  // cabeçalho e rodapé repetem em todas as páginas (thead/tfoot de uma tabela que envolve tudo)
+  const html = `<table class="pagina"><thead><tr><td><div class="cabeca">PQI &amp; Customer Experience • Governança Operacional</div></td></tr></thead>
+    <tfoot><tr><td><div class="pe">${rod}</div></td></tr></tfoot><tbody><tr><td>${corpo}</td></tr></tbody></table>`;
+  const f = document.createElement("iframe"); Object.assign(f.style, { position: "fixed", width: "0", height: "0", border: "0", right: "0", bottom: "0" }); document.body.appendChild(f);
+  const d = f.contentDocument; d.open();
+  d.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Ata — ${esc(r.titulo)}</title><style>
+    @page{size:A4;margin:12mm 18mm 10mm}
+    body{font:10.5pt/1.55 Calibri,Carlito,"Segoe UI",Arial,sans-serif;color:#1F2937;margin:0}
+    table.pagina{width:100%;border-collapse:collapse} table.pagina>thead>tr>td,table.pagina>tfoot>tr>td,table.pagina>tbody>tr>td{padding:0;border:0;background:none}
+    .cabeca{text-align:right;font-size:8.5pt;color:#6B7280;padding-bottom:8mm}
+    .pe{text-align:center;font-size:8.5pt;color:#6B7280;padding-top:6mm}
+    .faixa{background:#002366;color:#fff;padding:16px 20px 14px;border-bottom:3px solid #C9A84C;margin-bottom:16px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .faixa .sob{color:#C9A84C;font-size:8pt;font-weight:700;letter-spacing:.04em}
+    .faixa h1{margin:4px 0 6px;font-size:19pt;line-height:1.2;color:#fff}
+    .faixa .meta{font-size:9.5pt;color:#E5E7EB}
+    h2{color:#002366;font-size:13pt;margin:20px 0 8px;padding-bottom:4px;border-bottom:1.5px solid #C9A84C;page-break-after:avoid}
+    h3{color:#002366;font-size:11pt;margin:12px 0 4px}
+    p{margin:0 0 7px} ol,ul{margin:0 0 8px 20px;padding:0} li{margin:2px 0}
+    .caixa{background:#FFFDF5;border-left:3px solid #C9A84C;padding:9px 12px;margin:0 0 6px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .caixa b{color:#002366;display:block;margin-bottom:2px}
+    table.t{border-collapse:collapse;width:100%;margin:6px 0;font-size:9.5pt} .t th{background:#002366;color:#fff;text-align:left;padding:6px 8px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .t td{padding:6px 8px;border-bottom:1px solid #E5E7EB;vertical-align:top} .t tr:nth-child(odd) td{background:#F9FAFC;-webkit-print-color-adjust:exact;print-color-adjust:exact} .t td b{color:#002366}
+  </style></head><body>${html}</body></html>`); d.close();
+  setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { toast("Impressão indisponível: " + e.message); } setTimeout(() => f.remove(), 4000); }, 400);
 }
 
 // ═══════════════════════════════════════════════════════════════════
