@@ -47,7 +47,6 @@ ONDE: dict = {}           # fonte → {chave da linha → id do lote}: acha a li
 VER = {"lotes": 0}        # muda a cada importação/exclusão: invalida o cache do /dados
 CACHE_DADOS: dict = {}    # (de, ate, versão) → bytes gzip do /dados (os últimos 3 períodos pedidos)
 CAD: dict = {}
-STATUS: dict = {}         # Status das cargas (OMS): a foto mais recente das cargas EM ABERTO + as que já fecharam
 _ESTADO = {"carregado": False}
 
 
@@ -148,13 +147,11 @@ def _carregar() -> None:
             except Exception:  # noqa: BLE001
                 cad = {}
         CAD.clear()
-        st = docs.get("status") or {}
-        STATUS.clear()
-        try:
-            STATUS.update(descompactar(st["gz"]) if st.get("gz") else {})
-        except Exception:  # noqa: BLE001
-            pass
-        STATUS.setdefault("cargas", {}); STATUS.setdefault("fechadas", {})
+        if "status" in docs:                  # o "Status das cargas (OMS)" saiu do módulo: o documento sai do banco
+            try:
+                fs_del(COL_CAD, "status")
+            except Exception:  # noqa: BLE001
+                pass
         CAD.update({"nomes": cad.get("nomes") or {}, "baixas": cad.get("baixas") or {}, "conferencias": cad.get("conferencias") or {}, "baixas_cli": cad.get("baixas_cli") or {}, "ocultas": cad.get("ocultas") or {},
                     "custo_tentativa": float(cad.get("custo_tentativa") or 0), "dias_sem_retorno": int(cad.get("dias_sem_retorno") if cad.get("dias_sem_retorno") is not None else 1)})
         _ESTADO.update(carregado=True, boot=re.sub(r"\D", "", agora())[-8:])
@@ -189,50 +186,6 @@ def _gravar_cad() -> None:
     fs_set(COL_CAD, "cad", {"gz": compactar(CAD), "em": agora()})   # compactado: o documento do Firestore tem limite de 1 MB
 
 
-def _gravar_status() -> None:
-    fs_set(COL_CAD, "status", {"gz": compactar(STATUS), "importado_em": STATUS.get("importado_em"), "por": STATUS.get("por")})
-
-
-ABERTO_RE = re.compile(r"ABERT|PENDENT|CARREG|ROTA", re.I)
-
-
-def importar_status(linhas: list, arquivo: str, por: str) -> dict:
-    """Status das cargas (OMS). Carga EM ABERTO sem data de retorno = pendente de retorno.
-    A carga que estava em aberto e saiu da lista (ou voltou com Dt. Ret. Carga) é dada como fechada."""
-    _carregar()
-    novas = {}
-    for bruta in linhas:
-        if not isinstance(bruta, dict):
-            continue
-        l = limpar(bruta)
-        c = re.sub(r"\D", "", str(l.get("carga") or "")).zfill(6)
-        if c.strip("0") == "":
-            continue
-        novas[c] = {k: l.get(k) for k in ("status", "veiculo", "motorista", "pontos", "data", "dtRet")}
-    if not novas:
-        raise HTTPException(400, "Nenhuma carga na lista.")
-    with TRAVA:
-        hoje_ = agora()[:10]
-        aberta = lambda x: not dia_ok(x.get("dtRet")) and ABERTO_RE.search(str(x.get("status") or "EM ABERTO"))
-        antes = {c for c, x in STATUS["cargas"].items() if aberta(x)}
-        agora_abertas = {c for c, x in novas.items() if aberta(x)}
-        fechou = 0
-        for c in antes - agora_abertas:
-            if c not in STATUS["fechadas"]:
-                STATUS["fechadas"][c] = {"em": hoje_, "dtRet": (novas.get(c) or {}).get("dtRet")}
-                fechou += 1
-        for c, x in novas.items():
-            if not aberta(x):
-                STATUS["fechadas"][c] = {"em": hoje_, "dtRet": x.get("dtRet")}
-            else:
-                STATUS["fechadas"].pop(c, None)
-        STATUS["cargas"] = {c: x for c, x in novas.items() if aberta(x)}
-        datas = sorted(x.get("data") for x in novas.values() if dia_ok(x.get("data")))
-        STATUS.update(importado_em=agora(), por=por, arquivo=arquivo[:120], ate=hoje_, desde=datas[0] if datas else None)
-        _gravar_status()
-    return {"abertas": len(agora_abertas), "fecharam": fechou, "linhas": len(novas)}
-
-
 # ─── permissão ───────────────────────────────────────────────────────────
 def quem(request: Request) -> dict:
     u = H["usuario_atual"](request) or {}
@@ -243,7 +196,7 @@ def exigir(request: Request, abas, minimo: int, acao: str) -> None:
     H["exigir_aba"](request, MODULO, abas, minimo, acao)
 
 
-TODAS = ["painel", "pendentes", "motoristas", "ceps", "trocas", "acuracidade", "retornos", "importar", "cadastros"]
+TODAS = ["painel", "motoristas", "ceps", "trocas", "acuracidade", "retornos", "importar", "cadastros"]
 
 
 # ─── utilidades ──────────────────────────────────────────────────────────
@@ -362,10 +315,10 @@ def dados(de: str, ate: str) -> dict:
 
 
 def estado(de: str, ate: str) -> dict:
-    """O leve, que muda a todo clique: nomes, baixas, conferências, status das cargas e o que vem da Qualidade."""
+    """O leve, que muda a todo clique: nomes, baixas, conferências e o que vem da Qualidade."""
     _carregar()
     with TRAVA:
-        out = {"cad": json.loads(json.dumps(CAD)), "status": json.loads(json.dumps(STATUS))}
+        out = {"cad": json.loads(json.dumps(CAD))}
     out["nomes_qualidade"] = _nomes_qualidade()
     out["baixadas_qualidade"] = _baixadas_qualidade(de, ate)
     return out
@@ -461,8 +414,6 @@ async def r_importar(request: Request):
     fonte = str(b.get("fonte") or "")
     if fonte == "mapa":
         return importar_mapa(b.get("mapa") or {}, quem(request)["nome"], bool(b.get("substituir")))
-    if fonte == "status":
-        return importar_status(b.get("linhas") or [], str(b.get("arquivo") or ""), quem(request)["nome"])
     linhas = b.get("linhas")
     if not isinstance(linhas, list) or not linhas:
         raise HTTPException(400, "Nenhuma linha recebida.")
@@ -509,8 +460,6 @@ def resumo() -> dict:
     # retorno faltando: dias com DAI depois do último KINR051
     ult_rel = out["rel"]["ultimo"] or ""
     out["rel"]["dias_sem"] = [d for d in sorted(cargas_dai) if d > ult_rel][-60:]
-    out["status"] = {"linhas": len(STATUS.get("cargas") or {}), "fechadas": len(STATUS.get("fechadas") or {}), "atualizado_em": STATUS.get("importado_em"),
-                     "por": STATUS.get("por"), "arquivo": STATUS.get("arquivo"), "desde": STATUS.get("desde"), "dias": {}, "buracos": []}
     return out
 
 
@@ -518,8 +467,6 @@ def base(fonte: str) -> list:
     """A base completa de um relatório (para ver e exportar)."""
     _carregar()
     with TRAVA:
-        if fonte == "status":
-            return sorted([{"carga": c, **x, "situacao": "EM ABERTO"} for c, x in (STATUS.get("cargas") or {}).items()], key=lambda x: (str(x.get("data") or ""), x["carga"]))
         if fonte == "mapa":
             linhas = []
             for i, l in LOTES.items():
@@ -552,7 +499,7 @@ def _placa(v) -> str:
 
 
 def placas_resumo() -> dict:
-    """Placa → quantas cargas já levou (DAI + mapas; do Status das cargas só quando o veículo vem como placa) e
+    """Placa → quantas cargas já levou (DAI + mapas) e
     quando apareceu pela última vez num relatório importado. Sai do índice em memória: não abre nenhum lote."""
     _carregar()
     cs: dict = {}
@@ -563,12 +510,6 @@ def placas_resumo() -> dict:
                 cs.setdefault(pl, set()).update(cargas)
                 if (l.get("atualizado_em") or "") > visto.get(pl, ""):
                     visto[pl] = l.get("atualizado_em") or ""
-        for c, x in (STATUS.get("cargas") or {}).items():
-            if re.search(r"[A-Za-z]", str(x.get("veiculo") or "")):  # no OMS o "Veiculo" costuma ser um código (00000101), não a placa
-                pl = _placa(x.get("veiculo"))
-                cs.setdefault(pl, set()).add(c)
-                if (STATUS.get("importado_em") or "") > visto.get(pl, ""):
-                    visto[pl] = STATUS.get("importado_em") or ""
     return {pl: {"n": len(c), "visto": visto.get(pl)} for pl, c in cs.items()}
 
 
@@ -595,9 +536,6 @@ def cargas_da_placa(pl: str) -> list:
                 for p in b.get("paradas", []):
                     if _placa((cs.get(p.get("carga")) or {}).get("placa")) == pl:
                         soma(p.get("carga"), b.get("entrega"), {"cli": p.get("cliente"), "nome": p.get("nome"), "pedido": p.get("pv"), "cep": p.get("cep"), "bairro": p.get("bairro")})
-        for c, x in (STATUS.get("cargas") or {}).items():
-            if re.search(r"[A-Za-z]", str(x.get("veiculo") or "")) and _placa(x.get("veiculo")) == pl:
-                soma(c, x.get("data"))
     return sorted([{"carga": c, "data": x["data"], "clientes": list(x["clientes"].values())} for c, x in out.items()], key=lambda x: (str(x["data"] or ""), x["carga"]), reverse=True)
 
 
@@ -638,7 +576,7 @@ def r_resumo(request: Request):
 @router.get("/base/{fonte}")
 def r_base(fonte: str, request: Request):
     exigir(request, ["importar", "cadastros"], 1, "Ver a base")
-    if fonte not in ("dai", "rel", "sac", "mapa", "status"):
+    if fonte not in ("dai", "rel", "sac", "mapa"):
         raise HTTPException(404, "Relatório desconhecido.")
     return _gz_json(request, {"linhas": base(fonte)})
 
@@ -711,7 +649,7 @@ async def r_nomes(request: Request):
 
 @router.put("/baixa")
 async def r_baixa(request: Request):
-    exigir(request, ["pendentes", "retornos"], 2, "Baixar carga sem retorno")
+    exigir(request, "retornos", 2, "Baixar carga sem retorno")
     b = await request.json()
     cargas = [re.sub(r"\D", "", str(c)).zfill(6) for c in (b.get("cargas") or [b.get("carga")]) if re.sub(r"\D", "", str(c or ""))]
     if not cargas:
@@ -731,7 +669,7 @@ async def r_baixa(request: Request):
 @router.put("/baixa-cliente")
 async def r_baixa_cliente(request: Request):
     """Baixa manual de um cliente da carga: entregue, ou voltou (com o Cod. Retorno). st=null desfaz."""
-    exigir(request, ["pendentes", "retornos"], 2, "Dar baixa no cliente")
+    exigir(request, "retornos", 2, "Dar baixa no cliente")
     b = await request.json()
     itens = b.get("itens") if isinstance(b.get("itens"), list) else [b]
     _carregar()

@@ -137,12 +137,11 @@ MODULOS = [
         "apis": ["/api/retornos"],
         "abas": [
             {"id": "painel", "nome": "Painel (envios × entregas × retornos)"},
-            {"id": "pendentes", "nome": "Cargas pendentes de retorno"},
             {"id": "motoristas", "nome": "Motoristas"},
             {"id": "ceps", "nome": "CEPs e regiões"},
             {"id": "trocas", "nome": "Trocas (SAC)"},
             {"id": "acuracidade", "nome": "Acuracidade (divergências)"},
-            {"id": "retornos", "nome": "Retornos (KINR051)"},
+            {"id": "retornos", "nome": "Retornos (cargas pendentes e baixa manual)"},
             {"id": "importar", "nome": "Importar relatórios", "min": 2},
             {"id": "cadastros", "nome": "Cadastros (nomes, custo)", "min": 2},
         ],

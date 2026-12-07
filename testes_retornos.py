@@ -117,15 +117,13 @@ ok(len(cli.get("/api/retornos/base/dai").json()["linhas"]) == 4 and cli.get("/ap
 r = cli.delete("/api/retornos/periodo/dai?de=2026-12-08&ate=2026-12-08").json()
 ok(r == {"dias": 1, "linhas": 1} and "dai_2026-12-08" not in BANCO["ret_lotes"], "apagar período: some do banco")
 
-print("Status das cargas e baixa por cliente")
-r = cli.post("/api/retornos/importar", json={"fonte": "status", "linhas": [{"carga": "68983", "status": "EM ABERTO", "data": "2026-11-17", "dtRet": ""}, {"carga": "069004", "status": "EM ABERTO", "data": "2026-11-18"}]}).json()
-ok(r["abertas"] == 2, "status: 2 cargas em aberto")
-r = cli.post("/api/retornos/importar", json={"fonte": "status", "linhas": [{"carga": "069004", "status": "EM ABERTO", "data": "2026-11-18"}]}).json()
-ok(r["abertas"] == 1 and r["fecharam"] == 1, "a que saiu da lista é dada como fechada")
+print("Baixa por cliente e o antigo Status das cargas (OMS)")
+BANCO.setdefault("ret_cad", {})["status"] = {"gz": "x"}
+ok(cli.post("/api/retornos/importar", json={"fonte": "status", "linhas": [{"carga": "1"}]}).status_code == 400, "Status das cargas (OMS) não existe mais")
 cli.put("/api/retornos/baixa-cliente", json={"carga": "69004", "cli": "922ecn", "st": "retorno", "motivo": "04-CLIENTE AUSENTE"})
 recarregar()
 d = cli.get("/api/retornos/estado").json()
-ok(list(d["status"]["cargas"]) == ["069004"] and "068983" in d["status"]["fechadas"], "status volta do banco (abertas e fechadas)")
+ok("status" not in d and "status" not in BANCO["ret_cad"], "o documento do Status das cargas sai do banco")
 ok(d["cad"]["baixas_cli"]["069004|922ECN"]["motivo"] == "04-CLIENTE AUSENTE", "baixa manual do cliente com o código")
 
 print("Motoristas: cargas por placa e apagar")
