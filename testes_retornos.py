@@ -102,6 +102,11 @@ ok(d["cad"]["custo_tentativa"] == 180.5 and d["cad"]["dias_sem_retorno"] == 30, 
 cli.put("/api/retornos/baixa", json={"cargas": ["069664"], "baixar": False})
 ok("069664" not in cli.get("/api/retornos/dados").json()["cad"]["baixas"], "desfazer a baixa")
 
+r = cli.put("/api/retornos/nomes", json={"nomes": {"emo-5810": "GUSTAVO (KS07)", "ARX8E61": "João Silva", "FIB3J44": "SAMUEL"}}).json()
+ok(r["novos"] == 2 and r["alterados"] == 0, "lista: 2 novos, 1 igual")
+r = cli.put("/api/retornos/nomes", json={"nomes": {"EMO5810": ""}}).json()
+ok(r["apagados"] == 1 and "EMO5810" not in cli.get("/api/retornos/dados").json()["cad"]["nomes"], "nome vazio apaga")
+
 print("Permissão")
 NIVEL["v"] = 1
 ok(cli.get("/api/retornos/dados").status_code == 200, "Visualizar: vê")

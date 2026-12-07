@@ -710,17 +710,42 @@ function telaRetornos(root) {
         try { await api("/api/retornos/conferencia", { method: "PUT", body: { chave: g.k, volta } }); D.cad.conferencias[g.k] = { volta }; montar(); fecharPop(); desenhar(); toast("Conferência salva."); } catch (e) { toast(e.message, true); } }; }); });
 }
 
+/* "EMO5810 - KS07 - GUSTAVO" → { EMO5810: "GUSTAVO (KS07)" } · sem nome (SN, [SEM NOME]) fica só o código */
+function lerListaMotoristas(txt) {
+  const out = {};
+  for (const linha of String(txt || "").split(/\r?\n/)) {
+    const p = linha.split(/\s+-\s+/).map((x) => x.trim()).filter(Boolean); if (p.length < 2) continue;
+    const placa = placaN(p[0]); if (!/^[A-Z0-9]{6,8}$/.test(placa)) continue;
+    const ks = p.slice(1).find((x) => /^KS\d+$/i.test(x)) || ""; let nome = p.slice(1).filter((x) => x !== ks).join(" ").trim();
+    if (/^(SN|\[?SEM NOME\]?)$/i.test(nome)) nome = "";
+    out[placa] = nome ? (ks ? `${nome} (${ks.toUpperCase()})` : nome) : ks.toUpperCase();
+    if (!out[placa]) delete out[placa];
+  }
+  return out;
+}
 function telaCadastros(root) {
-  const placas = [...new Set(M.envios.map((e) => e.placa).filter(Boolean).concat(Object.keys(D.cad.nomes || {})))].sort();
+  const naData = new Set(M.envios.map((e) => e.placa).filter(Boolean));
+  const placas = [...new Set([...naData, ...Object.keys(D.cad.nomes || {})])].sort((a, b) => (D.cad.nomes[a] ? 1 : 0) - (D.cad.nomes[b] ? 1 : 0) || a.localeCompare(b));
   const pode = NIV("cadastros") >= 2, podeCfg = NIV("cadastros") >= 3;
   root.innerHTML = `<div class="cab"><div><h1>Cadastros</h1><p class="cap">Nome de cada motorista (pela placa) e os números que entram na conta do dinheiro.</p></div></div>
     <div class="grid2"><div class="card"><h3>Custo e prazo</h3>
       <label style="display:grid;gap:4px;margin-bottom:10px">Custo de uma tentativa de entrega (R$) ${ii("Quanto custa uma viagem que não entregou: frete, combustível, horas do motorista e ajudante. Multiplica o número de retornos no Painel.")}<input type="number" min="0" step="0.01" id="custo" value="${Number(D.cad.custo_tentativa || 0)}" ${podeCfg ? "" : "disabled"}></label>
       <label style="display:grid;gap:4px">Dias para considerar a carga sem retorno ${ii("Se um KINR051 já importado passou esse número de dias da saída da carga e ela não aparece nele, a carga é dada como entregue.")}<input type="number" min="0" max="30" id="folga" value="${M.folga}" ${podeCfg ? "" : "disabled"}></label>
       ${podeCfg ? '<p><button class="primary" id="salvaCfg">Salvar</button></p>' : ""}</div>
-      <div class="card"><h3>Motoristas</h3><p class="cap">Nome ao lado da placa. Sem nome aqui, vale o cadastro da Qualidade (placas).</p>
-      <div class="scroll"><table><tbody>${placas.map((pl) => `<tr><td><b>${esc(pl)}</b></td><td><span class="nome-ed" data-pl="${esc(pl)}"><span>${esc(M.nomeDe(pl)) || '<span class="muted">—</span>'}</span>${pode ? '<button class="peq">✎</button>' : ""}</span></td></tr>`).join("") || '<tr><td class="muted">Nenhuma placa ainda.</td></tr>'}</tbody></table></div></div></div>`;
+      ${pode ? `<div class="card"><h3>Colar uma lista</h3><p class="cap">Uma linha por motorista: <b>PLACA - KS07 - NOME</b> (ou só <b>PLACA - NOME</b>). A placa é conferida e o nome entra ao lado dela; quem já tinha nome é atualizado.</p>
+        <textarea id="lista" rows="6" style="width:100%;font:13px ui-monospace,monospace;border:1px solid var(--rule);border-radius:9px;padding:8px;background:var(--sheet);color:var(--ink)" placeholder="EMO5810 - KS07 - GUSTAVO"></textarea>
+        <p><button class="primary" id="cadLista">Cadastrar</button> <span class="muted" id="cadMsg"></span></p></div>` : ""}</div>
+    <div class="card"><h3>Motoristas (${Object.keys(D.cad.nomes || {}).length} com nome)</h3><p class="cap">Nome ao lado da placa. Sem nome aqui, vale o cadastro da Qualidade (placas). <span class="pill p-azul">nos dados</span> = a placa aparece nos envios do período.</p>
+      <div class="scroll"><table><thead><tr><th>Placa</th><th>Nome</th><th></th></tr></thead><tbody>${placas.map((pl) => `<tr><td><b>${esc(pl)}</b> ${naData.has(pl) ? '<span class="pill p-azul">nos dados</span>' : ""}</td><td><span class="nome-ed" data-pl="${esc(pl)}"><span>${esc(M.nomeDe(pl)) || '<span class="muted">—</span>'}</span>${pode ? '<button class="peq" title="Editar o nome">✎</button>' : ""}</span></td>
+        <td class="n">${pode && D.cad.nomes[pl] ? `<button class="peq" data-del="${esc(pl)}" title="Apagar o nome" aria-label="Apagar o nome de ${esc(pl)}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg></button>` : ""}</td></tr>`).join("") || '<tr><td class="muted">Nenhuma placa ainda.</td></tr>'}</tbody></table></div></div>`;
   $$(".nome-ed button", root).forEach((b) => b.onclick = () => editarNome(b.closest(".nome-ed"), () => telaCadastros(root)));
+  $$("[data-del]", root).forEach((b) => b.onclick = async () => { if (b.dataset.c !== "1") { b.dataset.c = "1"; b.style.color = "var(--bad)"; b.title = "Toque de novo para apagar"; return; }
+    try { await api("/api/retornos/nome", { method: "PUT", body: { placa: b.dataset.del, nome: "" } }); delete D.cad.nomes[b.dataset.del]; montar(); telaCadastros(root); toast("Nome apagado."); } catch (e) { toast(e.message, true); } });
+  $("#cadLista") && ($("#cadLista").onclick = async () => {
+    const nomes = lerListaMotoristas($("#lista").value); const n = Object.keys(nomes).length;
+    if (!n) { $("#cadMsg").textContent = "Nenhuma linha no formato PLACA - NOME."; return; }
+    try { const r = await api("/api/retornos/nomes", { method: "PUT", body: { nomes } }); Object.assign(D.cad.nomes, nomes); montar(); telaCadastros(root);
+      toast(`${r.novos} cadastrados · ${r.alterados} atualizados · ${n - r.novos - r.alterados} já estavam iguais`); } catch (e) { toast(e.message, true); } });
   $("#salvaCfg") && ($("#salvaCfg").onclick = async () => { try { const r = await api("/api/retornos/config", { method: "PUT", body: { custo_tentativa: +$("#custo").value || 0, dias_sem_retorno: +$("#folga").value || 0 } }); Object.assign(D.cad, r.cad); montar(); toast("Salvo."); } catch (e) { toast(e.message, true); } });
 }
 

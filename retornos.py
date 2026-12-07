@@ -338,6 +338,33 @@ async def r_nome(request: Request):
     return {"ok": True, "placa": placa, "nome": nome}
 
 
+@router.put("/nomes")
+async def r_nomes(request: Request):
+    """Vários de uma vez: {"nomes": {"placa": "nome", ...}}. Nome vazio apaga."""
+    exigir(request, "cadastros", 2, "Cadastrar motoristas")
+    b = await request.json()
+    itens = b.get("nomes") if isinstance(b.get("nomes"), dict) else {}
+    if not itens or len(itens) > 2000:
+        raise HTTPException(400, "Envie de 1 a 2000 placas.")
+    _carregar()
+    novos = mudou = apagados = 0
+    with TRAVA:
+        for pl, nome in itens.items():
+            placa = re.sub(r"[^A-Z0-9]", "", str(pl or "").upper())[:10]
+            nome = re.sub(r"\s+", " ", str(nome or "")).strip()[:60]
+            if not placa:
+                continue
+            ant = CAD["nomes"].get(placa)
+            if not nome:
+                if ant is not None:
+                    CAD["nomes"].pop(placa, None); apagados += 1
+            elif ant != nome:
+                CAD["nomes"][placa] = nome
+                novos += ant is None; mudou += ant is not None
+        _gravar_cad()
+    return {"ok": True, "novos": novos, "alterados": mudou, "apagados": apagados}
+
+
 @router.put("/baixa")
 async def r_baixa(request: Request):
     exigir(request, ["pendentes", "retornos"], 2, "Baixar carga sem retorno")
