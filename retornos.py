@@ -42,7 +42,10 @@ CHAVES = {"dai": ("carga", "pedido"), "rel": ("carga", "seq", "nfRaw", "prod", "
 router = APIRouter(prefix="/api/retornos")
 H: dict = {}
 TRAVA = threading.RLock()
-LOTES: dict = {}          # id → {"fonte","dia","linhas"|"mapa","atualizado_em","por"}
+LOTES: dict = {}          # id → {"fonte","dia","gz","n","cargas","pc","atualizado_em","por"} (o conteúdo fica compactado)
+ONDE: dict = {}           # fonte → {chave da linha → id do lote}: acha a linha velha sem abrir todos os lotes
+VER = {"lotes": 0}        # muda a cada importação/exclusão: invalida o cache do /dados
+CACHE_DADOS: dict = {}    # (de, ate, versão) → bytes gzip do /dados (os últimos 3 períodos pedidos)
 CAD: dict = {}
 STATUS: dict = {}         # Status das cargas (OMS): a foto mais recente das cargas EM ABERTO + as que já fecharam
 _ESTADO = {"carregado": False}
@@ -88,20 +91,64 @@ def agora() -> str:
     return (H.get("agora") or (lambda: datetime.now(timezone.utc).isoformat(timespec="seconds")))()
 
 
+def _meta(fonte: str, corpo) -> dict:
+    """O que se guarda aberto de cada lote (pouco): nº de linhas, cargas e placa → cargas. O resto fica compactado."""
+    cargas, pc = set(), {}
+    if fonte == "mapa":
+        cs = corpo.get("cargas") or {}
+        for p in corpo.get("paradas", []):
+            c = str(p.get("carga") or "").zfill(6)
+            cargas.add(c)
+            pl = _placa(((cs.get(p.get("carga")) or {}).get("placa")))
+            if pl:
+                pc.setdefault(pl, set()).add(c)
+        cargas.update(str(k).zfill(6) for k in cs)
+        return {"n": len(corpo.get("paradas", [])), "cargas": cargas, "pc": pc}
+    if fonte == "dai":
+        for x in corpo.values():
+            c = str(x.get("carga") or "")
+            cargas.add(c)
+            pl = _placa(x.get("placa"))
+            if pl:
+                pc.setdefault(pl, set()).add(c)
+    return {"n": len(corpo), "cargas": cargas, "pc": pc}
+
+
+def _por_lote(doc_id: str, l: dict, corpo) -> None:
+    l.update(_meta(l["fonte"], corpo))
+    if l["fonte"] in CHAVES:
+        o = ONDE.setdefault(l["fonte"], {})
+        for k in corpo:
+            o[k] = doc_id
+
+
+def corpo(doc_id: str):
+    """Abre (descompacta) um lote: as linhas {chave: linha} ou o mapa."""
+    l = LOTES[doc_id]
+    try:
+        c = descompactar(l["gz"]) if l.get("gz") else None
+    except Exception:  # noqa: BLE001
+        c = None
+    return c if c is not None else ({} if l["fonte"] != "mapa" else {"paradas": [], "cargas": {}})
+
+
 def _carregar() -> None:
     with TRAVA:
         if _ESTADO["carregado"]:
             return
         for doc_id, d in fs_listar(COL_LOTES):
+            l = {"fonte": d.get("fonte"), "dia": d.get("dia"), "atualizado_em": d.get("atualizado_em"), "por": d.get("por"), "arquivo": d.get("arquivo"), "gz": d.get("gz") or ""}
+            LOTES[doc_id] = l
+            _por_lote(doc_id, l, corpo(doc_id))      # abre uma vez para o índice e fecha (a memória do servidor grátis é pouca)
+        docs = dict(fs_listar(COL_CAD))
+        cad = docs.get("cad") or {}
+        if cad.get("gz"):
             try:
-                corpo = descompactar(d.get("gz") or "") if d.get("gz") else {}
+                cad = descompactar(cad["gz"])
             except Exception:  # noqa: BLE001
-                corpo = {}
-            LOTES[doc_id] = {"fonte": d.get("fonte"), "dia": d.get("dia"), "atualizado_em": d.get("atualizado_em"), "por": d.get("por"),
-                             "arquivo": d.get("arquivo"), **({"mapa": corpo} if d.get("fonte") == "mapa" else {"linhas": corpo or {}})}
-        cad = dict(fs_listar(COL_CAD)).get("cad") or {}
+                cad = {}
         CAD.clear()
-        st = dict(fs_listar(COL_CAD)).get("status") or {}
+        st = docs.get("status") or {}
         STATUS.clear()
         try:
             STATUS.update(descompactar(st["gz"]) if st.get("gz") else {})
@@ -110,18 +157,36 @@ def _carregar() -> None:
         STATUS.setdefault("cargas", {}); STATUS.setdefault("fechadas", {})
         CAD.update({"nomes": cad.get("nomes") or {}, "baixas": cad.get("baixas") or {}, "conferencias": cad.get("conferencias") or {}, "baixas_cli": cad.get("baixas_cli") or {}, "ocultas": cad.get("ocultas") or {},
                     "custo_tentativa": float(cad.get("custo_tentativa") or 0), "dias_sem_retorno": int(cad.get("dias_sem_retorno") if cad.get("dias_sem_retorno") is not None else 1)})
-        _ESTADO["carregado"] = True
+        _ESTADO.update(carregado=True, boot=re.sub(r"\D", "", agora())[-8:])
 
 
-def _gravar_lote(doc_id: str) -> None:
+def _gravar_lote(doc_id: str, conteudo) -> None:
+    """Grava o lote compactado (Firestore e memória) e refaz o índice dele."""
     l = LOTES[doc_id]
-    corpo = l["mapa"] if l["fonte"] == "mapa" else l["linhas"]
-    fs_set(COL_LOTES, doc_id, {"fonte": l["fonte"], "dia": l["dia"], "gz": compactar(corpo), "n": len(corpo.get("paradas", [])) if l["fonte"] == "mapa" else len(corpo),
+    if l["fonte"] in CHAVES:
+        o = ONDE.setdefault(l["fonte"], {})
+        for k in [k for k, v in o.items() if v == doc_id and k not in conteudo]:
+            del o[k]
+    l["gz"] = compactar(conteudo)
+    _por_lote(doc_id, l, conteudo)
+    VER["lotes"] += 1
+    fs_set(COL_LOTES, doc_id, {"fonte": l["fonte"], "dia": l["dia"], "gz": l["gz"], "n": l["n"],
                                "atualizado_em": l.get("atualizado_em"), "por": l.get("por"), "arquivo": l.get("arquivo")})
 
 
+def _tirar_lote(doc_id: str) -> int:
+    l = LOTES.pop(doc_id)
+    if l["fonte"] in CHAVES:
+        o = ONDE.get(l["fonte"]) or {}
+        for k in [k for k, v in o.items() if v == doc_id]:
+            del o[k]
+    VER["lotes"] += 1
+    fs_del(COL_LOTES, doc_id)
+    return l.get("n") or 0
+
+
 def _gravar_cad() -> None:
-    fs_set(COL_CAD, "cad", dict(CAD))
+    fs_set(COL_CAD, "cad", {"gz": compactar(CAD), "em": agora()})   # compactado: o documento do Firestore tem limite de 1 MB
 
 
 def _gravar_status() -> None:
@@ -212,9 +277,14 @@ def importar_linhas(fonte: str, linhas: list, arquivo: str, por: str) -> dict:
         raise HTTPException(400, "Fonte desconhecida.")
     _carregar()
     novas = atualizadas = iguais = sem_dia = 0
+    abertos: dict = {}                     # lotes abertos nesta importação (só os que a importação toca)
+    def aberto(doc_id):
+        if doc_id not in abertos:
+            abertos[doc_id] = corpo(doc_id) if doc_id in LOTES else {}
+        return abertos[doc_id]
     mexidos = set()
     with TRAVA:
-        onde = {k: oid for oid, ol in LOTES.items() if ol.get("fonte") == fonte for k in (ol.get("linhas") or {})}
+        onde = ONDE.setdefault(fonte, {})
         for bruta in linhas:
             if not isinstance(bruta, dict):
                 continue
@@ -225,9 +295,8 @@ def importar_linhas(fonte: str, linhas: list, arquivo: str, por: str) -> dict:
                 continue
             k = chave(fonte, l)
             doc_id = f"{fonte}_{dia}"
-            lote = LOTES.setdefault(doc_id, {"fonte": fonte, "dia": dia, "linhas": {}})
             velho = onde.get(k)
-            ant = LOTES[velho]["linhas"].get(k) if velho else None
+            ant = aberto(velho).get(k) if velho in LOTES or velho in abertos else None
             if ant is None:
                 novas += 1
             elif ant != l:
@@ -236,14 +305,18 @@ def importar_linhas(fonte: str, linhas: list, arquivo: str, por: str) -> dict:
                 iguais += 1
                 continue
             if velho and velho != doc_id:          # a data da linha mudou: sai do dia antigo
-                LOTES[velho]["linhas"].pop(k, None)
+                aberto(velho).pop(k, None)
                 mexidos.add(velho)
-            lote["linhas"][k] = l
+            aberto(doc_id)[k] = l
             onde[k] = doc_id
-            lote.update(atualizado_em=agora(), por=por, arquivo=arquivo[:120])
             mexidos.add(doc_id)
         for doc_id in mexidos:
-            _gravar_lote(doc_id)
+            if abertos[doc_id]:
+                LOTES.setdefault(doc_id, {"fonte": fonte, "dia": doc_id.split("_", 1)[1], "gz": ""})
+                LOTES[doc_id].update(atualizado_em=agora(), por=por, arquivo=arquivo[:120])
+                _gravar_lote(doc_id, abertos[doc_id])
+            elif doc_id in LOTES:                  # o dia ficou vazio (todas as linhas mudaram de data)
+                _tirar_lote(doc_id)
     return {"novas": novas, "atualizadas": atualizadas, "iguais": iguais, "sem_data": sem_dia, "dias": len(mexidos)}
 
 
@@ -262,34 +335,39 @@ def importar_mapa(m: dict, por: str, substituir: bool = False) -> dict:
     with TRAVA:
         if doc_id in LOTES and not substituir:
             raise HTTPException(409, f"Este mapa (impresso {m.get('emissao')} {m.get('hora')}) já foi importado para a entrega de {LOTES[doc_id]['dia']}.")
-        LOTES[doc_id] = {"fonte": "mapa", "dia": m["entrega"], "mapa": {**m, "id": doc_id}, "atualizado_em": agora(), "por": por, "arquivo": str(m.get("arquivo") or "")[:120]}
-        _gravar_lote(doc_id)
+        LOTES[doc_id] = {"fonte": "mapa", "dia": m["entrega"], "gz": "", "atualizado_em": agora(), "por": por, "arquivo": str(m.get("arquivo") or "")[:120]}
+        _gravar_lote(doc_id, {**m, "id": doc_id})
     return {"id": doc_id, "paradas": len(m["paradas"])}
 
 
 # ─── leitura ─────────────────────────────────────────────────────────────
 def dados(de: str, ate: str) -> dict:
-    """Tudo que a tela precisa para o período. SAC vem 120 dias antes (a troca nasce antes de sair);
-    o retorno vem até 30 dias depois (a peça volta depois de sair)."""
+    """Os relatórios do período (o pesado; muda só quando se importa). SAC vem 120 dias antes (a troca nasce
+    antes de sair); o retorno vem até 30 dias depois (a peça volta depois de sair)."""
     _carregar()
     d0, d1 = date.fromisoformat(de), date.fromisoformat(ate)
     jan = {"dai": (de, ate), "mapa": (de, ate), "rel": (de, (d1 + timedelta(days=30)).isoformat()),
            "sac": ((d0 - timedelta(days=120)).isoformat(), (d1 + timedelta(days=30)).isoformat())}
     out = {"dai": [], "rel": [], "sac": [], "mapas": []}
     with TRAVA:
-        for l in LOTES.values():
-            f = l.get("fonte")
-            if f not in jan or not (jan[f][0] <= (l.get("dia") or "") <= jan[f][1]):
-                continue
-            if f == "mapa":
-                out["mapas"].append(l["mapa"])
+        ids = [i for i, l in LOTES.items() if l.get("fonte") in jan and jan[l["fonte"]][0] <= (l.get("dia") or "") <= jan[l["fonte"]][1]]
+        for i in sorted(ids, key=lambda i: LOTES[i]["dia"] or ""):
+            c = corpo(i)
+            if LOTES[i]["fonte"] == "mapa":
+                out["mapas"].append(c)
             else:
-                out[f].extend(l["linhas"].values())
-        out["cad"] = json.loads(json.dumps(CAD))
-        out["status"] = json.loads(json.dumps(STATUS))
+                out[LOTES[i]["fonte"]].extend(c.values())
+    out["periodo"] = {"de": de, "ate": ate}
+    return out
+
+
+def estado(de: str, ate: str) -> dict:
+    """O leve, que muda a todo clique: nomes, baixas, conferências, status das cargas e o que vem da Qualidade."""
+    _carregar()
+    with TRAVA:
+        out = {"cad": json.loads(json.dumps(CAD)), "status": json.loads(json.dumps(STATUS))}
     out["nomes_qualidade"] = _nomes_qualidade()
     out["baixadas_qualidade"] = _baixadas_qualidade(de, ate)
-    out["periodo"] = {"de": de, "ate": ate}
     return out
 
 
@@ -315,7 +393,7 @@ def lotes_resumo() -> list:
     _carregar()
     with TRAVA:
         return sorted([{"id": i, "fonte": l["fonte"], "nome": NOMES_FONTE.get(l["fonte"], l["fonte"]), "dia": l["dia"],
-                        "n": len(l["mapa"].get("paradas", [])) if l["fonte"] == "mapa" else len(l["linhas"]),
+                        "n": l.get("n") or 0,
                         "atualizado_em": l.get("atualizado_em"), "por": l.get("por"), "arquivo": l.get("arquivo")}
                        for i, l in LOTES.items()], key=lambda x: (x["dia"] or "", x["fonte"]), reverse=True)
 
@@ -330,14 +408,44 @@ def _periodo(de: Optional[str], ate: Optional[str]) -> tuple:
     return de, ate
 
 
+def _gz_json(request: Request, obj, extra: Optional[dict] = None) -> Response:
+    corpo = json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    h = {"Cache-Control": "no-store", **(extra or {})}
+    if "gzip" in (request.headers.get("accept-encoding") or ""):
+        return Response(gzip.compress(corpo, 5), media_type="application/json", headers={**h, "Content-Encoding": "gzip"})
+    return Response(corpo, media_type="application/json", headers=h)
+
+
 @router.get("/dados")
 def r_dados(request: Request, de: Optional[str] = None, ate: Optional[str] = None):
+    """O pesado: montado uma vez por período e guardado compactado; o navegador revalida pelo ETag e,
+    sem importação nova no meio, recebe 304 (nada trafega: poupa a banda e a CPU do servidor grátis)."""
     exigir(request, TODAS, 1, "Ver os retornos")
     de, ate = _periodo(de, ate)
-    corpo = json.dumps(dados(de, ate), ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    _carregar()
+    chave_c = (de, ate, VER["lotes"])
+    etag = f'W/"ret-{VER["lotes"]}-{_ESTADO.get("boot", "")}-{de}-{ate}"'
+    h = {"ETag": etag, "Cache-Control": "private, no-cache", "Vary": "Accept-Encoding"}
+    if etag in (request.headers.get("if-none-match") or ""):
+        return Response(status_code=304, headers=h)
+    with TRAVA:
+        gz = CACHE_DADOS.get(chave_c)
+    if gz is None:
+        gz = gzip.compress(json.dumps(dados(de, ate), ensure_ascii=False, separators=(",", ":")).encode("utf-8"), 5)
+        with TRAVA:
+            for k in [k for k in CACHE_DADOS if k[2] != VER["lotes"]] + list(CACHE_DADOS)[:-2]:
+                CACHE_DADOS.pop(k, None)
+            CACHE_DADOS[chave_c] = gz
     if "gzip" in (request.headers.get("accept-encoding") or ""):
-        return Response(gzip.compress(corpo, 5), media_type="application/json", headers={"Content-Encoding": "gzip", "Cache-Control": "no-store"})
-    return Response(corpo, media_type="application/json", headers={"Cache-Control": "no-store"})
+        return Response(gz, media_type="application/json", headers={**h, "Content-Encoding": "gzip"})
+    return Response(gzip.decompress(gz), media_type="application/json", headers=h)
+
+
+@router.get("/estado")
+def r_estado(request: Request, de: Optional[str] = None, ate: Optional[str] = None):
+    exigir(request, TODAS, 1, "Ver os retornos")
+    de, ate = _periodo(de, ate)
+    return _gz_json(request, estado(de, ate))
 
 
 @router.get("/lotes")
@@ -373,17 +481,16 @@ def resumo() -> dict:
             f = l.get("fonte")
             if f not in out:
                 continue
-            n = len(l["mapa"].get("paradas", [])) if f == "mapa" else len(l["linhas"])
+            n = l.get("n") or 0
             o = out[f]
             o["linhas"] += n
             o["dias"][l["dia"]] = o["dias"].get(l["dia"], 0) + n
             if (l.get("atualizado_em") or "") > (o["atualizado_em"] or ""):
                 o.update(atualizado_em=l.get("atualizado_em"), por=l.get("por"), arquivo=l.get("arquivo"))
             if f == "dai":
-                for x in l["linhas"].values():
-                    cargas_dai.setdefault(l["dia"], set()).add(str(x.get("carga") or ""))
+                cargas_dai.setdefault(l["dia"], set()).update(l.get("cargas") or ())
             if f == "mapa":
-                cargas_mapa.update(str(k).zfill(6) for k in (l["mapa"].get("cargas") or {}))
+                cargas_mapa.update(l.get("cargas") or ())
     for f, o in out.items():
         dias = sorted(o["dias"])
         o["primeiro"], o["ultimo"] = (dias[0], dias[-1]) if dias else (None, None)
@@ -415,10 +522,10 @@ def base(fonte: str) -> list:
             return sorted([{"carga": c, **x, "situacao": "EM ABERTO"} for c, x in (STATUS.get("cargas") or {}).items()], key=lambda x: (str(x.get("data") or ""), x["carga"]))
         if fonte == "mapa":
             linhas = []
-            for l in LOTES.values():
+            for i, l in LOTES.items():
                 if l.get("fonte") != "mapa":
                     continue
-                m = l["mapa"]
+                m = corpo(i)
                 for p in m.get("paradas", []):
                     c = (m.get("cargas") or {}).get(p.get("carga")) or {}
                     linhas.append({"entrega": m.get("entrega"), "impresso": f"{m.get('emissao')} {m.get('hora')}", "carga": p.get("carga"), "placa": c.get("placa"), "transportadora": c.get("motorista"),
@@ -427,7 +534,7 @@ def base(fonte: str) -> list:
                                    "periodo": p.get("periodo"), "origem": p.get("origem"), "protocolo": p.get("protocolo"), "motivo_troca": p.get("motivoTroca"),
                                    "itens": " | ".join(f"{i.get('q')}x {i.get('d')}" for i in p.get("itens") or []), "retirar": " | ".join(f"{i.get('q')}x {i.get('d')}" for i in p.get("retirar") or [])})
             return sorted(linhas, key=lambda x: (x["entrega"] or "", x["carga"] or "", x["seq"] or ""))
-        linhas = [r for l in LOTES.values() if l.get("fonte") == fonte for r in l["linhas"].values()]
+        linhas = [r for i, l in LOTES.items() if l.get("fonte") == fonte for r in corpo(i).values()]
     return sorted(linhas, key=lambda x: str(x.get("data") or ""))
 
 
@@ -436,10 +543,7 @@ def apagar_periodo(fonte: str, de: str, ate: str) -> dict:
     _carregar()
     with TRAVA:
         alvo = [i for i, l in LOTES.items() if l.get("fonte") == fonte and de <= (l.get("dia") or "") <= ate]
-        n = sum(len(LOTES[i]["mapa"].get("paradas", [])) if fonte == "mapa" else len(LOTES[i]["linhas"]) for i in alvo)
-        for i in alvo:
-            fs_del(COL_LOTES, i)
-            del LOTES[i]
+        n = sum(_tirar_lote(i) for i in alvo)
     return {"dias": len(alvo), "linhas": n}
 
 
@@ -447,53 +551,66 @@ def _placa(v) -> str:
     return re.sub(r"[^A-Z0-9]", "", str(v or "").upper())[:10]
 
 
-def cargas_por_placa() -> dict:
-    """Toda carga que cada placa já levou (DAI + Mapa; Status das cargas só quando o veículo vem como placa), em todo o banco."""
+def placas_resumo() -> dict:
+    """Placa → quantas cargas já levou (DAI + mapas; do Status das cargas só quando o veículo vem como placa) e
+    quando apareceu pela última vez num relatório importado. Sai do índice em memória: não abre nenhum lote."""
     _carregar()
-    out: dict = {}
+    cs: dict = {}
     visto: dict = {}
-    def soma(pl, carga, dia, cli=None, em=None):
-        pl = _placa(pl)
-        if not pl or not carga:
-            return
-        if em and str(em) > visto.get(pl, ""):
-            visto[pl] = str(em)
-        c = out.setdefault(pl, {}).setdefault(str(carga).zfill(6), {"data": dia, "clientes": {}})
-        if dia and (not c["data"] or dia < c["data"]):
-            c["data"] = dia
-        if cli:
-            c["clientes"].setdefault(cli["cli"], cli)
     with TRAVA:
         for l in LOTES.values():
-            if l.get("fonte") == "dai":
-                for x in l["linhas"].values():
-                    soma(x.get("placa"), x.get("carga"), x.get("data"), {"cli": x.get("cli"), "nome": x.get("nome"), "pedido": x.get("pedido"), "cep": x.get("cep"), "bairro": x.get("bairro")}, l.get("atualizado_em"))
-            elif l.get("fonte") == "mapa":
-                m = l["mapa"]
-                for p in m.get("paradas", []):
-                    pl = ((m.get("cargas") or {}).get(p.get("carga")) or {}).get("placa")
-                    soma(pl, p.get("carga"), m.get("entrega"), {"cli": p.get("cliente"), "nome": p.get("nome"), "pedido": p.get("pv"), "cep": p.get("cep"), "bairro": p.get("bairro")}, l.get("atualizado_em"))
+            for pl, cargas in (l.get("pc") or {}).items():
+                cs.setdefault(pl, set()).update(cargas)
+                if (l.get("atualizado_em") or "") > visto.get(pl, ""):
+                    visto[pl] = l.get("atualizado_em") or ""
         for c, x in (STATUS.get("cargas") or {}).items():
             if re.search(r"[A-Za-z]", str(x.get("veiculo") or "")):  # no OMS o "Veiculo" costuma ser um código (00000101), não a placa
-                soma(x.get("veiculo"), c, x.get("data"), None, STATUS.get("importado_em"))
-    out["_visto"] = visto
-    return out
+                pl = _placa(x.get("veiculo"))
+                cs.setdefault(pl, set()).add(c)
+                if (STATUS.get("importado_em") or "") > visto.get(pl, ""):
+                    visto[pl] = STATUS.get("importado_em") or ""
+    return {pl: {"n": len(c), "visto": visto.get(pl)} for pl, c in cs.items()}
+
+
+def cargas_da_placa(pl: str) -> list:
+    """As cargas de uma placa com os clientes de cada uma: abre só os lotes onde a placa aparece."""
+    _carregar()
+    out: dict = {}
+    def soma(carga, dia, cli=None):
+        c = out.setdefault(str(carga).zfill(6), {"data": dia, "clientes": {}})
+        if dia and (not c["data"] or dia < c["data"]):
+            c["data"] = dia
+        if cli and (cli.get("cli") or cli.get("nome")):
+            c["clientes"].setdefault(cli.get("cli") or cli.get("nome"), cli)
+    with TRAVA:
+        ids = [i for i, l in LOTES.items() if pl in (l.get("pc") or {})]
+        for i in ids:
+            l, b = LOTES[i], corpo(i)
+            if l["fonte"] == "dai":
+                for x in b.values():
+                    if _placa(x.get("placa")) == pl:
+                        soma(x.get("carga"), x.get("data"), {"cli": x.get("cli"), "nome": x.get("nome"), "pedido": x.get("pedido"), "cep": x.get("cep"), "bairro": x.get("bairro")})
+            elif l["fonte"] == "mapa":
+                cs = b.get("cargas") or {}
+                for p in b.get("paradas", []):
+                    if _placa((cs.get(p.get("carga")) or {}).get("placa")) == pl:
+                        soma(p.get("carga"), b.get("entrega"), {"cli": p.get("cliente"), "nome": p.get("nome"), "pedido": p.get("pv"), "cep": p.get("cep"), "bairro": p.get("bairro")})
+        for c, x in (STATUS.get("cargas") or {}).items():
+            if re.search(r"[A-Za-z]", str(x.get("veiculo") or "")) and _placa(x.get("veiculo")) == pl:
+                soma(c, x.get("data"))
+    return sorted([{"carga": c, "data": x["data"], "clientes": list(x["clientes"].values())} for c, x in out.items()], key=lambda x: (str(x["data"] or ""), x["carga"]), reverse=True)
 
 
 @router.get("/placas")
 def r_placas(request: Request):
     exigir(request, ["cadastros", "motoristas"], 1, "Ver os motoristas")
-    t = cargas_por_placa()
-    visto = t.pop("_visto")
-    return {"placas": {pl: {"n": len(cs), "visto": visto.get(pl)} for pl, cs in t.items()}}
+    return {"placas": placas_resumo()}
 
 
 @router.get("/placa/{placa}")
 def r_placa(placa: str, request: Request):
     exigir(request, ["cadastros", "motoristas"], 1, "Ver as cargas do motorista")
-    pl = _placa(placa)
-    cs = (cargas_por_placa().get(pl) or {}) if pl != "_VISTO" else {}
-    return {"cargas": sorted([{"carga": c, "data": x["data"], "clientes": list(x["clientes"].values())} for c, x in cs.items()], key=lambda x: (str(x["data"] or ""), x["carga"]), reverse=True)}
+    return _gz_json(request, {"cargas": cargas_da_placa(_placa(placa))})
 
 
 @router.put("/ocultar")
@@ -523,10 +640,7 @@ def r_base(fonte: str, request: Request):
     exigir(request, ["importar", "cadastros"], 1, "Ver a base")
     if fonte not in ("dai", "rel", "sac", "mapa", "status"):
         raise HTTPException(404, "Relatório desconhecido.")
-    corpo = json.dumps({"linhas": base(fonte)}, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    if "gzip" in (request.headers.get("accept-encoding") or ""):
-        return Response(gzip.compress(corpo, 5), media_type="application/json", headers={"Content-Encoding": "gzip", "Cache-Control": "no-store"})
-    return Response(corpo, media_type="application/json", headers={"Cache-Control": "no-store"})
+    return _gz_json(request, {"linhas": base(fonte)})
 
 
 @router.delete("/periodo/{fonte}")
@@ -544,8 +658,7 @@ def r_apagar_lote(doc_id: str, request: Request):
     with TRAVA:
         if doc_id not in LOTES:
             raise HTTPException(404, "Não encontrado.")
-        del LOTES[doc_id]
-        fs_del(COL_LOTES, doc_id)
+        _tirar_lote(doc_id)
     return {"ok": True}
 
 

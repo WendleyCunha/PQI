@@ -411,9 +411,12 @@ def no_periodo(de: str, ate: str) -> list:
     _carregar()
     if de < _CARREGADO["desde"]:
         with TRAVA:
-            for c in _fs_periodo(COL_CARGAS, "data_iso", de, min(ate, _CARREGADO["desde"])):
-                if c and c.get("numero") and c["numero"] not in CARGAS:
-                    CARGAS[c["numero"]] = migrar(c)
+            if de < _CARREGADO["desde"]:
+                for c in _fs_periodo(COL_CARGAS, "data_iso", de, min(ate, _CARREGADO["desde"])):
+                    if c and c.get("numero") and c["numero"] not in CARGAS:
+                        CARGAS[c["numero"]] = migrar(c)
+                if ate >= _CARREGADO["desde"]:
+                    _CARREGADO["desde"] = de      # já está na memória: o mesmo período não é lido de novo do Firestore
     return [c for c in CARGAS.values() if de <= (c.get("data_iso") or "") <= ate]
 
 
