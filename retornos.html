@@ -314,8 +314,10 @@ const VISTAS = [
   ["Análise", "trocas", "Trocas (SAC)", '<path d="M7 7h11l-3-3M17 17H6l3 3"/>'],
   ["Análise", "acuracidade", "Acuracidade", '<path d="m9 12 2 2 4-4"/><circle cx="12" cy="12" r="9"/>'],
   ["Operação", "retornos", "Retornos", '<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>'],
+  ["Operação", "pecas", "Peças de retorno", '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/>'],
   ["Operação", "importar", "Importar", '<path d="M12 3v12m-4-4 4 4 4-4"/><path d="M4 17v3h16v-3"/>'],
-  ["Operação", "cadastros", "Cadastros", '<path d="M4 6h16M4 12h16M4 18h10"/>']];
+  ["Operação", "cadastros", "Cadastros", '<path d="M4 6h16M4 12h16M4 18h10"/>'],
+  ["Assistência", "assistencia", "Assistência", '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>']];
 
 async function api(url, op = {}) {
   const r = await fetch(url, { headers: { "Content-Type": "application/json" }, cache: "no-store", ...op, body: op.body && typeof op.body !== "string" ? JSON.stringify(op.body) : op.body });
@@ -375,9 +377,45 @@ function montarPend(ctx) {
   for (const o of pendCargas.values()) o.envTodos = M.porCarga.get(o.carga) || [];
   M.pendCargas = pendCargas; M.baixadas = ctx.baixadas;
 }
-function avaliarTudo() { const ctx = contexto(); for (const e of M.envios) avaliar(e, ctx); montarPend(ctx); }
+function avaliarTudo() { const ctx = contexto(); for (const e of M.envios) avaliar(e, ctx); montarPend(ctx); montarPecas(); }
 /* depois de uma baixa: só as cargas mexidas */
-function avaliarCargas(cargas) { const ctx = contexto(); for (const c of cargas) for (const e of M.porCarga.get(pad(c, 6)) || []) avaliar(e, ctx); montarPend(ctx); }
+function avaliarCargas(cargas) { const ctx = contexto(); for (const c of cargas) for (const e of M.porCarga.get(pad(c, 6)) || []) avaliar(e, ctx); montarPend(ctx); montarPecas(); }
+/* PEÇAS DE RETORNO: cada peça que voltou, de onde veio a informação, e o destino que a Triagem AT deu.
+   Fontes: Rel. Conf. Retorno Carga (KINR051) · baixa manual (itens marcados) · entrada avulsa · Triagem AT ligada a um pedido do DAI.
+   Valor estimado: o valor do pedido no DAI dividido pelas peças do cliente no mapa (sem mapa: pelas peças que voltaram). */
+const DESTINOS = { "01": "01 · estoque", RF: "RF · perda", AS: "AS · análise" };
+function destinoDe(arm) { const a = String(arm || "").toUpperCase().replace(/^ARM/, ""); return a ? (DESTINOS[a] ? a : a) : ""; }
+function montarPecas() {
+  const P = [], porCliCarga = new Map();
+  for (const e of M.envios) { const k = e.carga + "|" + e.cli; const o = porCliCarga.get(k) || { valor: 0, pedidos: [], e }; o.valor += e.valor || 0; o.pedidos.push(e.pedido); porCliCarga.set(k, o); }
+  const QM = new Map(); for (const m of D.mapas) for (const p of m.paradas) { const k = pad(p.carga, 6) + "|" + p.cliente; let q = QM.get(k) || 0; for (const i of p.itens || []) q += +i.q || 1; QM.set(k, q); }
+  const qMapa = (carga, cli) => QM.get(carga + "|" + cli) || 0;
+  const base = (carga, cli, extra) => { const o = porCliCarga.get(carga + "|" + cli); const e = o?.e;
+    return { carga, cli, nome: e?.nome || "", pedido: o?.pedidos.join(" ") || "", placa: e?.placa || "", motNome: e?.motNome || "", dataSaida: e?.data || "", valorCli: o?.valor || 0, qCli: qMapa(carga, cli), ...extra }; };
+  for (const l of D.rel) {
+    P.push(base(l.carga, l.cli, { origem: "KINR051", data: l.dataDev || l.data, cod: l.prod || "", desc: l.desc || "", q: +l.q || 1, motivo: l.motivo || "", armKin: Object.keys(l.arm || {}).join("/"), avaria: null, placa0: placaN(l.mPlaca) })); }
+  for (const [k, b] of Object.entries(D.cad.baixas_cli || {})) { if (b.st !== "retorno") continue; const [carga, cli] = k.split("|");
+    const its = b.itens && b.itens.length ? b.itens : [{ desc: "(itens não informados)", q: 0, avaria: null }];
+    for (const i of its) P.push(base(carga, cli, { origem: "manual", data: (b.em || "").slice(0, 10), cod: i.cod || "", desc: i.desc, q: i.q, motivo: b.motivo, armKin: "", avaria: i.avaria, por: b.por })); }
+  for (const a of D.avulsas || []) for (const i of a.itens || []) P.push({ ...base(a.carga, a.cli, {}), nome: a.nome || base(a.carga, a.cli, {}).nome, pedido: a.pedido || base(a.carga, a.cli, {}).pedido,
+    placa: a.placa || base(a.carga, a.cli, {}).placa, motNome: a.motorista || M.nomeDe(a.placa), origem: "avulsa", data: a.data, cod: i.cod || "", desc: i.desc, q: i.q, motivo: a.motivo, armKin: "", avaria: i.avaria, por: a.por, avulsa: a.id });
+  /* Triagem AT: liga à peça pelo cliente (ou pedido) + produto (código, ou o começo da descrição) */
+  const tri = (D.triagem || []).slice().sort((a, b) => (a.data || "").localeCompare(b.data || "")); const usada = new Set();
+  const casa = (p, t) => (t.cli && t.cli === p.cli || t.pedido && p.pedido.split(" ").includes(t.pedido)) && (t.cod && p.cod ? t.cod === p.cod : descN(t.desc).slice(0, 22) === descN(p.desc).slice(0, 22));
+  const idx = new Map(); const addIdx = (k, t) => { if (!k) return; const a = idx.get(k) || []; a.push(t); idx.set(k, a); };
+  for (const t of tri) { addIdx("c" + t.cli, t); addIdx("p" + t.pedido, t); }
+  for (const p of P) { const cand = [...(idx.get("c" + p.cli) || []), ...p.pedido.split(" ").flatMap((x) => idx.get("p" + x) || [])];
+    const t = cand.find((t) => !usada.has(t.at) && casa(p, t)); if (t) { usada.add(t.at); p.tri = t; } }
+  /* triagem de um pedido do DAI sem peça registrada: a peça entra pela triagem */
+  const porPed = new Map(); for (const e of M.envios) porPed.set(e.pedido, e);
+  for (const t of tri) { if (usada.has(t.at) || !t.pedido || !porPed.has(t.pedido)) continue; const e = porPed.get(t.pedido); usada.add(t.at);
+    P.push({ ...base(e.carga, e.cli, {}), origem: "Triagem AT", data: t.data, cod: t.cod, desc: t.desc, q: t.q, motivo: t.defeito || t.tipo, armKin: "", avaria: null, tri: t }); }
+  for (const p of P) { if (!p.placa && p.placa0) { p.placa = p.placa0; p.motNome = M.nomeDe(p.placa0); }
+    p.destino = p.tri ? destinoDe(p.tri.arm) : destinoDe(p.armKin.split("/")[0]); p.tipoAT = p.tri?.tipo || "";
+    p.valor = p.valorCli && p.q ? p.valorCli * p.q / Math.max(p.qCli || 0, p.q) : 0; p.aprox = !p.qCli; }
+  M.pecas = P.sort((a, b) => (b.data || "").localeCompare(a.data || ""));
+  M.triSemPeca = tri.filter((t) => !usada.has(t.at));
+}
 /* depois de mudar um nome: só o nome ao lado da placa */
 function renomear() { for (const e of M.envios) e.motNome = M.nomeDe(e.placa); for (const o of M.pendCargas.values()) if (o.placa) o.motNome = M.nomeDe(o.placa); }
 
@@ -591,7 +629,7 @@ function clientesDaCarga(carga) {
   const porCli = new Map();
   for (const e of es) porCli.set(e.cli, { cli: e.cli, nome: e.nome, pedido: e.pedido, cep: e.cep, bairro: e.bairro, mun: e.mun, valor: e.valor, e, pecas: [] });
   for (const p of paradas) { const x = porCli.get(p.cliente) || { cli: p.cliente, nome: p.nome, pedido: p.pv, cep: p.cep, bairro: p.bairro, mun: p.mun, valor: 0, e: null, pecas: [] };
-    x.pecas.push(...p.itens.map((i) => `${i.q}× ${i.d}`), ...p.retirar.map((i) => `retirar ${i.q}× ${i.d}`)); x.seq = p.seq; x.classe = p.classe; porCli.set(p.cliente, x); }
+    x.pecas.push(...p.itens.map((i) => `${i.q}× ${i.d}`), ...p.retirar.map((i) => `retirar ${i.q}× ${i.d}`)); x.itensMapa = (x.itensMapa || []).concat(p.itens || []); x.seq = p.seq; x.classe = p.classe; porCli.set(p.cliente, x); }
   const bcli = D.cad.baixas_cli || {};
   return [...porCli.values()].map((x) => { const bc = bcli[carga + "|" + x.cli]; const st = x.e ? x.e.st : bc ? (bc.st === "retorno" ? "retornou" : "entregue") : M.relCargas.has(carga) ? "entregue" : "pendente";
     return { ...x, bc, st, motivo: x.e?.motivo || bc?.motivo || "", baixa: x.e?.baixa || (bc ? "manual · " + (bc.por || "") : M.relCargas.has(carga) ? "carga conferida no KINR051" : "") }; }).sort((a, b) => String(a.seq || "").localeCompare(String(b.seq || "")) || String(a.nome).localeCompare(String(b.nome)));
@@ -600,12 +638,43 @@ const CODIGOS = ["04-CLIENTE AUSENTE", "07-CLIENTE NAO AGENDOU A ENTREGA", "08-E
   "12-PRODUTO NAO PASSOU NA ESCADA", "13-TROCA EFETUADA", "16-TROCA NAO EFETUADA", "19-CLIENTE AGENDARA NOVA DATA", "21-CLIENTE CANCELOU O PEDIDO", "28-CEP CAD. ERRADO - FORA DE ROTA",
   "31-CLIENTE RECUSOU PROD. AVARIADO", "33-RETIRA DEVIDO A CANCELAMENTO", "37-DESCUMPRIMENTO DE TURNO/REAGEN", "39-ENTREGA PARCIAL - AVARIA", "40-ENTREGA NÃO EFETUADA"];
 async function baixaCli(itens) { await api("/api/retornos/baixa-cliente", { method: "PUT", body: { itens } }); D.cad.baixas_cli = D.cad.baixas_cli || {};
-  for (const x of itens) { const k = pad(x.carga, 6) + "|" + x.cli; if (x.st) D.cad.baixas_cli[k] = { st: x.st, motivo: x.motivo || "", por: "você", em: new Date().toISOString() }; else delete D.cad.baixas_cli[k]; } avaliarCargas(itens.map((x) => x.carga)); }
+  for (const x of itens) { const k = pad(x.carga, 6) + "|" + x.cli; if (x.st) D.cad.baixas_cli[k] = { st: x.st, motivo: x.motivo || "", por: "você", em: new Date().toISOString(), ...(x.itens ? { itens: x.itens.map((i) => ({ desc: i.desc, cod: i.cod || "", q: i.q, avaria: !!i.avaria })) } : {}) }; else delete D.cad.baixas_cli[k]; } avaliarCargas(itens.map((x) => x.carga)); }
 /* Esteira: a fila de cargas de onde a carga foi aberta (lista de pendentes ou as de um motorista).
    Deu baixa em todos os clientes → fecha e abre a próxima carga ainda pendente da fila. */
 let FILA = [];
 function abrirNaFila(lista, carga) { FILA = lista.slice(); popPendente(carga); }
 function proximaDaFila(carga) { const i = FILA.indexOf(carga); for (let k = i + 1; k < FILA.length; k++) if (M.pendCargas.has(FILA[k])) return FILA[k]; return null; }
+async function aposBaixa(carga, itens, msg) {
+  try { await baixaCli(itens); if (VISTA === "retornos") desenhar();
+    const prox = !M.pendCargas.has(carga) && proximaDaFila(carga);
+    if (prox) { toast(`Carga ${carga} baixada · abrindo a próxima: ${prox}`); popPendente(prox); } else { toast(msg + (!M.pendCargas.has(carga) && FILA.includes(carga) ? " · fim da fila" : "")); popPendente(carga); }
+  } catch (e) { toast(e.message, true); }
+}
+/* Voltou: qual item? Parcial (11/39) começa sem nada marcado; devolução total começa com tudo marcado. Item fora do mapa: escreve na mão. */
+function linhaItem(i, d, q, marcado, max) {
+  return `<tr><td><input type="checkbox" data-ck="${i}" ${marcado ? "checked" : ""}></td><td>${d === null ? `<input data-dd="${i}" placeholder="Produto (escreva)" style="width:100%">` : esc(d)}</td>
+    <td class="n"><input type="number" data-qq="${i}" min="1" ${max ? `max="${max}"` : ""} value="${q}" style="width:70px"></td><td><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-av="${i}"> avariado</label></td></tr>`;
+}
+function escolherItens(carga, x, motivo) {
+  const parcial = PARCIAL.has(codDe(motivo)); const its = (x.itensMapa || []).map((i) => ({ d: i.d, q: +i.q || 1 }));
+  pop(`Carga ${carga} · o que voltou?`, `${esc(x.nome)} · ${esc(x.cli)} · <b>${esc(motivo)}</b>`, `
+    <p class="cap">${parcial ? "Entrega <b>parcial</b>: marque só o item que voltou, a quantidade e se veio avariado." : "Devolução: marcamos todos os itens do cliente; desmarque o que ficou com ele."} ${its.length ? "Itens do Mapa de Entregas." : "O mapa desta carga não foi importado: escreva o produto."}</p>
+    <div class="card"><div class="scroll"><table><thead><tr><th></th><th>Produto</th><th class="n">Qtd</th><th>Estado</th></tr></thead><tbody id="its">
+      ${its.map((i, k) => linhaItem(k, i.d, i.q, !parcial, i.q)).join("")}${its.length ? "" : linhaItem(0, null, 1, true)}</tbody></table></div>
+      <p><button id="maisIt">+ Item escrito à mão</button></p></div>
+    <p><button class="primary" id="okIt">Dar baixa: voltou</button> <button id="volIt">← Voltar à carga</button> <span class="muted" id="msgIt"></span></p>`,
+    (el) => {
+      let n = Math.max(its.length, 1);
+      $("#maisIt", el).onclick = () => { $("#its", el).insertAdjacentHTML("beforeend", linhaItem(its.length ? n : n, null, 1, true)); n++; };
+      $("#volIt", el).onclick = () => popPendente(carga);
+      $("#okIt", el).onclick = () => {
+        const itens = $$("[data-ck]", el).filter((c) => c.checked).map((c) => { const k = c.dataset.ck; const d = its[k] && !$(`[data-dd="${k}"]`, el) ? its[k].d : ($(`[data-dd="${k}"]`, el)?.value || "").trim();
+          return { desc: d, q: +$(`[data-qq="${k}"]`, el).value || 1, avaria: $(`[data-av="${k}"]`, el).checked }; }).filter((i) => i.desc);
+        if (!itens.length) { $("#msgIt", el).textContent = "Marque (ou escreva) ao menos um item que voltou."; return; }
+        aposBaixa(carga, [{ carga, cli: x.cli, st: "retorno", motivo, itens }], `Baixa: ${motivo} · ${itens.reduce((a, i) => a + i.q, 0)} peça(s)`);
+      };
+    });
+}
 function popPendente(carga) {
   const o = M.pendCargas.get(carga) || { carga, envTodos: M.envios.filter((e) => e.carga === carga) }; const pode = NIV("retornos") >= 2 || NIV("pendentes") >= 2;
   const cl = clientesDaCarga(carga); const pend = cl.filter((x) => x.st === "pendente");
@@ -618,13 +687,11 @@ function popPendente(carga) {
     ${pode && pend.length ? `<p><button class="primary" id="todosEnt">Dar baixa: os ${pend.length} sem baixa foram entregues${proximaDaFila(carga) ? " · abrir a próxima →" : ""}</button></p>` : ""}
     <div class="card"><div class="scroll"><table><thead><tr><th>Seq</th><th>Cliente</th><th>Pedido</th><th>CEP · bairro</th><th>Peças (mapa)</th><th>Baixa</th>${pode ? "<th></th>" : ""}</tr></thead><tbody>
       ${cl.map((x, i) => `<tr><td>${esc(String(x.seq || "").replace(/^0+/, ""))}</td><td><b>${esc(x.nome)}</b><div class="muted">${esc(x.cli)}${x.classe && x.classe !== "Entrega" ? " · " + x.classe : ""}</div></td><td>${esc(x.pedido)}</td><td>${esc(x.cep)} · ${esc(x.bairro)}</td>
-        <td style="font-size:12.5px">${x.pecas.length ? x.pecas.map(esc).join("<br>") : '<span class="muted">mapa não importado</span>'}</td><td>${pill(x)}<div class="muted" style="font-size:12px">${esc(x.baixa)}</div></td>
+        <td style="font-size:12.5px">${x.pecas.length ? x.pecas.map(esc).join("<br>") : '<span class="muted">mapa não importado</span>'}</td><td>${pill(x)}<div class="muted" style="font-size:12px">${esc(x.baixa)}</div>${x.bc?.itens?.length ? `<div style="font-size:12px">voltou: ${x.bc.itens.map((i) => `${i.q}× ${esc(i.desc)}${i.avaria ? ' <span class="no-c">avariado</span>' : ""}`).join("<br>")}</div>` : ""}</td>
         ${pode ? `<td style="white-space:nowrap">${x.baixa.startsWith("KINR051") ? "" : `<button class="peq" data-ent="${i}">Entregue</button> <select data-vol="${i}" style="max-width:170px"><option value="">Voltou…</option>${CODIGOS.map((c) => `<option>${esc(c)}</option>`).join("")}</select>${x.bc ? ` <button class="peq" data-des="${i}" title="Desfazer a baixa manual">↺</button>` : ""}`}</td>` : ""}</tr>`).join("")}</tbody></table></div></div>`,
-    (el) => { const feito = async (itens, msg) => { try { await baixaCli(itens); if (VISTA === "retornos") desenhar();
-        const prox = !M.pendCargas.has(carga) && proximaDaFila(carga);
-        if (prox) { toast(`Carga ${carga} baixada · abrindo a próxima: ${prox}`); popPendente(prox); } else { toast(msg + (!M.pendCargas.has(carga) && FILA.includes(carga) ? " · fim da fila" : "")); popPendente(carga); } } catch (e) { toast(e.message, true); } };
+    (el) => { const feito = (itens, msg) => aposBaixa(carga, itens, msg);
       $$("[data-ent]", el).forEach((b) => b.onclick = () => feito([{ carga, cli: cl[+b.dataset.ent].cli, st: "entregue" }], "Baixa: entregue."));
-      $$("[data-vol]", el).forEach((s) => s.onchange = () => s.value && feito([{ carga, cli: cl[+s.dataset.vol].cli, st: "retorno", motivo: s.value }], "Baixa: " + s.value));
+      $$("[data-vol]", el).forEach((s) => s.onchange = () => s.value && escolherItens(carga, cl[+s.dataset.vol], s.value));
       $$("[data-des]", el).forEach((b) => b.onclick = () => feito([{ carga, cli: cl[+b.dataset.des].cli, st: null }], "Baixa desfeita."));
       const px = $("#proxFila", el); if (px) px.onclick = () => popPendente(proximaDaFila(carga));
       const an = $("#antFila", el); if (an) an.onclick = () => popPendente(FILA[FILA.indexOf(carga) - 1]);
@@ -885,6 +952,100 @@ function telaCadastros(root) {
   $("#salvaCfg") && ($("#salvaCfg").onclick = async () => { try { const r = await api("/api/retornos/config", { method: "PUT", body: { custo_tentativa: +$("#custo").value || 0 } }); Object.assign(D.cad, r.cad); toast("Salvo."); } catch (e) { toast(e.message, true); } });
 }
 
+/* ─── PEÇAS DE RETORNO (Operação): tudo que voltou, item a item, até o destino ─── */
+let FILTRO_P = "todas", BUSCA_P = "", PEC_N = 300;
+const destPill = (p) => p.destino === "RF" ? '<span class="pill p-bad">RF · perda</span>' : p.destino === "01" ? '<span class="pill p-ok">01 · estoque</span>' : p.destino === "AS" ? '<span class="pill p-amb">AS · análise</span>' : p.destino ? `<span class="pill p-cinza">${esc(p.destino)}</span>` : '<span class="pill p-cinza">sem destino</span>';
+function xlsPecas(L, nome) {
+  if (!window.XLSX) return toast("O leitor de planilhas não carregou.", true);
+  const rows = L.map((p) => ({ Data: p.data, Origem: p.origem, Carga: p.carga, "Saída": p.dataSaida, Placa: p.placa, Motorista: p.motNome, Cliente: p.cli, Nome: p.nome, Pedido: p.pedido, Codigo: p.cod, Produto: p.desc, Qtd: p.q,
+    Avariado: p.avaria == null ? "" : p.avaria ? "sim" : "não", Motivo: p.motivo, "Destino KINR051": p.armKin, "Destino final": p.destino, "Triagem AT": p.tri?.at || "", "Tipo (Triagem)": p.tipoAT, Defeito: p.tri?.defeito || "", "Valor estimado": Math.round(p.valor * 100) / 100 }));
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), "Peças"); XLSX.writeFile(wb, `${nome}_${hoje()}.xlsx`);
+}
+function tabelaPecas(L, n) {
+  return `<div class="scroll"><table><thead><tr><th>Data</th><th>Carga · placa</th><th>Cliente</th><th>Produto</th><th class="n">Qtd</th><th>Motivo</th><th>Destino</th><th class="n">Valor est.</th><th>Origem</th></tr></thead><tbody>
+    ${L.slice(0, n).map((p) => `<tr><td>${dBR(p.data)}</td><td><b>${esc(p.carga || "—")}</b><div class="muted">${esc(p.placa)} ${esc(p.motNome)}</div></td><td>${esc(p.nome || "")}<div class="muted">${esc(p.cli)}${p.pedido ? " · ped. " + esc(p.pedido) : ""}</div></td>
+      <td>${esc(p.desc)}${p.avaria ? ' <span class="no-c">avariado</span>' : ""}<div class="muted">${esc(p.cod)}</div></td><td class="n">${p.q}</td><td style="font-size:12.5px">${esc(p.motivo)}</td>
+      <td>${destPill(p)}${p.tri ? `<div class="muted" style="font-size:12px">${esc(p.tri.at)} · ${esc(p.tipoAT)}${p.tri.defeito ? " · " + esc(p.tri.defeito) : ""}</div>` : p.armKin ? `<div class="muted" style="font-size:12px">KINR051: ${esc(p.armKin)} · sem triagem</div>` : ""}</td>
+      <td class="n">${p.valor ? (p.aprox ? "≈ " : "") + rs(p.valor) : "—"}</td><td><span class="pill p-cinza">${esc(p.origem)}</span></td></tr>`).join("") || '<tr><td class="muted">Nenhuma peça.</td></tr>'}</tbody></table></div>
+    ${L.length > n ? `<p class="cap">Mostrando ${nf(n)} de ${nf(L.length)} · <button id="maisPec">Mostrar mais 300</button> · o Excel leva todas.</p>` : ""}`;
+}
+function telaPecas(root) {
+  const P = M.pecas || [], soma = (L) => L.reduce((a, p) => a + (p.q || 0), 0);
+  const F = { todas: ["Todas", () => true], kin: ["KINR051", (p) => p.origem === "KINR051"], man: ["Baixa manual", (p) => p.origem === "manual"], av: ["Avulsas", (p) => p.origem === "avulsa"],
+    sem: ["Sem triagem", (p) => !p.tri], rf: ["RF · perda", (p) => p.destino === "RF"], avar: ["Avariadas", (p) => p.avaria] };
+  const q = norm(BUSCA_P); const L = P.filter(F[FILTRO_P][1]).filter((p) => !q || norm([p.carga, p.cli, p.nome, p.pedido, p.desc, p.cod, p.placa, p.motNome, p.tri?.at].join(" ")).includes(q));
+  const pode = NIV("pecas") >= 2;
+  root.innerHTML = `<div class="cab"><div><h1>Peças de retorno</h1><p class="cap">Toda peça que voltou, item a item: do <b>KINR051</b>, das <b>baixas manuais</b> (o item marcado no 11/39), das <b>entradas avulsas</b> (carga fora do DAI e do mapa) e da <b>Triagem AT</b>. O destino final vem da Triagem AT (colada em Assistência). É a base da Assistência.</p></div>
+    <div style="display:flex;gap:6px">${pode ? '<button class="primary" id="novaAv">+ Entrada avulsa</button>' : ""}<button id="xlsPec">Exportar Excel</button></div></div>
+    <div class="kpis"><div class="kpi bad"><small>Peças que voltaram</small><b>${nf(soma(P))}</b><em>${nf(P.length)} registros</em></div><div class="kpi"><small>Avariadas</small><b>${nf(soma(P.filter((p) => p.avaria)))}</b><em>marcadas na baixa</em></div>
+      <div class="kpi bad"><small>RF · perda</small><b>${nf(soma(P.filter((p) => p.destino === "RF")))}</b><em>${rs(P.filter((p) => p.destino === "RF").reduce((a, p) => a + p.valor, 0))} est.</em></div>
+      <div class="kpi"><small>Sem triagem</small><b>${nf(soma(P.filter((p) => !p.tri)))}</b><em>destino final ainda não colado</em></div><div class="kpi"><small>Valor estimado</small><b>${rs(P.reduce((a, p) => a + p.valor, 0))}</b><em>proporcional ao pedido (DAI)</em></div></div>
+    <div class="cab" style="margin:4px 0 10px"><div class="chips" id="fp">${Object.entries(F).map(([k, v]) => `<button data-f="${k}" class="${k === FILTRO_P ? "on" : ""}">${v[0]} (${nf(P.filter(v[1]).length)})</button>`).join("")}</div>
+      <input id="bp" placeholder="Buscar carga, cliente, pedido, produto, placa, AT…" value="${esc(BUSCA_P)}" style="min-width:280px"></div>
+    <div class="card">${tabelaPecas(L, PEC_N)}</div>`;
+  $$("#fp button", root).forEach((b) => b.onclick = () => { FILTRO_P = b.dataset.f; PEC_N = 300; telaPecas(root); });
+  $("#bp", root).onchange = (e) => { BUSCA_P = e.target.value; PEC_N = 300; telaPecas(root); };
+  $("#maisPec", root) && ($("#maisPec", root).onclick = () => { PEC_N += 300; telaPecas(root); });
+  $("#xlsPec", root).onclick = () => xlsPecas(L, "pecas_de_retorno");
+  $("#novaAv", root) && ($("#novaAv", root).onclick = () => popAvulsa());
+}
+function popAvulsa() {
+  pop("Entrada avulsa de peça", "carga que não está no DAI nem no Mapa de Entregas: registre a peça para seguir até o destino", `
+    <div class="card"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px">
+      ${[["carga", "Carga"], ["cli", "Código do cliente"], ["nome", "Nome do cliente"], ["pedido", "Pedido"], ["placa", "Placa"], ["motorista", "Motorista"]].map(([k, t]) => `<label style="display:grid;gap:4px">${t}<input data-c="${k}"></label>`).join("")}
+      <label style="display:grid;gap:4px">Dia<input type="date" data-c="data" value="${hoje()}"></label>
+      <label style="display:grid;gap:4px">Motivo<select data-c="motivo"><option value="">—</option>${CODIGOS.map((c) => `<option>${esc(c)}</option>`).join("")}</select></label></div></div>
+    <div class="card"><h3>Peças</h3><div class="scroll"><table><thead><tr><th></th><th>Produto</th><th class="n">Qtd</th><th>Estado</th></tr></thead><tbody id="its">${linhaItem(0, null, 1, true)}</tbody></table></div><p><button id="maisIt">+ Outra peça</button></p></div>
+    <p><button class="primary" id="salvaAv">Registrar entrada</button> <span class="muted" id="msgAv"></span></p>`,
+    (el) => { let n = 1;
+      $("#maisIt", el).onclick = () => { $("#its", el).insertAdjacentHTML("beforeend", linhaItem(n++, null, 1, true)); };
+      $("#salvaAv", el).onclick = async () => {
+        const b = Object.fromEntries($$("[data-c]", el).map((i) => [i.dataset.c, i.value.trim()]));
+        b.itens = $$("[data-ck]", el).filter((c) => c.checked).map((c) => { const k = c.dataset.ck; return { desc: ($(`[data-dd="${k}"]`, el)?.value || "").trim(), q: +$(`[data-qq="${k}"]`, el).value || 1, avaria: $(`[data-av="${k}"]`, el).checked }; }).filter((i) => i.desc);
+        if (!b.itens.length) { $("#msgAv", el).textContent = "Escreva ao menos uma peça."; return; }
+        try { const r = await api("/api/retornos/avulsa", { method: "POST", body: b }); D.avulsas = D.avulsas || []; D.avulsas.push({ ...b, id: r.id, carga: b.carga ? pad(b.carga, 6) : "", placa: placaN(b.placa), cli: b.cli.toUpperCase(), por: "você", em: new Date().toISOString() });
+          montarPecas(); fecharPop(); desenhar(); toast("Entrada registrada."); } catch (e) { $("#msgAv", el).textContent = e.message; } };
+    });
+}
+
+/* ─── ASSISTÊNCIA: nasce dos devolvidos. Destino de cada peça, quem gera dano, quanto custa. ─── */
+let ORD_A = "pecas";
+function telaAssist(root) {
+  const P = M.pecas || [], soma = (L) => L.reduce((a, p) => a + (p.q || 0), 0), val = (L) => L.reduce((a, p) => a + p.valor, 0);
+  const T = D.triagem || []; const ult = T.reduce((m, t) => (t.colado_em || "") > m ? t.colado_em : m, "");
+  const envPorPlaca = new Map(); for (const e of M.envios) envPorPlaca.set(e.placa || "sem placa", (envPorPlaca.get(e.placa || "sem placa") || 0) + 1);
+  const por = new Map(); for (const p of P) { const k = p.placa || "sem placa"; const o = por.get(k) || { pl: k, P: [] }; o.P.push(p); por.set(k, o); }
+  const L = [...por.values()].map((o) => ({ ...o, env: envPorPlaca.get(o.pl) || 0, pecas: soma(o.P), cli: new Set(o.P.map((p) => p.carga + "|" + p.cli)).size, avar: soma(o.P.filter((p) => p.avaria)), rf: soma(o.P.filter((p) => p.destino === "RF")),
+    valor: val(o.P), valRF: val(o.P.filter((p) => p.destino === "RF")) })).map((o) => ({ ...o, tx: pct(o.cli, o.env) }));
+  const ORD = { pecas: (a, b) => b.pecas - a.pecas, tx: (a, b) => b.tx - a.tx, rf: (a, b) => b.rf - a.rf || b.valRF - a.valRF, valor: (a, b) => b.valor - a.valor, valRF: (a, b) => b.valRF - a.valRF };
+  L.sort(ORD[ORD_A]); const maxT = Math.max(1, ...L.map((o) => o.tx));
+  const dest = ["01", "RF", "AS"].map((d) => [d, soma(P.filter((p) => p.destino === d))]); const semD = soma(P.filter((p) => !p.destino));
+  const pode = NIV("assistencia") >= 2;
+  const th = (k, t) => `<th class="n ${ORD_A === k ? "on" : ""}" data-o="${k}" style="cursor:pointer">${t}</th>`;
+  root.innerHTML = `<div class="cab"><div><h1>Assistência</h1><p class="cap">Nasce dos <b>devolvidos</b> (Peças de retorno): para onde cada peça foi (01 estoque, RF perda, AS análise, troca) e quanto dano cada motorista gera. O destino final vem da <b>Triagem AT · Retornos do CD</b>.</p></div>
+    <div style="display:flex;gap:6px">${pode ? '<button class="primary" id="colaTri">Colar Triagem AT · Retornos do CD</button>' : ""}<button id="xlsAs">Exportar Excel</button></div></div>
+    <p class="cap">${T.length ? `Triagem AT: <b>${nf(T.length)}</b> registros · última colagem ${dhBR(ult)} · <b>${nf(T.length - (M.triSemPeca || []).length)}</b> ligados a uma peça de retorno · <a href="#" id="triSem">${nf((M.triSemPeca || []).length)} sem peça (ex.: avaria no estoque)</a>` : "Nenhuma Triagem AT colada ainda: o destino final das peças aparece depois da colagem."}</p>
+    <div class="kpis"><div class="kpi bad"><small>Peças devolvidas</small><b>${nf(soma(P))}</b><em>${rs(val(P))} estimado</em></div>
+      ${dest.map(([d, n]) => `<div class="kpi ${d === "RF" ? "bad" : d === "01" ? "ok" : ""}"><small>${esc(DESTINOS[d])}</small><b>${nf(n)}</b><em>${fp(pct(n, soma(P)))}${d === "RF" ? " · " + rs(val(P.filter((p) => p.destino === "RF"))) : ""}</em></div>`).join("")}
+      <div class="kpi"><small>Sem destino</small><b>${nf(semD)}</b><em>falta triagem</em></div><div class="kpi"><small>Avariadas</small><b>${nf(soma(P.filter((p) => p.avaria)))}</b></div></div>
+    <div class="card"><h3>Por motorista · de 100% das entregas</h3><p class="cap">Entregas = clientes que ele levou no período (DAI). Toque na linha para ver as peças.</p>
+      <div class="scroll"><table><thead><tr><th>Placa · motorista</th><th class="n">Entregas (100%)</th><th class="n">Com devolução</th>${th("tx", "%")}<th style="width:16%"></th>${th("pecas", "Peças")}<th class="n">Avariadas</th>${th("rf", "RF")}${th("valor", "R$ devolvido")}${th("valRF", "R$ em RF")}</tr></thead><tbody>
+      ${L.map((o, i) => `<tr data-a="${i}" style="cursor:pointer"><td><b>${esc(o.pl)}</b> ${esc(M.nomeDe(o.pl))}</td><td class="n">${nf(o.env)}</td><td class="n">${nf(o.cli)}</td><td class="n"><b>${fp(o.tx)}</b></td><td><div class="bar"><i style="width:${(o.tx / maxT) * 100}%"></i></div></td>
+        <td class="n"><b>${nf(o.pecas)}</b></td><td class="n">${nf(o.avar)}</td><td class="n">${o.rf ? `<b class="no-c">${nf(o.rf)}</b>` : "0"}</td><td class="n">${rs(o.valor)}</td><td class="n">${o.valRF ? rs(o.valRF) : "—"}</td></tr>`).join("") || '<tr><td class="muted">Nenhuma peça devolvida no período.</td></tr>'}</tbody></table></div></div>`;
+  $$("th[data-o]", root).forEach((t) => t.onclick = () => { ORD_A = t.dataset.o; telaAssist(root); });
+  $$("tr[data-a]", root).forEach((tr) => tr.onclick = () => { const o = L[+tr.dataset.a]; pop(`${o.pl} · ${M.nomeDe(o.pl) || "sem nome"}`, `${nf(o.pecas)} peças devolvidas · ${nf(o.rf)} em RF · ${rs(o.valor)} estimado`, `<p><button id="xo">Exportar Excel</button></p><div class="card">${tabelaPecas(o.P, 2000)}</div>`, (el) => $("#xo", el).onclick = () => xlsPecas(o.P, "pecas_" + o.pl)); });
+  $("#xlsAs", root).onclick = () => xlsPecas(P, "assistencia_pecas");
+  $("#triSem", root) && ($("#triSem", root).onclick = (e) => { e.preventDefault(); const S = M.triSemPeca;
+    pop("Triagem AT sem peça de retorno", `${nf(S.length)} registros que não casaram com nenhuma peça do período (sem pedido, pedido fora do período ou avaria no estoque)`, `<div class="scroll"><table><thead><tr><th>Dia</th><th>AT</th><th>Produto</th><th class="n">Qtd</th><th>Tipo</th><th>Pedido · cliente</th><th>Defeito</th><th>Destino</th></tr></thead><tbody>
+      ${S.map((t) => `<tr><td>${dBR(t.data)}</td><td>${esc(t.at)}</td><td>${esc(t.desc)}<div class="muted">${esc(t.cod)}${t.catalogo ? "" : " · fora do catálogo"}</div></td><td class="n">${t.q}</td><td>${esc(t.tipo)}</td><td>${esc(t.pedido || "—")} ${esc(t.cli)}<div class="muted">${esc(t.nome)}</div></td><td>${esc(t.defeito)}</td><td>${destPill({ destino: destinoDe(t.arm) })}</td></tr>`).join("")}</tbody></table></div>`); });
+  $("#colaTri", root) && ($("#colaTri", root).onclick = () => pop("Colar Triagem AT · Retornos do CD", "na tela 'Registros mais recentes', selecione tudo (Ctrl+A), copie (Ctrl+C) e cole aqui", `
+    <div class="card"><textarea id="txTri" rows="18" style="width:100%;font:13px ui-monospace,monospace;border:1px solid var(--rule);border-radius:9px;padding:8px;background:var(--sheet);color:var(--ink)" placeholder="BUP138X188X38… BAU AF VELUDO…&#10;Troca Direta&#10;AT-2612-00020&#10;Pedido 750820&#10;…"></textarea>
+    <p><button class="primary" id="envTri">Ler e salvar</button> <span class="muted" id="msgTri">Colar de novo não duplica: cada AT entra uma vez e é atualizado se mudar.</span></p></div>`,
+    (el) => $("#envTri", el).onclick = async () => { try { const r = await api("/api/retornos/triagem", { method: "POST", body: { texto: $("#txTri", el).value } });
+      const e = await api(`/api/retornos/estado?de=${D.periodo.de}&ate=${D.periodo.ate}`); D.triagem = e.triagem; montarPecas(); fecharPop(); desenhar();
+      toast(`Triagem AT: ${r.lidas} lidos · ${r.novas} novos · ${r.atualizadas} atualizados · ${r.total} no total`); } catch (er) { $("#msgTri", el).textContent = er.message; } }));
+}
+
 // ══════════════════════════════════════════════════════════════════════
 // IMPORTAR (a leitura é aqui no navegador; o servidor só guarda, sem duplicar)
 // ══════════════════════════════════════════════════════════════════════
@@ -1057,7 +1218,7 @@ async function importarMapa(file) {
 // ══════════════════════════════════════════════════════════════════════
 // CASCA: menu, período, carregar
 // ══════════════════════════════════════════════════════════════════════
-const TELAS = { painel: telaPainel, motoristas: telaMotoristas, ceps: telaCeps, trocas: telaTrocas, acuracidade: telaAcuracidade, retornos: telaRetornos, importar: telaImportar, cadastros: telaCadastros };
+const TELAS = { pecas: telaPecas, assistencia: telaAssist, painel: telaPainel, motoristas: telaMotoristas, ceps: telaCeps, trocas: telaTrocas, acuracidade: telaAcuracidade, retornos: telaRetornos, importar: telaImportar, cadastros: telaCadastros };
 function nav() {
   const vis = VISTAS.filter((v) => NIV(v[1]) >= 1);
   if (!vis.some((v) => v[1] === VISTA) && vis[0]) VISTA = vis[0][1];

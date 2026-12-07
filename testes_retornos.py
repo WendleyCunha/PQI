@@ -152,6 +152,51 @@ cli.post("/api/retornos/importar", json={"fonte": "dai", "linhas": [{"carga": "0
 d3 = cli.get("/api/retornos/dados?de=2026-12-01&ate=2026-12-07").json()["dai"]
 ok(sum(x["carga"] == "069800" for x in d3) == 1 and "dai_2026-12-03" not in BANCO["ret_lotes"], "linha que mudou de dia sai do dia antigo (e o dia vazio sai do banco)")
 
+print("Peças de retorno, avulsas e Triagem AT")
+cli.put("/api/retornos/baixa-cliente", json={"itens": [{"carga": "069663", "cli": "AAA1", "st": "retorno", "motivo": "11-ENTREGA PARCIAL DO CLIENTE", "itens": [{"desc": "BAU AF SUEDE", "q": 2, "avaria": True}, {"desc": ""}]}]})
+b = cli.get("/api/retornos/estado").json()["cad"]["baixas_cli"]["069663|AAA1"]
+ok(b["itens"] == [{"desc": "BAU AF SUEDE", "cod": "", "q": 2, "avaria": True}], "parcial: qual item voltou, quantas e se avariado")
+r = cli.post("/api/retornos/avulsa", json={"carga": "70001", "cli": "x1", "pedido": "123", "placa": "abc-1d23", "itens": [{"desc": "CMP X", "q": 1}]}).json()
+av = cli.get("/api/retornos/estado").json()["avulsas"]
+ok(len(av) == 1 and av[0]["carga"] == "070001" and av[0]["placa"] == "ABC1D23", "entrada avulsa registrada")
+ok(cli.post("/api/retornos/avulsa", json={"carga": "1", "itens": []}).status_code == 400, "avulsa sem produto: recusada")
+TXT = """Registros mais recentes
+300+ (refine a busca) produto(s)
+
+BUP079X198X37AFCRISUEDEXSUEMAR BAU AF SUEDE MARROM 079X198X37 INOV × 2
+Troca liberalidade Qualidade
+AT-2611-00432
+Pedido 748110
+Cliente 6FF3XS · CLAUDIO ROBERTO
+22 - Tonalidade diferente
+ITIBAN TRANSPORTES
+por Daniel
+ARM01
+30/11 15:59
+Triado em 1h
+
+Bau af veludo aluminio com cava 138
+Troca Direta
+Fora do catálogo
+AT-2612-00019
+Pedido 0
+Cliente 0
+17 - Rasgado
+KYODAI TRANSPORTES
+por Daniel
+ARMRF
+07/12 15:18
+Triado em 1h
+"""
+r = cli.post("/api/retornos/triagem", json={"texto": TXT}).json()
+ok(r == {"lidas": 2, "novas": 2, "atualizadas": 0, "total": 2}, "Triagem AT: lê a colagem")
+r = cli.post("/api/retornos/triagem", json={"texto": TXT}).json()
+ok(r["novas"] == 0 and r["atualizadas"] == 0, "colar de novo não duplica")
+recarregar()
+tr = {x["at"]: x for x in cli.get("/api/retornos/estado").json()["triagem"]}
+ok(tr["AT-2611-00432"]["q"] == 2 and tr["AT-2611-00432"]["arm"] == "01" and tr["AT-2611-00432"]["pedido"] == "748110" and tr["AT-2611-00432"]["data"] == "2026-11-30", "triagem: qtd, destino, pedido e data")
+ok(tr["AT-2612-00019"]["catalogo"] is False and tr["AT-2612-00019"]["pedido"] == "" and tr["AT-2612-00019"]["arm"] == "RF", "fora do catálogo, pedido 0 vira vazio, RF")
+
 print("Permissão")
 NIVEL["v"] = 1
 ok(cli.get("/api/retornos/dados").status_code == 200, "Visualizar: vê")

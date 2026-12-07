@@ -142,6 +142,8 @@ MODULOS = [
             {"id": "trocas", "nome": "Trocas (SAC)"},
             {"id": "acuracidade", "nome": "Acuracidade (divergências)"},
             {"id": "retornos", "nome": "Retornos (cargas pendentes e baixa manual)"},
+            {"id": "pecas", "nome": "Peças de retorno (o que voltou, item a item)"},
+            {"id": "assistencia", "nome": "Assistência (destino das peças, dano por motorista, Triagem AT)"},
             {"id": "importar", "nome": "Importar relatórios", "min": 2},
             {"id": "cadastros", "nome": "Cadastros (nomes, custo)", "min": 2},
         ],

@@ -47,6 +47,7 @@ ONDE: dict = {}           # fonte → {chave da linha → id do lote}: acha a li
 VER = {"lotes": 0}        # muda a cada importação/exclusão: invalida o cache do /dados
 CACHE_DADOS: dict = {}    # (de, ate, versão) → bytes gzip do /dados (os últimos 3 períodos pedidos)
 CAD: dict = {}
+EXTRA: dict = {"avulsas": {}, "triagem": {}}   # ret_cad "avulsas" (peças que chegaram sem DAI/mapa) e "triagem" (colagem da Triagem AT)
 _ESTADO = {"carregado": False}
 
 
@@ -147,6 +148,11 @@ def _carregar() -> None:
             except Exception:  # noqa: BLE001
                 cad = {}
         CAD.clear()
+        for nome in ("avulsas", "triagem"):
+            try:
+                EXTRA[nome] = descompactar(docs[nome]["gz"]) if (docs.get(nome) or {}).get("gz") else {}
+            except Exception:  # noqa: BLE001
+                EXTRA[nome] = {}
         if "status" in docs:                  # o "Status das cargas (OMS)" saiu do módulo: o documento sai do banco
             try:
                 fs_del(COL_CAD, "status")
@@ -182,6 +188,95 @@ def _tirar_lote(doc_id: str) -> int:
     return l.get("n") or 0
 
 
+def _gravar_extra(nome: str) -> None:
+    fs_set(COL_CAD, nome, {"gz": compactar(EXTRA[nome]), "n": len(EXTRA[nome]), "em": agora()})
+
+
+# ─── Triagem AT · Retornos do CD (colagem do outro sistema) ─────────────
+AT_RE = re.compile(r"^AT-(\d{2})(\d{2})-\d+$")
+TIPOS_AT = ("Troca", "Avaria", "Retira", "Motivo não informado", "Devolu", "Cancel", "Garantia")
+
+
+def ler_triagem(texto: str) -> list:
+    """Lê a colagem da tela 'Registros mais recentes' da Triagem AT: um bloco por peça, separado por linha em branco.
+    produto (código + descrição, '× 2') · tipo · [Fora do catálogo] · AT-AAMM-n · [Pedido] · [Cliente COD · NOME] ·
+    [n - defeito] · transportadora · por QUEM · ARMxx · dd/mm hh:mm · Triado em …"""
+    out = []
+    blocos = re.split(r"\n\s*\n", str(texto or "").replace("\r", ""))
+    for b in blocos:
+        ls = [l.strip() for l in b.split("\n") if l.strip()]
+        i_at = next((i for i, l in enumerate(ls) if AT_RE.match(l)), None)
+        if i_at is None or i_at == 0:
+            continue
+        at = ls[i_at]
+        prod_l = ls[0]
+        q = 1
+        m = re.search(r"\s*[×x]\s*(\d+)\s*$", prod_l)
+        if m:
+            q, prod_l = int(m.group(1)), prod_l[:m.start()].strip()
+        cod, desc = "", prod_l
+        m = re.match(r"^([A-Z0-9]{10,})\s+(.+)$", prod_l)
+        if m:
+            cod, desc = m.group(1), m.group(2)
+        r = {"at": at, "cod": cod, "desc": desc[:120], "q": q, "tipo": "", "catalogo": True, "pedido": "", "cli": "", "nome": "",
+             "defeito": "", "transp": "", "por": "", "arm": "", "data": "", "hora": ""}
+        meio = ls[1:i_at]
+        for l in meio:
+            if l.lower().startswith("fora do cat"):
+                r["catalogo"] = False
+            elif not r["tipo"]:
+                r["tipo"] = l[:60]
+        aa, mm = AT_RE.match(at).groups()
+        for l in ls[i_at + 1:]:
+            if l.startswith("Pedido "):
+                r["pedido"] = re.sub(r"\D", "", l)
+                r["pedido"] = "" if r["pedido"].strip("0") == "" else r["pedido"].zfill(6)
+            elif l.startswith("Cliente "):
+                c = l[8:].split("·", 1)
+                r["cli"] = re.sub(r"[^A-Z0-9]", "", c[0].upper())
+                r["cli"] = "" if r["cli"].strip("0") == "" else r["cli"]
+                r["nome"] = c[1].strip()[:80] if len(c) > 1 else ""
+            elif re.match(r"^\d+\s*-\s*\S", l) and not r["defeito"]:
+                r["defeito"] = l[:60]
+            elif l.startswith("por "):
+                r["por"] = l[4:][:60]
+            elif re.match(r"^ARM\w+$", l):
+                r["arm"] = l[3:]
+            elif re.match(r"^\d{2}/\d{2}(\s+\d{2}:\d{2})?$", l):
+                d, mes = l[:2], l[3:5]
+                ano = 2000 + int(aa)
+                if int(mes) > int(mm):          # o AT é do mês da triagem; dezembro colado em janeiro, etc.
+                    ano -= 1
+                r["data"], r["hora"] = f"{ano}-{mes}-{d}", l[6:11]
+            elif l.lower().startswith("triado"):
+                r["tempo"] = l[:40]
+            elif not r["transp"]:
+                r["transp"] = l[:60]
+        out.append(r)
+    return out
+
+
+def importar_triagem(texto: str, por: str) -> dict:
+    regs = ler_triagem(texto)
+    if not regs:
+        raise HTTPException(400, "Não achei nenhum registro (AT-…) na colagem.")
+    _carregar()
+    novas = mudou = 0
+    with TRAVA:
+        T = EXTRA["triagem"]
+        for r in regs:
+            ant = T.get(r["at"])
+            if ant is None:
+                novas += 1
+            elif {k: v for k, v in ant.items() if k not in ("colado_em", "colado_por")} != r:
+                mudou += 1
+            else:
+                continue
+            T[r["at"]] = {**r, "colado_em": agora(), "colado_por": por}
+        _gravar_extra("triagem")
+    return {"lidas": len(regs), "novas": novas, "atualizadas": mudou, "total": len(EXTRA["triagem"])}
+
+
 def _gravar_cad() -> None:
     fs_set(COL_CAD, "cad", {"gz": compactar(CAD), "em": agora()})   # compactado: o documento do Firestore tem limite de 1 MB
 
@@ -196,7 +291,7 @@ def exigir(request: Request, abas, minimo: int, acao: str) -> None:
     H["exigir_aba"](request, MODULO, abas, minimo, acao)
 
 
-TODAS = ["painel", "motoristas", "ceps", "trocas", "acuracidade", "retornos", "importar", "cadastros"]
+TODAS = ["painel", "pecas", "assistencia", "motoristas", "ceps", "trocas", "acuracidade", "retornos", "importar", "cadastros"]
 
 
 # ─── utilidades ──────────────────────────────────────────────────────────
@@ -318,7 +413,7 @@ def estado(de: str, ate: str) -> dict:
     """O leve, que muda a todo clique: nomes, baixas, conferências e o que vem da Qualidade."""
     _carregar()
     with TRAVA:
-        out = {"cad": json.loads(json.dumps(CAD))}
+        out = {"cad": json.loads(json.dumps(CAD)), "avulsas": list(EXTRA["avulsas"].values()), "triagem": list(EXTRA["triagem"].values())}
     out["nomes_qualidade"] = _nomes_qualidade()
     out["baixadas_qualidade"] = _baixadas_qualidade(de, ate)
     return out
@@ -666,6 +761,58 @@ async def r_baixa(request: Request):
     return {"ok": True, "cargas": cargas}
 
 
+def _itens(lista) -> list:
+    """Peças que voltaram: descrição (e código, quando há), quantidade e se veio avariada."""
+    out = []
+    for i in (lista or [])[:60]:
+        if not isinstance(i, dict):
+            continue
+        d = re.sub(r"\s+", " ", str(i.get("desc") or "")).strip()[:120]
+        if not d:
+            continue
+        out.append({"desc": d, "cod": re.sub(r"[^A-Z0-9]", "", str(i.get("cod") or "").upper())[:40],
+                    "q": max(1, min(999, int(float(i.get("q") or 1)))), "avaria": bool(i.get("avaria"))})
+    return out
+
+
+@router.post("/avulsa")
+async def r_avulsa(request: Request):
+    """Entrada de peça de uma carga que não está no DAI nem no mapa: registra e segue até o destino."""
+    exigir(request, "pecas", 2, "Registrar entrada de peça")
+    b = await request.json()
+    itens = _itens(b.get("itens"))
+    if not itens:
+        raise HTTPException(400, "Informe ao menos um produto.")
+    carga = re.sub(r"\D", "", str(b.get("carga") or ""))
+    _carregar()
+    with TRAVA:
+        aid = "AV" + re.sub(r"\D", "", agora())[2:14] + str(len(EXTRA["avulsas"]) % 100).zfill(2)
+        EXTRA["avulsas"][aid] = {"id": aid, "carga": carga.zfill(6) if carga else "", "cli": re.sub(r"[^A-Z0-9]", "", str(b.get("cli") or "").upper())[:12],
+                                 "nome": str(b.get("nome") or "")[:80], "pedido": re.sub(r"\D", "", str(b.get("pedido") or ""))[:10],
+                                 "placa": _placa(b.get("placa")), "motorista": str(b.get("motorista") or "")[:60], "motivo": str(b.get("motivo") or "")[:60],
+                                 "data": b.get("data") if dia_ok(b.get("data")) else agora()[:10], "itens": itens, "por": quem(request)["nome"], "em": agora()}
+        _gravar_extra("avulsas")
+    return {"ok": True, "id": aid}
+
+
+@router.delete("/avulsa/{aid}")
+def r_avulsa_del(aid: str, request: Request):
+    exigir(request, "pecas", 4, "Excluir entrada de peça")
+    _carregar()
+    with TRAVA:
+        if EXTRA["avulsas"].pop(aid, None) is None:
+            raise HTTPException(404, "Não encontrada.")
+        _gravar_extra("avulsas")
+    return {"ok": True}
+
+
+@router.post("/triagem")
+async def r_triagem(request: Request):
+    exigir(request, "assistencia", 2, "Colar a Triagem AT")
+    b = await request.json()
+    return importar_triagem(str(b.get("texto") or "")[:3_000_000], quem(request)["nome"])
+
+
 @router.put("/baixa-cliente")
 async def r_baixa_cliente(request: Request):
     """Baixa manual de um cliente da carga: entregue, ou voltou (com o Cod. Retorno). st=null desfaz."""
@@ -684,6 +831,8 @@ async def r_baixa_cliente(request: Request):
             st = x.get("st")
             if st in ("entregue", "retorno"):
                 CAD["baixas_cli"][k] = {"st": st, "motivo": str(x.get("motivo") or "")[:60] if st == "retorno" else "", "por": q["nome"], "em": agora()}
+                if st == "retorno" and isinstance(x.get("itens"), list):
+                    CAD["baixas_cli"][k]["itens"] = _itens(x["itens"])
             else:
                 CAD["baixas_cli"].pop(k, None)
         _gravar_cad()
