@@ -146,7 +146,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
   </div>
 </div>
 <input type="file" id="fMapa" accept="application/pdf" multiple hidden><input type="file" id="fRel" accept=".xlsx,.xls" multiple hidden>
-<input type="file" id="fSac" accept=".xlsx,.xls" multiple hidden><input type="file" id="fDai" accept=".xlsx,.xls" multiple hidden>
+<input type="file" id="fSac" accept=".xlsx,.xls" multiple hidden><input type="file" id="fStatus" accept=".xlsx,.xls,.csv,.txt" hidden><input type="file" id="fDai" accept=".xlsx,.xls" multiple hidden>
 <div id="dica" role="tooltip" hidden></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
@@ -375,7 +375,8 @@ function montar() {
   for (const m of D.mapas) for (const p of m.paradas) { delete p._caso; if (p.protocolo && prots.has(p.protocolo)) { const pr = prots.get(p.protocolo); const c = casos.get(pr.cli + "|" + pr.docv); c.paradas.push({ p, m, okCli: pr.cli === p.cliente }); p._caso = c.k; } }
   // envios: o DAI (100% das NF); sem DAI, os mapas fazem esse papel
   const baixadas = new Set([...Object.keys(D.cad.baixas || {}), ...(D.baixadas_qualidade || []).map((c) => pad(c, 6))]);
-  const folga = Number(D.cad.dias_sem_retorno ?? 1);
+  const ST = D.status || {}, abertas = new Set(Object.keys(ST.cargas || {})), fechadas = new Set(Object.keys(ST.fechadas || {})), fotoAte = ST.ate || "";
+  const bcli = D.cad.baixas_cli || {};
   const base = D.dai.length ? "dai" : "mapa";
   const brutos = base === "dai" ? D.dai.map((l) => ({ ...l }))
     : D.mapas.flatMap((m) => m.paradas.map((p) => ({ carga: pad(p.carga, 6), pedido: pad(p.pv, 6), data: m.entrega, cli: p.cliente, nome: p.nome, cep: p.cep, cep3: p.cep3, mun: norm(p.mun), bairro: p.bairro,
@@ -383,14 +384,18 @@ function montar() {
   const envios = brutos.filter((e) => e.data >= D.periodo.de && e.data <= D.periodo.ate).map((e) => {
     const mp = porPv.get(e.carga + "|" + e.pedido); const cm = cargaMapa.get(e.carga);
     const rels = relCli.get(e.carga + "|" + e.cli) || []; const cods = [...new Set(rels.map((r) => codDe(r.motivo)))];
-    let st;
-    if (rels.length) st = cods.every((c) => PREVISTO.has(c)) ? "entregue" : cods.some((c) => PARCIAL.has(c)) ? "parcial" : "retornou";
-    else if (baixadas.has(e.carga) || (relMax && relMax >= somaDias(e.data, folga))) st = "entregue";
+    /* baixa do cliente: Rel. Conf. Retorno Carga (manda) → baixa manual → carga fechada (aqui, na Qualidade ou no Status das cargas do OMS) */
+    let st, baixa = ""; const bc = bcli[e.carga + "|" + e.cli];
+    if (rels.length) { st = cods.every((c) => PREVISTO.has(c)) ? "entregue" : cods.some((c) => PARCIAL.has(c)) ? "parcial" : "retornou"; baixa = "KINR051"; }
+    else if (bc) { st = bc.st === "retorno" ? (PARCIAL.has(codDe(bc.motivo)) ? "parcial" : "retornou") : "entregue"; baixa = "manual · " + (bc.por || ""); }
+    else if (baixadas.has(e.carga) || fechadas.has(e.carga)) { st = "entregue"; baixa = "carga fechada"; }
+    else if (abertas.has(e.carga)) st = "pendente";
+    else if (fotoAte && e.data <= fotoAte) { st = "entregue"; baixa = "carga fora da lista em aberto (OMS)"; }
     else st = "pendente";
     const placa = placaN(cm?.c.placa || e.placa || rels[0]?.mPlaca || "");
     const dev = rels.map((r) => r.dataDev).filter(Boolean).sort()[0];
-    return { ...e, mp, rels, cods, st, ret: st === "retornou" || st === "parcial", conf: st !== "pendente", placa, motNome: nomeDe(placa), motor: (cm?.c.motorista || rels[0]?.mMot || ""),
-      motivo: rels.find((r) => !PREVISTO.has(codDe(r.motivo)))?.motivo || rels[0]?.motivo || "", lag: dev ? difDias(e.data, dev) : null,
+    return { ...e, mp, rels, cods, st, baixa, bc, ret: st === "retornou" || st === "parcial", conf: st !== "pendente", placa, motNome: nomeDe(placa), motor: (cm?.c.motorista || rels[0]?.mMot || ""),
+      motivo: rels.find((r) => !PREVISTO.has(codDe(r.motivo)))?.motivo || rels[0]?.motivo || (bc?.st === "retorno" ? bc.motivo : "") || "", lag: dev ? difDias(e.data, dev) : null,
       troca: mp ? mp.p.classe === "Troca" : cods.includes("13") || cods.includes("16"), okCli: mp ? mp.p.cliente === e.cli : null, okCep: mp ? (mp.p.cep || "").replace(/\D/g, "") === String(e.cep || "").replace(/\D/g, "") : null };
   });
   // casos SAC
@@ -412,9 +417,13 @@ function montar() {
       : !g ? "No mapa · sem retorno conferido" : g.cod === "13" ? "Troca efetuada" : g.cod === "16" ? "Troca não efetuada" : "Voltou: " + g.motivo;
     c.diasEntrega = ge?.data && pm?.m.entrega ? difDias(ge.data, pm.m.entrega) : null;
   }
-  const pendCargas = new Map();
+  /* cargas pendentes de retorno: tem cliente sem baixa, ou está EM ABERTO no Status das cargas (OMS) */
+  const pendCargas = new Map(); const isoBR = (s) => { const m = String(s || "").match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : String(s || "").slice(0, 10); };
   for (const e of envios) if (e.st === "pendente") { const o = pendCargas.get(e.carga) || { carga: e.carga, data: e.data, placa: e.placa, motNome: e.motNome, envios: [], valor: 0 }; o.envios.push(e); o.valor += e.valor || 0; if (e.data < o.data) o.data = e.data; pendCargas.set(e.carga, o); }
-  M = { base, envios, grupos, porSeq, porPv, cargaMapa, prots, casos, pendCargas, nomeDe, relMax, baixadas, folga };
+  for (const [c, x] of Object.entries(ST.cargas || {})) { const o = pendCargas.get(c) || { carga: c, data: isoBR(x.data), placa: placaN(x.veiculo), motNome: nomeDe(x.veiculo), envios: [], valor: 0, semDai: true };
+    o.oms = x; o.pontos = x.pontos; if (!o.placa && /[A-Z]/i.test(x.veiculo || "")) o.placa = placaN(x.veiculo); pendCargas.set(c, o); }
+  for (const o of pendCargas.values()) o.envTodos = envios.filter((e) => e.carga === o.carga);
+  M = { base, envios, grupos, porSeq, porPv, cargaMapa, prots, casos, pendCargas, nomeDe, relMax, baixadas, ST };
 }
 function validarGrupo(g, porSeq, cargaMapa) {
   const l0 = g.linhas[0];
@@ -475,7 +484,8 @@ function listaEnvios(es) {
     ${es.slice(0, 600).map((e) => `<tr><td>${dBR(e.data)}</td><td>${esc(e.carga)}</td><td>${esc(e.pedido)}${e.troca ? ' <span class="pill p-amb">troca</span>' : ""}</td><td><b>${esc(e.nome)}</b> <span class="muted">${esc(e.cli)}</span></td><td>${esc(e.cep)} · ${esc(e.bairro)}</td>
       <td>${e.st === "pendente" ? '<span class="pill p-cinza">pendente</span>' : e.ret ? `<span class="pill p-bad">${esc(e.motivo || "retornou")}</span>` : '<span class="pill p-ok">entregue</span>'}</td><td class="n">${e.valor ? rs(e.valor) : "—"}</td></tr>`).join("")}</tbody></table></div>${es.length > 600 ? `<p class="muted">Mostrando 600 de ${es.length}.</p>` : ""}`;
 }
-function popCarga(carga) {
+function popCarga(carga) { return popPendente(carga); }
+function popCargaResumo(carga) {
   const es = M.envios.filter((e) => e.carga === carga); if (!es.length) return;
   const e0 = es[0];
   popGrupo(`Carga ${carga}`, `${dBR(e0.data)} ${dSem(e0.data)} · placa ${esc(e0.placa)} ${esc(e0.motNome)} ${M.baixadas.has(carga) ? '· <span class="pill p-ok">baixada</span>' : ""}`, es);
@@ -498,7 +508,7 @@ function telaPainel(root) {
   const motivos = agrupar(ret, (e) => e.motivo || "sem motivo").sort((a, b) => b.n - a.n).slice(0, 6);
   const top = (ls, campo, onde) => `<ul class="top5">${ls.map((l, i) => `<li data-t="${onde}" data-i="${i}"><span><b>${esc(l.k)}</b></span><span class="muted">${campo(l)}</span><div class="bar"><i style="width:${Math.min(100, onde === "mot" ? pct(l.n, ret.length) : l.tx * 3)}%"></i></div></li>`).join("") || '<li class="muted">—</li>'}</ul>`;
   root.innerHTML = `
-    <div class="cab"><div><h1>De tudo que saiu, quanto foi entregue?</h1><p class="cap">Base: <b>${M.base === "dai" ? "DAI — 100% das NF emitidas" : "Mapas de Entregas"}</b> · ${dBR(D.periodo.de)} a ${dBR(D.periodo.ate)}. Retorno = o envio aparece no Rel. Conf. Retorno Carga com um código que não é 13 (troca efetuada) nem 33 (retira por cancelamento). ${ii("Pendente = carga que saiu e ainda não tem retorno conferido: não aparece no KINR051, não foi baixada aqui nem na Qualidade e o KINR051 importado ainda não passou " + M.folga + " dia(s) da saída. Pendentes ficam fora das porcentagens.")}</p></div></div>
+    <div class="cab"><div><h1>De tudo que saiu, quanto foi entregue?</h1><p class="cap">Base: <b>${M.base === "dai" ? "DAI — 100% das NF emitidas" : "Mapas de Entregas"}</b> · ${dBR(D.periodo.de)} a ${dBR(D.periodo.ate)}. Retorno = o envio aparece no Rel. Conf. Retorno Carga com um código que não é 13 (troca efetuada) nem 33 (retira por cancelamento). ${ii("Pendente = o cliente ainda não tem baixa: não aparece no Rel. Conf. Retorno Carga, não teve baixa manual e a carga dele não foi fechada (aqui, na Qualidade ou no Status das cargas do OMS). Pendentes ficam fora das porcentagens até a baixa.")}</p></div></div>
     ${avisoBase()}
     <div class="kpis">
       <div class="kpi" data-pop="todos"><small>Envios</small><b>${nf(E.length)}</b><em>${nf(conf.length)} com retorno conferido</em></div>
@@ -560,25 +570,58 @@ function desenharTendencia(box, E) {
   draw(); new ResizeObserver(draw).observe(box);
 }
 
-function telaPendentes(root) {
-  const L = [...M.pendCargas.values()].sort((a, b) => a.data.localeCompare(b.data) || a.carga.localeCompare(b.carga));
-  const baixMan = Object.entries(D.cad.baixas || {}).sort((a, b) => (b[1].em || "").localeCompare(a[1].em || ""));
-  const pode = NIV("pendentes") >= 2;
-  root.innerHTML = `<div class="cab"><div><h1>Cargas pendentes de retorno</h1><p class="cap">Saíram e ainda não têm o retorno conferido: não aparecem no Rel. Conf. Retorno Carga, não foram baixadas aqui nem na Qualidade. Quando a carga voltou sem nada para devolver, use <b>Baixar sem retorno</b>. ${ii("Uma carga deixa de ser pendente sozinha quando aparece no KINR051, ou quando um KINR051 importado já passou " + M.folga + " dia(s) da saída dela (se nada dela voltou até ali, foi tudo entregue). O prazo muda em Cadastros.")}</p></div>
-    ${pode && L.length ? `<button class="primary" id="bxTodas">Baixar as ${L.length} sem retorno</button>` : ""}</div>
-    <div class="kpis"><div class="kpi"><small>Cargas pendentes</small><b>${L.length}</b></div><div class="kpi"><small>Envios nelas</small><b>${nf(L.reduce((a, c) => a + c.envios.length, 0))}</b></div>
-      <div class="kpi"><small>Valor em trânsito</small><b>${rs(L.reduce((a, c) => a + c.valor, 0))}</b></div><div class="kpi"><small>Mais antiga</small><b>${L[0] ? difDias(L[0].data, hoje()) + " dias" : "—"}</b><em>${L[0] ? "carga " + L[0].carga : ""}</em></div></div>
-    ${L.length ? `<div class="card"><div class="scroll"><table><thead><tr><th>Carga</th><th>Saída</th><th class="n">Há</th><th>Placa · motorista</th><th class="n">Envios</th><th class="n">Valor</th><th></th></tr></thead><tbody>
-      ${L.map((c, i) => `<tr data-pop="${i}"><td><b>${esc(c.carga)}</b></td><td>${dBR(c.data)} ${dSem(c.data)}</td><td class="n">${difDias(c.data, hoje())} d</td><td>${esc(c.placa)} ${esc(c.motNome)}</td><td class="n">${c.envios.length}</td><td class="n">${c.valor ? rs(c.valor) : "—"}</td>
-        <td class="n">${pode ? `<button class="peq" data-bx="${esc(c.carga)}">Baixar sem retorno</button>` : ""}</td></tr>`).join("")}</tbody></table></div></div>` : `<div class="vazio">Nenhuma carga pendente no período. 🎉</div>`}
-    ${baixMan.length ? `<details class="card"><summary><b>Baixadas aqui sem retorno (${baixMan.length})</b></summary><div class="scroll"><table><tbody>${baixMan.map(([c, b]) => `<tr><td><b>${esc(c)}</b></td><td>${esc(b.por)} · ${dBR(b.em)}</td><td class="n">${pode ? `<button class="peq" data-dx="${esc(c)}">Desfazer</button>` : ""}</td></tr>`).join("")}</tbody></table></div></details>` : ""}`;
-  $$("tr[data-pop]", root).forEach((tr) => tr.onclick = (e) => { if (e.target.closest("button")) return; popCarga(L[+tr.dataset.pop].carga); });
-  const baixar = async (cargas, baixar = true) => { try { await api("/api/retornos/baixa", { method: "PUT", body: { cargas, baixar } }); cargas.forEach((c) => baixar ? (D.cad.baixas[c] = { por: "você", em: new Date().toISOString() }) : delete D.cad.baixas[c]); montar(); desenhar(); toast(baixar ? `${cargas.length} carga(s) baixada(s).` : "Baixa desfeita."); } catch (e) { toast(e.message, true); } };
-  $$("[data-bx]", root).forEach((b) => b.onclick = () => baixar([b.dataset.bx]));
-  $$("[data-dx]", root).forEach((b) => b.onclick = () => baixar([b.dataset.dx], false));
-  $("#bxTodas") && ($("#bxTodas").onclick = (e) => { const b = e.currentTarget; if (b.dataset.c !== "1") { b.dataset.c = "1"; b.textContent = `Confirmar: baixar ${L.length} cargas`; return; } baixar(L.map((c) => c.carga)); });
+function clientesDaCarga(carga) {
+  const o = M.pendCargas.get(carga); const es = o ? o.envTodos : M.envios.filter((e) => e.carga === carga);
+  const cm = M.cargaMapa.get(carga); const paradas = cm ? cm.m.paradas.filter((p) => pad(p.carga, 6) === carga) : [];
+  const porCli = new Map();
+  for (const e of es) porCli.set(e.cli, { cli: e.cli, nome: e.nome, pedido: e.pedido, cep: e.cep, bairro: e.bairro, mun: e.mun, valor: e.valor, e, pecas: [] });
+  for (const p of paradas) { const x = porCli.get(p.cliente) || { cli: p.cliente, nome: p.nome, pedido: p.pv, cep: p.cep, bairro: p.bairro, mun: p.mun, valor: 0, e: null, pecas: [] };
+    x.pecas.push(...p.itens.map((i) => `${i.q}× ${i.d}`), ...p.retirar.map((i) => `retirar ${i.q}× ${i.d}`)); x.seq = p.seq; x.classe = p.classe; porCli.set(p.cliente, x); }
+  const bcli = D.cad.baixas_cli || {};
+  return [...porCli.values()].map((x) => { const bc = bcli[carga + "|" + x.cli]; const st = x.e ? x.e.st : bc ? (bc.st === "retorno" ? "retornou" : "entregue") : "pendente";
+    return { ...x, bc, st, motivo: x.e?.motivo || bc?.motivo || "", baixa: x.e?.baixa || (bc ? "manual · " + (bc.por || "") : "") }; }).sort((a, b) => String(a.seq || "").localeCompare(String(b.seq || "")) || String(a.nome).localeCompare(String(b.nome)));
 }
-
+const CODIGOS = ["04-CLIENTE AUSENTE", "07-CLIENTE NAO AGENDOU A ENTREGA", "08-ENDERECO NAO LOCALIZADO", "09-ENDERECO E NUMERO ERRADO", "10-NAO CONFORMIDADE COM O PEDIDO", "11-ENTREGA PARCIAL DO CLIENTE",
+  "12-PRODUTO NAO PASSOU NA ESCADA", "13-TROCA EFETUADA", "16-TROCA NAO EFETUADA", "19-CLIENTE AGENDARA NOVA DATA", "21-CLIENTE CANCELOU O PEDIDO", "28-CEP CAD. ERRADO - FORA DE ROTA",
+  "31-CLIENTE RECUSOU PROD. AVARIADO", "33-RETIRA DEVIDO A CANCELAMENTO", "37-DESCUMPRIMENTO DE TURNO/REAGEN", "39-ENTREGA PARCIAL - AVARIA", "40-ENTREGA NÃO EFETUADA"];
+async function baixaCli(itens) { await api("/api/retornos/baixa-cliente", { method: "PUT", body: { itens } }); D.cad.baixas_cli = D.cad.baixas_cli || {};
+  for (const x of itens) { const k = pad(x.carga, 6) + "|" + x.cli; if (x.st) D.cad.baixas_cli[k] = { st: x.st, motivo: x.motivo || "", por: "você", em: new Date().toISOString() }; else delete D.cad.baixas_cli[k]; } montar(); }
+function popPendente(carga) {
+  const o = M.pendCargas.get(carga) || { carga, envTodos: M.envios.filter((e) => e.carga === carga) }; const pode = NIV("pendentes") >= 2 || NIV("retornos") >= 2;
+  const cl = clientesDaCarga(carga); const pend = cl.filter((x) => x.st === "pendente");
+  const e0 = o.envTodos?.[0] || {};
+  const pill = (x) => x.st === "pendente" ? '<span class="pill p-cinza">sem baixa</span>' : x.st === "entregue" ? `<span class="pill p-ok" title="${esc(x.baixa)}">entregue</span>` : `<span class="pill p-bad" title="${esc(x.baixa)}">${esc(x.motivo || "voltou")}</span>`;
+  pop(`Carga ${carga}`, `${dBR(o.data || e0.data)} ${dSem(o.data || e0.data)} · ${esc(o.placa || e0.placa || "")} ${esc(o.motNome || "")}${o.oms ? ` · <span class="pill p-amb">EM ABERTO no OMS</span> · ${esc(o.oms.pontos ?? "")} pontos` : ""}`, `
+    <div class="kpis"><div class="kpi"><small>Clientes</small><b>${cl.length}</b></div><div class="kpi bad"><small>Sem baixa</small><b>${pend.length}</b></div><div class="kpi ok"><small>Entregues</small><b>${cl.filter((x) => x.st === "entregue").length}</b></div><div class="kpi"><small>Voltaram</small><b>${cl.filter((x) => x.ret || x.st === "retornou" || x.st === "parcial").length}</b></div></div>
+    ${!cl.length ? `<div class="card">Nenhum cliente desta carga no DAI nem no Mapa de Entregas importados${o.oms ? ` (o OMS diz ${esc(o.oms.pontos ?? "?")} pontos)` : ""}. Importe o DAI / o mapa do dia ${dBR(o.data)}.</div>` : ""}
+    ${pode && pend.length ? `<p><button class="primary" id="todosEnt">Dar baixa: os ${pend.length} sem baixa foram entregues</button></p>` : ""}
+    <div class="card"><div class="scroll"><table><thead><tr><th>Seq</th><th>Cliente</th><th>Pedido</th><th>CEP · bairro</th><th>Peças (mapa)</th><th>Baixa</th>${pode ? "<th></th>" : ""}</tr></thead><tbody>
+      ${cl.map((x, i) => `<tr><td>${esc(String(x.seq || "").replace(/^0+/, ""))}</td><td><b>${esc(x.nome)}</b><div class="muted">${esc(x.cli)}${x.classe && x.classe !== "Entrega" ? " · " + x.classe : ""}</div></td><td>${esc(x.pedido)}</td><td>${esc(x.cep)} · ${esc(x.bairro)}</td>
+        <td style="font-size:12.5px">${x.pecas.length ? x.pecas.map(esc).join("<br>") : '<span class="muted">mapa não importado</span>'}</td><td>${pill(x)}<div class="muted" style="font-size:12px">${esc(x.baixa)}</div></td>
+        ${pode ? `<td style="white-space:nowrap">${x.baixa.startsWith("KINR051") ? "" : `<button class="peq" data-ent="${i}">Entregue</button> <select data-vol="${i}" style="max-width:170px"><option value="">Voltou…</option>${CODIGOS.map((c) => `<option>${esc(c)}</option>`).join("")}</select>${x.bc ? ` <button class="peq" data-des="${i}" title="Desfazer a baixa manual">↺</button>` : ""}`}</td>` : ""}</tr>`).join("")}</tbody></table></div></div>`,
+    (el) => { const feito = async (itens, msg) => { try { await baixaCli(itens); toast(msg); popPendente(carga); if (VISTA === "pendentes" || VISTA === "retornos") desenhar(); } catch (e) { toast(e.message, true); } };
+      $$("[data-ent]", el).forEach((b) => b.onclick = () => feito([{ carga, cli: cl[+b.dataset.ent].cli, st: "entregue" }], "Baixa: entregue."));
+      $$("[data-vol]", el).forEach((s) => s.onchange = () => s.value && feito([{ carga, cli: cl[+s.dataset.vol].cli, st: "retorno", motivo: s.value }], "Baixa: " + s.value));
+      $$("[data-des]", el).forEach((b) => b.onclick = () => feito([{ carga, cli: cl[+b.dataset.des].cli, st: null }], "Baixa desfeita."));
+      const t = $("#todosEnt", el); if (t) t.onclick = () => feito(pend.map((x) => ({ carga, cli: x.cli, st: "entregue" })), `${pend.length} baixa(s): entregue.`); });
+}
+function telaPendentes(root) {
+  const L = [...M.pendCargas.values()].sort((a, b) => (a.data || "").localeCompare(b.data || "") || a.carga.localeCompare(b.carga));
+  const ST = M.ST || {}; const nSem = (c) => c.envTodos.filter((e) => e.st === "pendente").length;
+  root.innerHTML = `<div class="cab"><div><h1>Cargas pendentes de retorno</h1><p class="cap">Carga com cliente <b>sem baixa</b>. A baixa vem do <b>Rel. Conf. Retorno Carga</b> ou é feita aqui, cliente a cliente (toque na carga). ${ii("Uma carga também conta como fechada quando o <b>Status das cargas (OMS)</b> não a mostra mais EM ABERTO, ou quando a Qualidade concluiu o retorno dela. Importe o Status das cargas em Importar para ter a mesma lista do OMS.")}</p></div>
+    <button id="xlsPend" ${L.length ? "" : "disabled"}>Exportar Excel (clientes e peças)</button></div>
+    ${ST.importado_em ? `<p class="cap">Status das cargas (OMS) de <b>${dhBR(ST.importado_em)}</b> por ${esc(ST.por || "")}: <b>${Object.keys(ST.cargas || {}).length}</b> cargas EM ABERTO.</p>` : `<div class="card" style="border-left:4px solid var(--amber)">Importe o <b>Status das cargas (OMS)</b> em <b>Importar</b>: sem ele, toda carga sem baixa no KINR051 fica pendente.</div>`}
+    <div class="kpis"><div class="kpi bad"><small>Cargas pendentes</small><b>${L.length}</b></div><div class="kpi"><small>Clientes sem baixa</small><b>${nf(L.reduce((a, c) => a + nSem(c), 0))}</b></div>
+      <div class="kpi"><small>Valor em aberto</small><b>${rs(L.reduce((a, c) => a + c.valor, 0))}</b></div><div class="kpi"><small>Mais antiga</small><b>${L[0]?.data ? difDias(L[0].data, hoje()) + " dias" : "—"}</b><em>${L[0] ? "carga " + L[0].carga : ""}</em></div></div>
+    ${L.length ? `<div class="card"><div class="scroll"><table><thead><tr><th>Carga</th><th>Saída</th><th class="n">Há</th><th>Placa · motorista</th><th class="n">Pontos (OMS)</th><th class="n">Clientes sem baixa</th><th class="n">Valor</th><th>Origem</th></tr></thead><tbody>
+      ${L.map((c, i) => `<tr data-pop="${i}"><td><b>${esc(c.carga)}</b></td><td>${dBR(c.data)} ${dSem(c.data)}</td><td class="n">${c.data ? difDias(c.data, hoje()) + " d" : "—"}</td><td>${esc(c.placa)} ${esc(c.motNome)}</td><td class="n">${esc(c.pontos ?? "—")}</td>
+        <td class="n">${c.envTodos.length ? `${nSem(c)} de ${c.envTodos.length}` : '<span class="muted">sem DAI</span>'}</td><td class="n">${c.valor ? rs(c.valor) : "—"}</td><td>${c.oms ? '<span class="pill p-amb">OMS em aberto</span>' : '<span class="pill p-cinza">sem baixa</span>'}</td></tr>`).join("")}</tbody></table></div></div>` : `<div class="vazio">Nenhuma carga pendente no período. 🎉</div>`}`;
+  $$("tr[data-pop]", root).forEach((tr) => tr.onclick = () => popPendente(L[+tr.dataset.pop].carga));
+  $("#xlsPend").onclick = () => { if (!window.XLSX) return toast("O leitor de planilhas não carregou.", true);
+    const rows = L.flatMap((c) => { const cl = clientesDaCarga(c.carga); return (cl.length ? cl : [{}]).map((x) => ({ carga: c.carga, saida: dBR(c.data), placa: c.placa, motorista: c.motNome, pontos_oms: c.pontos ?? "", origem: c.oms ? "OMS em aberto" : "sem baixa",
+      seq: x.seq || "", cliente: x.cli || "", nome: x.nome || "", pedido: x.pedido || "", cep: x.cep || "", bairro: x.bairro || "", pecas: (x.pecas || []).join(" | "), baixa: x.st || "", motivo: x.motivo || "", valor: x.valor || "" })); });
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), "Pendentes"); XLSX.writeFile(wb, `cargas_pendentes_retorno_${hoje()}.xlsx`); };
+}
 function telaMotoristas(root) {
   if (!M.envios.length) { root.innerHTML = semDados(); return; }
   const L = agrupar(M.envios, (e) => e.placa || "sem placa").sort(ORDENS[EST.ordM]);
@@ -693,11 +736,17 @@ function telaRetornos(root) {
     <div class="kpis"><div class="kpi"><small>Paradas com retorno</small><b>${gs.length}</b></div><div class="kpi"><small>Amarradas ao mapa</small><b>${gs.filter((g) => g.p).length}</b></div>
       <div class="kpi bad"><small>Com divergência</small><b>${gs.filter((g) => g.divergente).length}</b></div><div class="kpi"><small>Peças p/ 01 · AS</small><b>${gs.reduce((a, g) => a + (g.arm["01"] || 0), 0)} · ${gs.reduce((a, g) => a + (g.arm.AS || 0), 0)}</b></div>
       <div class="kpi"><small>Parcial a conferir</small><b>${gs.filter((g) => g.pendente).length}</b></div><div class="kpi" data-ir="pendentes"><small>Cargas pendentes</small><b>${M.pendCargas.size}</b></div></div>
+    <div class="card"><div class="cab" style="margin:0"><div><h3 style="margin:0">Baixa manual</h3><p class="cap" style="margin:2px 0 0">Quando o cliente não aparece no Rel. Conf. Retorno Carga: abra a carga e dê a baixa de cada cliente (entregue ou voltou, com o código).</p></div>
+      <div style="display:flex;gap:6px"><input id="bxCarga" placeholder="Nº da carga" style="width:130px"><button class="primary" id="bxAbrir">Abrir carga</button></div></div>
+      ${Object.keys(D.cad.baixas_cli || {}).length ? `<details style="margin-top:8px"><summary>${Object.keys(D.cad.baixas_cli).length} baixa(s) manual(is) feitas</summary><div class="scroll"><table><tbody>${Object.entries(D.cad.baixas_cli).sort((a, b) => (b[1].em || "").localeCompare(a[1].em || "")).slice(0, 300).map(([k, b]) => `<tr data-bxc="${esc(k.split("|")[0])}"><td><b>Carga ${esc(k.split("|")[0])}</b> · cliente ${esc(k.split("|")[1])}</td><td>${b.st === "entregue" ? '<span class="pill p-ok">entregue</span>' : `<span class="pill p-bad">${esc(b.motivo)}</span>`}</td><td class="muted">${esc(b.por || "")} · ${dBR(b.em)}</td></tr>`).join("")}</tbody></table></div></details>` : ""}</div>
     <div class="chips" id="filtros">${Object.entries(F).map(([k, v]) => `<button data-f="${k}" class="${k === EST.filtroR ? "on" : ""}">${v[0]} (${gs.filter(v[1]).length})</button>`).join("")}</div>
     ${L.slice(0, 300).map((g, i) => `<div class="linha-item ${g.divergente ? "div" : ""}" data-g="${i}"><div class="cab" style="margin:0"><div><b>Carga ${esc(g.carga)} · seq ${+g.seq}</b> · ${g.p ? esc(g.p.nome) : "cliente " + esc(g.linhas[0].cli)} <span class="muted">· retorno ${dBR(g.data)}</span></div>
       <div><span class="pill p-bad">${esc(g.motivo)}</span> ${Object.entries(g.arm).map(([a, q]) => `<span class="pill ${a === "AS" ? "p-amb" : "p-cinza"}">${esc(a)}: ${q}</span>`).join(" ")}${g.pendente ? ' <span class="pill p-amb">conferir itens</span>' : ""}</div></div>
       <div>${g.semMapa ? `<span class="wa-c">${esc(g.semMapa)}</span>` : g.v.map(([n, ok, det, av]) => `<span class="${ok ? "ok-c" : av ? "wa-c" : "no-c"}" title="${esc(det)}">${ok ? "✓" : "✗"} ${n}</span>`).join("")}</div></div>`).join("") || '<p class="muted">Nada neste filtro.</p>'}`;
   $$("#filtros button").forEach((b) => b.onclick = () => { EST.filtroR = b.dataset.f; guardar(); telaRetornos(root); });
+  $("#bxAbrir").onclick = () => { const c = pad($("#bxCarga").value, 6); if (c.replace(/0/g, "")) popPendente(c); };
+  $("#bxCarga").onkeydown = (e) => { if (e.key === "Enter") $("#bxAbrir").click(); };
+  $$("tr[data-bxc]", root).forEach((tr) => tr.onclick = () => popPendente(tr.dataset.bxc));
   $$("[data-ir]", root).forEach((b) => b.onclick = () => ir(b.dataset.ir));
   $$("[data-g]", root).forEach((d) => d.onclick = () => { const g = L[+d.dataset.g]; const itens = g.p ? g.p.itens.concat(g.p.retirar) : [];
     const voltou = (k) => g.volta ? g.volta.includes(k) : g.linhas.some((l) => descN(l.desc).slice(0, 28) === descN(itens[k].d).slice(0, 28));
@@ -723,30 +772,52 @@ function lerListaMotoristas(txt) {
   }
   return out;
 }
+let PLACAS = null;
+async function popCargasPlaca(pl) {
+  let r; try { r = await api(`/api/retornos/placa/${encodeURIComponent(pl)}`); } catch (e) { return toast(e.message, true); }
+  const cs = r.cargas || [], ncli = cs.reduce((s, c) => s + c.clientes.length, 0);
+  pop(`${pl} · ${M.nomeDe(pl) || "sem nome"}`, `${nf(cs.length)} cargas · ${nf(ncli)} clientes · da mais recente para a mais antiga`,
+    `<p><input id="fcg" placeholder="Filtrar por carga, cliente ou bairro" style="width:min(420px,100%)"> <button id="xcg">Exportar Excel</button></p>
+    <div class="scroll"><table><thead><tr><th>Carga</th><th>Data</th><th class="n">Clientes</th><th>Clientes dentro da carga</th></tr></thead><tbody>${cs.map((c) => `<tr data-t="${esc((c.carga + " " + c.clientes.map((x) => [x.cli, x.nome, x.bairro, x.pedido].join(" ")).join(" ")).toUpperCase())}">
+      <td><b>${esc(c.carga)}</b>${M.pendCargas?.has(c.carga) ? ` <button class="peq" data-pc="${esc(c.carga)}"><span class="pill p-amb">pendente</span></button>` : ""}</td><td>${dBR(c.data)}</td><td class="n">${c.clientes.length || '<span class="muted">—</span>'}</td>
+      <td>${c.clientes.map((x) => `<div><b>${esc(x.nome || "")}</b> <span class="muted">${esc(x.cli || "")}${x.pedido ? " · ped. " + esc(x.pedido) : ""}${x.bairro ? " · " + esc(x.bairro) : ""}</span></div>`).join("") || '<span class="muted">só no status das cargas (sem DAI nem mapa)</span>'}</td></tr>`).join("") || '<tr><td class="muted">Nenhuma carga.</td></tr>'}</tbody></table></div>`,
+    (box) => {
+      $("#fcg", box).oninput = (ev) => { const q = ev.target.value.trim().toUpperCase(); $$("tr[data-t]", box).forEach((tr) => tr.style.display = !q || tr.dataset.t.includes(q) ? "" : "none"); };
+      $$("[data-pc]", box).forEach((b) => b.onclick = () => popPendente(b.dataset.pc));
+      $("#xcg", box).onclick = () => { if (!window.XLSX) return toast("O leitor de planilhas não carregou.", true);
+        const L = cs.flatMap((c) => (c.clientes.length ? c.clientes : [{}]).map((x) => ({ Placa: pl, Motorista: M.nomeDe(pl) || "", Carga: c.carga, Data: c.data || "", Cliente: x.cli || "", Nome: x.nome || "", Pedido: x.pedido || "", CEP: x.cep || "", Bairro: x.bairro || "" })));
+        const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(L), "Cargas"); XLSX.writeFile(wb, `cargas_${pl}_${hoje()}.xlsx`); };
+    });
+}
 function telaCadastros(root) {
-  const naData = new Set(M.envios.map((e) => e.placa).filter(Boolean));
-  const placas = [...new Set([...naData, ...Object.keys(D.cad.nomes || {})])].sort((a, b) => (D.cad.nomes[a] ? 1 : 0) - (D.cad.nomes[b] ? 1 : 0) || a.localeCompare(b));
+  const naData = new Set(M.envios.map((e) => e.placa).filter(Boolean)), oc = D.cad.ocultas || {};
+  if (!PLACAS) api("/api/retornos/placas").then((r) => { PLACAS = r.placas || {}; if (VISTA === "cadastros") telaCadastros(root); }).catch(() => { PLACAS = {}; });
+  const PL = PLACAS || {}, nC = (pl) => PL[pl]?.n || 0;
+  const visivel = (pl) => D.cad.nomes[pl] || !oc[pl] || (PL[pl]?.visto || "") > oc[pl];
+  const placas = [...new Set([...naData, ...Object.keys(D.cad.nomes || {}), ...Object.keys(PL)])].filter(visivel).sort((a, b) => nC(b) - nC(a) || a.localeCompare(b));
   const pode = NIV("cadastros") >= 2, podeCfg = NIV("cadastros") >= 3;
   root.innerHTML = `<div class="cab"><div><h1>Cadastros</h1><p class="cap">Nome de cada motorista (pela placa) e os números que entram na conta do dinheiro.</p></div></div>
     <div class="grid2"><div class="card"><h3>Custo e prazo</h3>
       <label style="display:grid;gap:4px;margin-bottom:10px">Custo de uma tentativa de entrega (R$) ${ii("Quanto custa uma viagem que não entregou: frete, combustível, horas do motorista e ajudante. Multiplica o número de retornos no Painel.")}<input type="number" min="0" step="0.01" id="custo" value="${Number(D.cad.custo_tentativa || 0)}" ${podeCfg ? "" : "disabled"}></label>
-      <label style="display:grid;gap:4px">Dias para considerar a carga sem retorno ${ii("Se um KINR051 já importado passou esse número de dias da saída da carga e ela não aparece nele, a carga é dada como entregue.")}<input type="number" min="0" max="30" id="folga" value="${M.folga}" ${podeCfg ? "" : "disabled"}></label>
+
       ${podeCfg ? '<p><button class="primary" id="salvaCfg">Salvar</button></p>' : ""}</div>
       ${pode ? `<div class="card"><h3>Colar uma lista</h3><p class="cap">Uma linha por motorista: <b>PLACA - KS07 - NOME</b> (ou só <b>PLACA - NOME</b>). A placa é conferida e o nome entra ao lado dela; quem já tinha nome é atualizado.</p>
         <textarea id="lista" rows="6" style="width:100%;font:13px ui-monospace,monospace;border:1px solid var(--rule);border-radius:9px;padding:8px;background:var(--sheet);color:var(--ink)" placeholder="EMO5810 - KS07 - GUSTAVO"></textarea>
         <p><button class="primary" id="cadLista">Cadastrar</button> <span class="muted" id="cadMsg"></span></p></div>` : ""}</div>
-    <div class="card"><h3>Motoristas (${Object.keys(D.cad.nomes || {}).length} com nome)</h3><p class="cap">Nome ao lado da placa. Sem nome aqui, vale o cadastro da Qualidade (placas). <span class="pill p-azul">nos dados</span> = a placa aparece nos envios do período.</p>
-      <div class="scroll"><table><thead><tr><th>Placa</th><th>Nome</th><th></th></tr></thead><tbody>${placas.map((pl) => `<tr><td><b>${esc(pl)}</b> ${naData.has(pl) ? '<span class="pill p-azul">nos dados</span>' : ""}</td><td><span class="nome-ed" data-pl="${esc(pl)}"><span>${esc(M.nomeDe(pl)) || '<span class="muted">—</span>'}</span>${pode ? '<button class="peq" title="Editar o nome">✎</button>' : ""}</span></td>
-        <td class="n">${pode && D.cad.nomes[pl] ? `<button class="peq" data-del="${esc(pl)}" title="Apagar o nome" aria-label="Apagar o nome de ${esc(pl)}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg></button>` : ""}</td></tr>`).join("") || '<tr><td class="muted">Nenhuma placa ainda.</td></tr>'}</tbody></table></div></div>`;
+    <div class="card"><h3>Motoristas (${Object.keys(D.cad.nomes || {}).length} com nome)</h3><p class="cap">Nome ao lado da placa. Sem nome aqui, vale o cadastro da Qualidade (placas). <span class="pill p-azul">nos dados</span> = a placa aparece nos envios do período. A lixeira apaga o motorista da lista; se a placa vier num relatório importado depois, ela volta.</p>
+      <div class="scroll"><table><thead><tr><th>Placa</th><th>Nome</th><th class="n">Cargas ${ii("Todas as cargas que a placa já levou, em todo o banco: DAI, mapas e status das cargas. Clique no número para ver as cargas e os clientes.")}</th><th></th></tr></thead><tbody>${placas.map((pl) => `<tr><td><b>${esc(pl)}</b> ${naData.has(pl) ? '<span class="pill p-azul">nos dados</span>' : ""}</td><td><span class="nome-ed" data-pl="${esc(pl)}"><span>${esc(M.nomeDe(pl)) || '<span class="muted">—</span>'}</span>${pode ? '<button class="peq" title="Editar o nome">✎</button>' : ""}</span></td>
+        <td class="n">${PLACAS ? (nC(pl) ? `<button class="peq" data-cg="${esc(pl)}" title="Ver as cargas e os clientes"><b>${nf(nC(pl))}</b></button>` : '<span class="muted">0</span>') : '<span class="muted">…</span>'}</td>
+        <td class="n">${pode ? `<button class="peq" data-del="${esc(pl)}" title="Apagar o motorista" aria-label="Apagar o motorista ${esc(pl)}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg></button>` : ""}</td></tr>`).join("") || '<tr><td class="muted">Nenhuma placa ainda.</td></tr>'}</tbody></table></div></div>`;
   $$(".nome-ed button", root).forEach((b) => b.onclick = () => editarNome(b.closest(".nome-ed"), () => telaCadastros(root)));
-  $$("[data-del]", root).forEach((b) => b.onclick = async () => { if (b.dataset.c !== "1") { b.dataset.c = "1"; b.style.color = "var(--bad)"; b.title = "Toque de novo para apagar"; return; }
-    try { await api("/api/retornos/nome", { method: "PUT", body: { placa: b.dataset.del, nome: "" } }); delete D.cad.nomes[b.dataset.del]; montar(); telaCadastros(root); toast("Nome apagado."); } catch (e) { toast(e.message, true); } });
+  $$("[data-cg]", root).forEach((b) => b.onclick = () => popCargasPlaca(b.dataset.cg));
+  $$("[data-del]", root).forEach((b) => b.onclick = async () => { if (b.dataset.c !== "1") { b.dataset.c = "1"; b.style.color = "var(--bad)"; b.title = "Toque de novo para apagar"; toast(`Toque de novo na lixeira para apagar ${b.dataset.del}.`); return; }
+    try { await api("/api/retornos/ocultar", { method: "PUT", body: { placa: b.dataset.del } }); delete D.cad.nomes[b.dataset.del]; (D.cad.ocultas ||= {})[b.dataset.del] = new Date().toISOString(); montar(); telaCadastros(root); toast("Motorista apagado. Se a placa vier num relatório novo, ele volta."); } catch (e) { toast(e.message, true); } });
   $("#cadLista") && ($("#cadLista").onclick = async () => {
     const nomes = lerListaMotoristas($("#lista").value); const n = Object.keys(nomes).length;
     if (!n) { $("#cadMsg").textContent = "Nenhuma linha no formato PLACA - NOME."; return; }
     try { const r = await api("/api/retornos/nomes", { method: "PUT", body: { nomes } }); Object.assign(D.cad.nomes, nomes); montar(); telaCadastros(root);
       toast(`${r.novos} cadastrados · ${r.alterados} atualizados · ${n - r.novos - r.alterados} já estavam iguais`); } catch (e) { toast(e.message, true); } });
-  $("#salvaCfg") && ($("#salvaCfg").onclick = async () => { try { const r = await api("/api/retornos/config", { method: "PUT", body: { custo_tentativa: +$("#custo").value || 0, dias_sem_retorno: +$("#folga").value || 0 } }); Object.assign(D.cad, r.cad); montar(); toast("Salvo."); } catch (e) { toast(e.message, true); } });
+  $("#salvaCfg") && ($("#salvaCfg").onclick = async () => { try { const r = await api("/api/retornos/config", { method: "PUT", body: { custo_tentativa: +$("#custo").value || 0 } }); Object.assign(D.cad, r.cad); montar(); toast("Salvo."); } catch (e) { toast(e.message, true); } });
 }
 
 // ══════════════════════════════════════════════════════════════════════
@@ -757,6 +828,7 @@ const FONTES = [
   ["dai", "DAI", "fDai", "100% das NF emitidas: tudo que saiu para entrega (carga, pedido, cliente, CEP, rota, caminhão, valor). É a base dos 100%."],
   ["rel", "Rel. Conf. Retorno Carga", "fRel", "Em <b>Entregas</b> › “Selecione a rotina de cadastro na lista abaixo” › <b>Rel. Conf. Retorno Carga</b>. Rotina <b>KINR051</b> · Módulo <b>OMS - Gestão de Distribuição</b>. Cada peça que voltou, com o Cod. Retorno e o armazém (01 sem avaria · AS análise)."],
   ["mapa", "Mapa de Entregas (PDF)", "fMapa", "O PDF da carga como saiu: sequência, NF, itens e as trocas com o protocolo. O PDF só traz o dia da <b>impressão</b>: o <b>dia da entrega</b> você informa ao importar."],
+  ["status", "Status das cargas (OMS)", "fStatus", "A lista de cargas do OMS com o Status e a <b>Dt. Ret. Carga</b>. Carga <b>EM ABERTO</b> sem data de retorno = <b>pendente de retorno</b>. A cada importação a lista é trocada pela nova: a carga que saiu da lista é dada como fechada. Pode importar a planilha ou <b>colar</b> as linhas copiadas do sistema."],
   ["sac", "Rel. Query - SAC Atendimento Geral", "fSac", "Aba <b>1-Aba - Principal</b>. Onde a troca nasce: protocolo, análise do fabricante (SOLICITAR ANALISE TECNICA) e geração da troca (GERAR TROCA…/REAGENDAR)."]];
 let RESUMO = null, ABERTA = null, BASE = {}; const RESULT = {};
 function telaImportar(root) {
@@ -767,6 +839,10 @@ function telaImportar(root) {
     <div class="solta" id="solta">ou arraste os arquivos aqui (o tipo é reconhecido pelo conteúdo)</div>
     <div id="progresso"></div><div id="base"></div>`;
   $$("[data-f]", root).forEach((b) => b.onclick = (e) => { e.stopPropagation(); $("#" + b.dataset.f).click(); });
+  $$("[data-colar]", root).forEach((b) => b.onclick = (e) => { e.stopPropagation();
+    pop("Colar o Status das cargas", "copie as linhas do OMS (com o cabeçalho) e cole aqui", `<div class="card"><textarea id="colado" rows="16" style="width:100%;font:13px ui-monospace,monospace;border:1px solid var(--rule);border-radius:9px;padding:8px;background:var(--sheet);color:var(--ink)" placeholder="Status	Cod. Carga	Veiculo	Motorista	Ponte de Entr.	Data	Dt. Ret. Carga"></textarea><p><button class="primary" id="enviaCol">Importar</button></p></div>`,
+      (el) => $("#enviaCol", el).onclick = async () => { try { const antes = RESUMO; await importarStatusTexto($("#colado", el).value, "colado"); fecharPop(); RESUMO = null; await carregar(); await carregarResumo();
+        RESULT.status = { ...FEITO.status, antes: antes?.status?.linhas || 0, depois: RESUMO?.status?.linhas || 0 }; delete FEITO.status; if (VISTA === "importar") { telaImportar($("#root")); ligarDicas($("#root")); } } catch (er) { toast(er.message, true); } }); });
   $$(".imp[data-fonte]", root).forEach((c) => c.onclick = (e) => { if (e.target.closest("button,.i")) return; ABERTA = ABERTA === c.dataset.fonte ? null : c.dataset.fonte; mostrarBase.rolou = null; telaImportar(root); ligarDicas(root); });
   const s = $("#solta"); s.ondragover = (e) => { e.preventDefault(); s.classList.add("alvo"); }; s.ondragleave = () => s.classList.remove("alvo");
   s.ondrop = (e) => { e.preventDefault(); s.classList.remove("alvo"); if (pode) importarArquivos([...e.dataTransfer.files]); };
@@ -779,6 +855,7 @@ function faltas(id) {
   const r = RESUMO?.[id]; if (!r) return [];
   const out = [], ontem = somaDias(hoje(), -1);
   let ref = ontem; if (new Date(ref + "T12:00:00").getDay() === 0) ref = somaDias(ref, -1);   // domingo não conta
+  if (id === "status") return !r.atualizado_em ? ["Nada importado ainda: sem ele, toda carga sem baixa no KINR051 fica pendente."] : r.atualizado_em.slice(0, 10) < hoje() ? [`A lista é de ${dhBR(r.atualizado_em)}: importe a de hoje para as pendências ficarem certas.`] : [];
   if (!r.linhas) return ["Nada importado ainda."];
   if (r.ultimo && r.ultimo < ref) out.push(`Falta dados a partir de <b>${dBR(somaDias(r.ultimo, 1))}</b> (último dia: ${dBR(r.ultimo)}).`);
   if (r.buracos?.length) out.push(`Dias sem dado no meio do período: ${diasTxt(r.buracos)}.`);
@@ -791,21 +868,22 @@ function cardFonte(id, nome, inp, info, pode) {
   const r = RESUMO?.[id] || {}; const ok = RESULT[id]; const f = RESUMO ? faltas(id) : [];
   return `<div class="imp" data-fonte="${id}" style="cursor:pointer;${ABERTA === id ? "outline:2px solid var(--ink);" : ""}">
     <b>${nome} ${ii(info)}</b><p>${id === "mapa" ? ".pdf" : ".xlsx"}</p>
-    ${RESUMO ? `<p><b style="font:600 20px 'IBM Plex Sans Condensed',sans-serif;color:var(--ink)">${nf(r.linhas)}</b> ${id === "mapa" ? "paradas" : "linhas"} · ${Object.keys(r.dias || {}).length} dia(s)${r.primeiro ? ` · ${dBR(r.primeiro)} a ${dBR(r.ultimo)}` : ""}</p>
+    ${RESUMO && id === "status" ? `<p><b style="font:600 20px 'IBM Plex Sans Condensed',sans-serif;color:var(--ink)">${nf(r.linhas)}</b> cargas EM ABERTO · ${nf(r.fechadas)} já fecharam</p>` : RESUMO ? `<p><b style="font:600 20px 'IBM Plex Sans Condensed',sans-serif;color:var(--ink)">${nf(r.linhas)}</b> ${id === "mapa" ? "paradas" : "linhas"} · ${Object.keys(r.dias || {}).length} dia(s)${r.primeiro ? ` · ${dBR(r.primeiro)} a ${dBR(r.ultimo)}` : ""}</p>` : ""}${RESUMO ? `
       <p>${r.atualizado_em ? `Atualizado em <b>${dhBR(r.atualizado_em)}</b> por <b>${esc(r.por || "—")}</b>` : "Nunca importado."}</p>` : '<p>Carregando…</p>'}
     ${ok ? `<div class="ok-c" style="display:block;white-space:normal;padding:6px 9px">✓ Importado: antes <b>${nf(ok.antes)}</b> → agora <b>${nf(ok.depois)}</b> (+${nf(ok.depois - ok.antes)}) · ${ok.novas} novas · ${ok.atualizadas} atualizadas · ${ok.iguais} iguais</div>` : ""}
     ${f.map((t) => `<div class="wa-c" style="display:block;white-space:normal;padding:6px 9px">${t}</div>`).join("")}
     <button class="primary" data-f="${inp}" ${pode ? "" : "disabled"}>Importar ${id === "mapa" ? "PDF" : "planilha"}</button>
+    ${id === "status" && pode ? '<button data-colar="1">Colar a lista</button>' : ""}
     <span class="muted" style="font-size:12px">${ABERTA === id ? "▲ base aberta abaixo" : "▼ toque para ver a base"}</span></div>`;
 }
-const NOME_F = { dai: "DAI", rel: "Rel. Conf. Retorno Carga", mapa: "Mapa de Entregas", sac: "Rel. Query - SAC" };
+const NOME_F = { status: "Status das cargas (OMS)", dai: "DAI", rel: "Rel. Conf. Retorno Carga", mapa: "Mapa de Entregas", sac: "Rel. Query - SAC" };
 const plano = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v && typeof v === "object" ? Object.entries(v).map(([a, b]) => `${a}:${b}`).join(" ") : v]));
 async function mostrarBase(id) {
   let box = $("#base"); if (!box) return;
   box.innerHTML = `<div class="card"><p class="cap">Carregando a base de ${NOME_F[id]}…</p></div>`;
   try { if (!BASE[id]) BASE[id] = (await api("/api/retornos/base/" + id)).linhas.map(plano); } catch (e) { box.innerHTML = `<div class="card">${esc(e.message)}</div>`; return; }
   box = $("#base"); if (!box || ABERTA !== id) return;   // a tela foi redesenhada enquanto carregava
-  const L = BASE[id], cols = [...new Set(L.slice(0, 300).flatMap((x) => Object.keys(x)))], podeX = NIV("importar") >= 4, r = RESUMO?.[id] || {};
+  const L = BASE[id], cols = [...new Set(L.slice(0, 300).flatMap((x) => Object.keys(x)))], podeX = NIV("importar") >= 4 && id !== "status", r = RESUMO?.[id] || {};
   box.innerHTML = `<div class="card"><div class="cab"><div><h2>Base: ${NOME_F[id]}</h2><p class="cap" style="margin:2px 0 0">${nf(L.length)} ${id === "mapa" ? "paradas" : "linhas"} no banco${r.primeiro ? `, de ${dBR(r.primeiro)} a ${dBR(r.ultimo)}` : ""}. A tabela mostra as 200 mais recentes; o Excel leva tudo.</p></div>
       <button class="primary" id="xls" ${L.length ? "" : "disabled"}>Exportar Excel (${nf(L.length)})</button></div>
     ${podeX ? `<div class="card" style="background:var(--bad-soft);border-color:transparent;box-shadow:none"><b>Apagar um período</b> ${ii("Apaga de vez do banco de dados: libera espaço e não tem como desfazer. Se precisar dos dados depois, exporte o Excel antes ou importe o relatório de novo.")}
@@ -822,17 +900,19 @@ async function mostrarBase(id) {
   ligarDicas(box); if (!mostrarBase.rolou || mostrarBase.rolou !== id) { mostrarBase.rolou = id; box.scrollIntoView({ behavior: "smooth", block: "start" }); }
 }
 const progresso = (t) => { const p = $("#progresso"); if (p) p.innerHTML = t ? `<p class="cap">${t}</p>` : ""; };
-["fMapa", "fRel", "fSac", "fDai"].forEach((id) => { $("#" + id).onchange = (e) => { const f = [...e.target.files]; e.target.value = ""; importarArquivos(f); }; });
+["fMapa", "fRel", "fSac", "fDai", "fStatus"].forEach((id) => { $("#" + id).onchange = (e) => { const f = [...e.target.files]; e.target.value = ""; importarArquivos(f); }; });
 const FEITO = {};
 async function importarArquivos(files) {
   if (!RESUMO) await carregarResumo();
   for (const f of files) {
     try {
       if (/\.pdf$/i.test(f.name)) { await importarMapa(f); continue; }
+      if (/\.(txt|csv)$/i.test(f.name)) { await importarStatusTexto(await f.text(), f.name); continue; }
       if (!window.XLSX) throw new Error("o leitor de planilhas não carregou (verifique a internet)");
       progresso(`Lendo ${esc(f.name)}…`);
       const wb = XLSX.read(await f.arrayBuffer(), { type: "array", cellDates: true });
       const [fonte, linhas] = reconhecer(wb);
+      if (fonte === "status") { await enviarStatus(linhas, f.name); continue; }
       let tot = { novas: 0, atualizadas: 0, iguais: 0, sem_data: 0 };
       for (let i = 0; i < linhas.length; i += 4000) {
         progresso(`Enviando ${esc(f.name)}: ${Math.min(i + 4000, linhas.length)} de ${linhas.length} linhas…`);
@@ -851,6 +931,7 @@ function reconhecer(wb) {
   for (const n of wb.SheetNames) {
     const rows = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null }); const cab = (rows[0] || []).map(norm);
     if (cab[0] === "PROTOCOLO" && cab.includes("OCORRENCIA")) return ["sac", lerSac(rows)];
+    if (cab.some((h) => h.startsWith("COD. CARGA")) && cab.some((h) => h.startsWith("DT. RET"))) return ["status", lerStatus(rows)];
     if (cab.includes("COD. RETORNO") && cab.includes("SEQUENCIA")) return ["rel", lerRel(rows)];
     if (cab[0] === "CARGA" && cab.some((h) => h.startsWith("PEDIDO")) && cab.some((h) => h.includes("CLIENTE"))) return ["dai", lerDai(rows)];
   }
@@ -876,6 +957,25 @@ function lerRel(rows) {
   }
   linhas.forEach((l) => Object.assign(l, meta[l.carga] || {}));
   return linhas;
+}
+/* Status das cargas (OMS): Status · Cod. Carga · Veiculo · Motorista · Ponte de Entr. · Data · Dt. Ret. Carga */
+function lerStatus(rows) {
+  const cab = rows[0].map((h) => norm(h)); const col = (re) => cab.findIndex((h) => re.test(h));
+  const C = { st: col(/T?ATUS$/), carga: col(/^COD\.? CARGA|^CARGA/), vei: col(/^VEIC/), mot: col(/^MOTOR/), pontos: col(/^PONT/), data: col(/^DATA$/), ret: col(/^DT\.? RET/) };
+  const t = (r, i) => i < 0 ? "" : String(r[i] ?? "").trim();
+  return rows.slice(1).filter((r) => /\d/.test(t(r, C.carga))).map((r) => ({ carga: pad(t(r, C.carga), 6), status: t(r, C.st) || "EM ABERTO", veiculo: t(r, C.vei), motorista: t(r, C.mot),
+    pontos: +t(r, C.pontos) || 0, data: isoDe(r[C.data] instanceof Date ? r[C.data] : t(r, C.data)), dtRet: isoDe(r[C.ret] instanceof Date ? r[C.ret] : t(r, C.ret)) }));
+}
+async function enviarStatus(linhas, arquivo) {
+  if (!linhas.length) throw new Error("nenhuma carga na lista");
+  const r = await api("/api/retornos/importar", { method: "POST", body: { fonte: "status", arquivo, linhas } });
+  toast(`Status das cargas: ${r.abertas} em aberto${r.fecharam ? ` · ${r.fecharam} fecharam desde a última` : ""}`);
+  FEITO.status = { novas: r.linhas, atualizadas: r.fecharam, iguais: 0 };
+}
+async function importarStatusTexto(txt, nome) {
+  const rows = String(txt || "").split(/\r?\n/).filter((l) => l.trim()).map((l) => l.split(/\t|;/));
+  if (rows.length < 2) throw new Error("cole o cabeçalho e as linhas");
+  await enviarStatus(lerStatus(rows), nome || "colado");
 }
 function lerSac(rows) {
   const cab = rows[0].map((h) => norm(h)); const col = (n, k = 1) => { let c = 0; for (let i = 0; i < cab.length; i++) if (cab[i] === n && ++c === k) return i; return -1; };
@@ -950,7 +1050,7 @@ $$("#pre button").forEach((b) => b.onclick = () => { const h = hoje(), d = new D
   PER.pre = b.dataset.p; periodo(); guardar(); carregar(); });
 ["de", "ate"].forEach((id) => { $("#" + id).onchange = () => { PER.de = $("#de").value || PER.de; PER.ate = $("#ate").value || PER.ate; PER.pre = ""; periodo(); guardar(); carregar(); }; });
 async function carregar() {
-  try { D = await api(`/api/retornos/dados?de=${PER.de}&ate=${PER.ate}`); D.cad.nomes = D.cad.nomes || {}; D.cad.baixas = D.cad.baixas || {}; D.cad.conferencias = D.cad.conferencias || {}; montar(); }
+  PLACAS = null; try { D = await api(`/api/retornos/dados?de=${PER.de}&ate=${PER.ate}`); D.cad.nomes = D.cad.nomes || {}; D.cad.baixas = D.cad.baixas || {}; D.cad.conferencias = D.cad.conferencias || {}; montar(); }
   catch (e) { if (e.message !== "sessão expirada") $("#root").innerHTML = `<div class="vazio">Não consegui carregar: ${esc(e.message)}</div>`; return; }
   desenhar();
 }

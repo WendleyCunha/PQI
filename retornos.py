@@ -44,6 +44,7 @@ H: dict = {}
 TRAVA = threading.RLock()
 LOTES: dict = {}          # id → {"fonte","dia","linhas"|"mapa","atualizado_em","por"}
 CAD: dict = {}
+STATUS: dict = {}         # Status das cargas (OMS): a foto mais recente das cargas EM ABERTO + as que já fecharam
 _ESTADO = {"carregado": False}
 
 
@@ -100,7 +101,14 @@ def _carregar() -> None:
                              "arquivo": d.get("arquivo"), **({"mapa": corpo} if d.get("fonte") == "mapa" else {"linhas": corpo or {}})}
         cad = dict(fs_listar(COL_CAD)).get("cad") or {}
         CAD.clear()
-        CAD.update({"nomes": cad.get("nomes") or {}, "baixas": cad.get("baixas") or {}, "conferencias": cad.get("conferencias") or {},
+        st = dict(fs_listar(COL_CAD)).get("status") or {}
+        STATUS.clear()
+        try:
+            STATUS.update(descompactar(st["gz"]) if st.get("gz") else {})
+        except Exception:  # noqa: BLE001
+            pass
+        STATUS.setdefault("cargas", {}); STATUS.setdefault("fechadas", {})
+        CAD.update({"nomes": cad.get("nomes") or {}, "baixas": cad.get("baixas") or {}, "conferencias": cad.get("conferencias") or {}, "baixas_cli": cad.get("baixas_cli") or {}, "ocultas": cad.get("ocultas") or {},
                     "custo_tentativa": float(cad.get("custo_tentativa") or 0), "dias_sem_retorno": int(cad.get("dias_sem_retorno") if cad.get("dias_sem_retorno") is not None else 1)})
         _ESTADO["carregado"] = True
 
@@ -114,6 +122,50 @@ def _gravar_lote(doc_id: str) -> None:
 
 def _gravar_cad() -> None:
     fs_set(COL_CAD, "cad", dict(CAD))
+
+
+def _gravar_status() -> None:
+    fs_set(COL_CAD, "status", {"gz": compactar(STATUS), "importado_em": STATUS.get("importado_em"), "por": STATUS.get("por")})
+
+
+ABERTO_RE = re.compile(r"ABERT|PENDENT|CARREG|ROTA", re.I)
+
+
+def importar_status(linhas: list, arquivo: str, por: str) -> dict:
+    """Status das cargas (OMS). Carga EM ABERTO sem data de retorno = pendente de retorno.
+    A carga que estava em aberto e saiu da lista (ou voltou com Dt. Ret. Carga) é dada como fechada."""
+    _carregar()
+    novas = {}
+    for bruta in linhas:
+        if not isinstance(bruta, dict):
+            continue
+        l = limpar(bruta)
+        c = re.sub(r"\D", "", str(l.get("carga") or "")).zfill(6)
+        if c.strip("0") == "":
+            continue
+        novas[c] = {k: l.get(k) for k in ("status", "veiculo", "motorista", "pontos", "data", "dtRet")}
+    if not novas:
+        raise HTTPException(400, "Nenhuma carga na lista.")
+    with TRAVA:
+        hoje_ = agora()[:10]
+        aberta = lambda x: not dia_ok(x.get("dtRet")) and ABERTO_RE.search(str(x.get("status") or "EM ABERTO"))
+        antes = {c for c, x in STATUS["cargas"].items() if aberta(x)}
+        agora_abertas = {c for c, x in novas.items() if aberta(x)}
+        fechou = 0
+        for c in antes - agora_abertas:
+            if c not in STATUS["fechadas"]:
+                STATUS["fechadas"][c] = {"em": hoje_, "dtRet": (novas.get(c) or {}).get("dtRet")}
+                fechou += 1
+        for c, x in novas.items():
+            if not aberta(x):
+                STATUS["fechadas"][c] = {"em": hoje_, "dtRet": x.get("dtRet")}
+            else:
+                STATUS["fechadas"].pop(c, None)
+        STATUS["cargas"] = {c: x for c, x in novas.items() if aberta(x)}
+        datas = sorted(x.get("data") for x in novas.values() if dia_ok(x.get("data")))
+        STATUS.update(importado_em=agora(), por=por, arquivo=arquivo[:120], ate=hoje_, desde=datas[0] if datas else None)
+        _gravar_status()
+    return {"abertas": len(agora_abertas), "fecharam": fechou, "linhas": len(novas)}
 
 
 # ─── permissão ───────────────────────────────────────────────────────────
@@ -234,6 +286,7 @@ def dados(de: str, ate: str) -> dict:
             else:
                 out[f].extend(l["linhas"].values())
         out["cad"] = json.loads(json.dumps(CAD))
+        out["status"] = json.loads(json.dumps(STATUS))
     out["nomes_qualidade"] = _nomes_qualidade()
     out["baixadas_qualidade"] = _baixadas_qualidade(de, ate)
     out["periodo"] = {"de": de, "ate": ate}
@@ -300,6 +353,8 @@ async def r_importar(request: Request):
     fonte = str(b.get("fonte") or "")
     if fonte == "mapa":
         return importar_mapa(b.get("mapa") or {}, quem(request)["nome"], bool(b.get("substituir")))
+    if fonte == "status":
+        return importar_status(b.get("linhas") or [], str(b.get("arquivo") or ""), quem(request)["nome"])
     linhas = b.get("linhas")
     if not isinstance(linhas, list) or not linhas:
         raise HTTPException(400, "Nenhuma linha recebida.")
@@ -347,6 +402,8 @@ def resumo() -> dict:
     # retorno faltando: dias com DAI depois do último KINR051
     ult_rel = out["rel"]["ultimo"] or ""
     out["rel"]["dias_sem"] = [d for d in sorted(cargas_dai) if d > ult_rel][-60:]
+    out["status"] = {"linhas": len(STATUS.get("cargas") or {}), "fechadas": len(STATUS.get("fechadas") or {}), "atualizado_em": STATUS.get("importado_em"),
+                     "por": STATUS.get("por"), "arquivo": STATUS.get("arquivo"), "desde": STATUS.get("desde"), "dias": {}, "buracos": []}
     return out
 
 
@@ -354,6 +411,8 @@ def base(fonte: str) -> list:
     """A base completa de um relatório (para ver e exportar)."""
     _carregar()
     with TRAVA:
+        if fonte == "status":
+            return sorted([{"carga": c, **x, "situacao": "EM ABERTO"} for c, x in (STATUS.get("cargas") or {}).items()], key=lambda x: (str(x.get("data") or ""), x["carga"]))
         if fonte == "mapa":
             linhas = []
             for l in LOTES.values():
@@ -384,6 +443,75 @@ def apagar_periodo(fonte: str, de: str, ate: str) -> dict:
     return {"dias": len(alvo), "linhas": n}
 
 
+def _placa(v) -> str:
+    return re.sub(r"[^A-Z0-9]", "", str(v or "").upper())[:10]
+
+
+def cargas_por_placa() -> dict:
+    """Toda carga que cada placa já levou (DAI + Mapa; Status das cargas só quando o veículo vem como placa), em todo o banco."""
+    _carregar()
+    out: dict = {}
+    visto: dict = {}
+    def soma(pl, carga, dia, cli=None, em=None):
+        pl = _placa(pl)
+        if not pl or not carga:
+            return
+        if em and str(em) > visto.get(pl, ""):
+            visto[pl] = str(em)
+        c = out.setdefault(pl, {}).setdefault(str(carga).zfill(6), {"data": dia, "clientes": {}})
+        if dia and (not c["data"] or dia < c["data"]):
+            c["data"] = dia
+        if cli:
+            c["clientes"].setdefault(cli["cli"], cli)
+    with TRAVA:
+        for l in LOTES.values():
+            if l.get("fonte") == "dai":
+                for x in l["linhas"].values():
+                    soma(x.get("placa"), x.get("carga"), x.get("data"), {"cli": x.get("cli"), "nome": x.get("nome"), "pedido": x.get("pedido"), "cep": x.get("cep"), "bairro": x.get("bairro")}, l.get("atualizado_em"))
+            elif l.get("fonte") == "mapa":
+                m = l["mapa"]
+                for p in m.get("paradas", []):
+                    pl = ((m.get("cargas") or {}).get(p.get("carga")) or {}).get("placa")
+                    soma(pl, p.get("carga"), m.get("entrega"), {"cli": p.get("cliente"), "nome": p.get("nome"), "pedido": p.get("pv"), "cep": p.get("cep"), "bairro": p.get("bairro")}, l.get("atualizado_em"))
+        for c, x in (STATUS.get("cargas") or {}).items():
+            if re.search(r"[A-Za-z]", str(x.get("veiculo") or "")):  # no OMS o "Veiculo" costuma ser um código (00000101), não a placa
+                soma(x.get("veiculo"), c, x.get("data"), None, STATUS.get("importado_em"))
+    out["_visto"] = visto
+    return out
+
+
+@router.get("/placas")
+def r_placas(request: Request):
+    exigir(request, ["cadastros", "motoristas"], 1, "Ver os motoristas")
+    t = cargas_por_placa()
+    visto = t.pop("_visto")
+    return {"placas": {pl: {"n": len(cs), "visto": visto.get(pl)} for pl, cs in t.items()}}
+
+
+@router.get("/placa/{placa}")
+def r_placa(placa: str, request: Request):
+    exigir(request, ["cadastros", "motoristas"], 1, "Ver as cargas do motorista")
+    pl = _placa(placa)
+    cs = (cargas_por_placa().get(pl) or {}) if pl != "_VISTO" else {}
+    return {"cargas": sorted([{"carga": c, "data": x["data"], "clientes": list(x["clientes"].values())} for c, x in cs.items()], key=lambda x: (str(x["data"] or ""), x["carga"]), reverse=True)}
+
+
+@router.put("/ocultar")
+async def r_ocultar(request: Request):
+    """Apaga o motorista do cadastro (o nome sai e a placa some da lista). Se a placa vier num relatório importado depois, volta."""
+    exigir(request, "cadastros", 2, "Apagar o motorista")
+    b = await request.json()
+    pl = _placa(b.get("placa"))
+    if not pl:
+        raise HTTPException(400, "Placa vazia.")
+    _carregar()
+    with TRAVA:
+        CAD["nomes"].pop(pl, None)
+        CAD.setdefault("ocultas", {})[pl] = agora()
+        _gravar_cad()
+    return {"ok": True}
+
+
 @router.get("/resumo")
 def r_resumo(request: Request):
     exigir(request, ["importar", "cadastros"], 1, "Ver os arquivos importados")
@@ -393,7 +521,7 @@ def r_resumo(request: Request):
 @router.get("/base/{fonte}")
 def r_base(fonte: str, request: Request):
     exigir(request, ["importar", "cadastros"], 1, "Ver a base")
-    if fonte not in ("dai", "rel", "sac", "mapa"):
+    if fonte not in ("dai", "rel", "sac", "mapa", "status"):
         raise HTTPException(404, "Relatório desconhecido.")
     corpo = json.dumps({"linhas": base(fonte)}, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     if "gzip" in (request.headers.get("accept-encoding") or ""):
@@ -433,6 +561,7 @@ async def r_nome(request: Request):
         nome = re.sub(r"\s+", " ", str(b.get("nome") or "")).strip()[:60]
         if nome:
             CAD["nomes"][placa] = nome
+            CAD.setdefault("ocultas", {}).pop(placa, None)
         else:
             CAD["nomes"].pop(placa, None)
         _gravar_cad()
@@ -461,6 +590,7 @@ async def r_nomes(request: Request):
                     CAD["nomes"].pop(placa, None); apagados += 1
             elif ant != nome:
                 CAD["nomes"][placa] = nome
+                CAD.setdefault("ocultas", {}).pop(placa, None)
                 novos += ant is None; mudou += ant is not None
         _gravar_cad()
     return {"ok": True, "novos": novos, "alterados": mudou, "apagados": apagados}
@@ -483,6 +613,30 @@ async def r_baixa(request: Request):
                 CAD["baixas"].pop(c, None)
         _gravar_cad()
     return {"ok": True, "cargas": cargas}
+
+
+@router.put("/baixa-cliente")
+async def r_baixa_cliente(request: Request):
+    """Baixa manual de um cliente da carga: entregue, ou voltou (com o Cod. Retorno). st=null desfaz."""
+    exigir(request, ["pendentes", "retornos"], 2, "Dar baixa no cliente")
+    b = await request.json()
+    itens = b.get("itens") if isinstance(b.get("itens"), list) else [b]
+    _carregar()
+    q = quem(request)
+    with TRAVA:
+        for x in itens[:500]:
+            c = re.sub(r"\D", "", str(x.get("carga") or "")).zfill(6)
+            cli = re.sub(r"[^A-Z0-9]", "", str(x.get("cli") or "").upper())[:12]
+            if c.strip("0") == "" or not cli:
+                continue
+            k = c + "|" + cli
+            st = x.get("st")
+            if st in ("entregue", "retorno"):
+                CAD["baixas_cli"][k] = {"st": st, "motivo": str(x.get("motivo") or "")[:60] if st == "retorno" else "", "por": q["nome"], "em": agora()}
+            else:
+                CAD["baixas_cli"].pop(k, None)
+        _gravar_cad()
+    return {"ok": True}
 
 
 @router.put("/conferencia")

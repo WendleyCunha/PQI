@@ -117,6 +117,30 @@ ok(len(cli.get("/api/retornos/base/dai").json()["linhas"]) == 4 and cli.get("/ap
 r = cli.delete("/api/retornos/periodo/dai?de=2026-12-08&ate=2026-12-08").json()
 ok(r == {"dias": 1, "linhas": 1} and "dai_2026-12-08" not in BANCO["ret_lotes"], "apagar período: some do banco")
 
+print("Status das cargas e baixa por cliente")
+r = cli.post("/api/retornos/importar", json={"fonte": "status", "linhas": [{"carga": "68983", "status": "EM ABERTO", "data": "2026-11-17", "dtRet": ""}, {"carga": "069004", "status": "EM ABERTO", "data": "2026-11-18"}]}).json()
+ok(r["abertas"] == 2, "status: 2 cargas em aberto")
+r = cli.post("/api/retornos/importar", json={"fonte": "status", "linhas": [{"carga": "069004", "status": "EM ABERTO", "data": "2026-11-18"}]}).json()
+ok(r["abertas"] == 1 and r["fecharam"] == 1, "a que saiu da lista é dada como fechada")
+cli.put("/api/retornos/baixa-cliente", json={"carga": "69004", "cli": "922ecn", "st": "retorno", "motivo": "04-CLIENTE AUSENTE"})
+recarregar()
+d = cli.get("/api/retornos/dados").json()
+ok(list(d["status"]["cargas"]) == ["069004"] and "068983" in d["status"]["fechadas"], "status volta do banco (abertas e fechadas)")
+ok(d["cad"]["baixas_cli"]["069004|922ECN"]["motivo"] == "04-CLIENTE AUSENTE", "baixa manual do cliente com o código")
+
+print("Motoristas: cargas por placa e apagar")
+pl = cli.get("/api/retornos/placas").json()["placas"]
+alg = next(k for k, v in pl.items() if v["n"] > 0)
+det = cli.get(f"/api/retornos/placa/{alg}").json()["cargas"]
+ok(len(det) == pl[alg]["n"] and pl[alg]["visto"], "placa: total de cargas = detalhe, com data do último import")
+ok(any(c["clientes"] for c in det), "placa: clientes dentro da carga")
+cli.put("/api/retornos/nome", json={"placa": alg, "nome": "TESTE"})
+cli.put("/api/retornos/ocultar", json={"placa": alg})
+d = cli.get("/api/retornos/dados").json()["cad"]
+ok(alg not in d["nomes"] and alg in d["ocultas"], "apagar motorista: some o nome e a placa fica oculta")
+cli.put("/api/retornos/nome", json={"placa": alg, "nome": "VOLTOU"})
+ok(alg not in cli.get("/api/retornos/dados").json()["cad"]["ocultas"], "dar nome de novo tira da lista de ocultas")
+
 print("Permissão")
 NIVEL["v"] = 1
 ok(cli.get("/api/retornos/dados").status_code == 200, "Visualizar: vê")
