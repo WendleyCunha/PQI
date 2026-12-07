@@ -107,6 +107,16 @@ ok(r["novos"] == 2 and r["alterados"] == 0, "lista: 2 novos, 1 igual")
 r = cli.put("/api/retornos/nomes", json={"nomes": {"EMO5810": ""}}).json()
 ok(r["apagados"] == 1 and "EMO5810" not in cli.get("/api/retornos/dados").json()["cad"]["nomes"], "nome vazio apaga")
 
+print("Resumo, base e apagar por período")
+cli.post("/api/retornos/importar", json={"fonte": "dai", "linhas": [{"carga": "069700", "pedido": "9", "data": "2026-12-08", "cli": "Z"}]})
+rz = cli.get("/api/retornos/resumo").json()
+ok(rz["dai"]["linhas"] == 4 and rz["dai"]["por"] == "Ana" and rz["dai"]["ultimo"] == "2026-12-08", "resumo: total, quem e último dia")
+ok("2026-12-07" in rz["dai"]["buracos"], "resumo: dia útil sem DAI aparece como buraco")
+ok(any("069700" in f["cargas"] for f in rz["mapa"]["falta_cargas"]), "resumo: carga do DAI sem mapa = mapa faltando")
+ok(len(cli.get("/api/retornos/base/dai").json()["linhas"]) == 4 and cli.get("/api/retornos/base/mapa").json()["linhas"][0]["placa"] == "ARX-8E61", "base completa (DAI e mapa achatado)")
+r = cli.delete("/api/retornos/periodo/dai?de=2026-12-08&ate=2026-12-08").json()
+ok(r == {"dias": 1, "linhas": 1} and "dai_2026-12-08" not in BANCO["ret_lotes"], "apagar período: some do banco")
+
 print("Permissão")
 NIVEL["v"] = 1
 ok(cli.get("/api/retornos/dados").status_code == 200, "Visualizar: vê")

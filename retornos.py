@@ -308,6 +308,107 @@ async def r_importar(request: Request):
     return importar_linhas(fonte, linhas, str(b.get("arquivo") or ""), quem(request)["nome"])
 
 
+def resumo() -> dict:
+    """Por relatório: total, dias com dado, última atualização (quando e quem) e o que parece faltar."""
+    _carregar()
+    out = {f: {"linhas": 0, "dias": {}, "atualizado_em": None, "por": None, "arquivo": None} for f in ("dai", "rel", "mapa", "sac")}
+    cargas_dai, cargas_mapa = {}, set()
+    with TRAVA:
+        for l in LOTES.values():
+            f = l.get("fonte")
+            if f not in out:
+                continue
+            n = len(l["mapa"].get("paradas", [])) if f == "mapa" else len(l["linhas"])
+            o = out[f]
+            o["linhas"] += n
+            o["dias"][l["dia"]] = o["dias"].get(l["dia"], 0) + n
+            if (l.get("atualizado_em") or "") > (o["atualizado_em"] or ""):
+                o.update(atualizado_em=l.get("atualizado_em"), por=l.get("por"), arquivo=l.get("arquivo"))
+            if f == "dai":
+                for x in l["linhas"].values():
+                    cargas_dai.setdefault(l["dia"], set()).add(str(x.get("carga") or ""))
+            if f == "mapa":
+                cargas_mapa.update(str(k).zfill(6) for k in (l["mapa"].get("cargas") or {}))
+    for f, o in out.items():
+        dias = sorted(o["dias"])
+        o["primeiro"], o["ultimo"] = (dias[0], dias[-1]) if dias else (None, None)
+        # dias úteis (seg–sáb) sem nenhum dado entre o primeiro e o último
+        buracos = []
+        if dias:
+            d, fim = date.fromisoformat(dias[0]), date.fromisoformat(dias[-1])
+            while d <= fim:
+                if d.weekday() < 6 and d.isoformat() not in o["dias"]:
+                    buracos.append(d.isoformat())
+                d += timedelta(days=1)
+        o["buracos"] = buracos[-60:]
+    # mapa faltando: cargas do DAI sem Mapa de Entregas importado
+    falta = [{"dia": d, "cargas": sorted(c - cargas_mapa)} for d, c in sorted(cargas_dai.items()) if c - cargas_mapa]
+    out["mapa"]["falta_cargas"] = falta[-60:]
+    # retorno faltando: dias com DAI depois do último KINR051
+    ult_rel = out["rel"]["ultimo"] or ""
+    out["rel"]["dias_sem"] = [d for d in sorted(cargas_dai) if d > ult_rel][-60:]
+    return out
+
+
+def base(fonte: str) -> list:
+    """A base completa de um relatório (para ver e exportar)."""
+    _carregar()
+    with TRAVA:
+        if fonte == "mapa":
+            linhas = []
+            for l in LOTES.values():
+                if l.get("fonte") != "mapa":
+                    continue
+                m = l["mapa"]
+                for p in m.get("paradas", []):
+                    c = (m.get("cargas") or {}).get(p.get("carga")) or {}
+                    linhas.append({"entrega": m.get("entrega"), "impresso": f"{m.get('emissao')} {m.get('hora')}", "carga": p.get("carga"), "placa": c.get("placa"), "transportadora": c.get("motorista"),
+                                   "seq": p.get("seq"), "tipo": p.get("classe"), "pv": p.get("pv"), "nf": p.get("nf"), "pv_retira": p.get("pvRetira"), "nf_troca": p.get("nfTroca"),
+                                   "cliente": p.get("cliente"), "nome": p.get("nome"), "endereco": p.get("endereco"), "bairro": p.get("bairro"), "municipio": p.get("mun"), "cep": p.get("cep"),
+                                   "periodo": p.get("periodo"), "origem": p.get("origem"), "protocolo": p.get("protocolo"), "motivo_troca": p.get("motivoTroca"),
+                                   "itens": " | ".join(f"{i.get('q')}x {i.get('d')}" for i in p.get("itens") or []), "retirar": " | ".join(f"{i.get('q')}x {i.get('d')}" for i in p.get("retirar") or [])})
+            return sorted(linhas, key=lambda x: (x["entrega"] or "", x["carga"] or "", x["seq"] or ""))
+        linhas = [r for l in LOTES.values() if l.get("fonte") == fonte for r in l["linhas"].values()]
+    return sorted(linhas, key=lambda x: str(x.get("data") or ""))
+
+
+def apagar_periodo(fonte: str, de: str, ate: str) -> dict:
+    """Apaga de vez (o documento sai do Firestore e libera espaço) os dias do período."""
+    _carregar()
+    with TRAVA:
+        alvo = [i for i, l in LOTES.items() if l.get("fonte") == fonte and de <= (l.get("dia") or "") <= ate]
+        n = sum(len(LOTES[i]["mapa"].get("paradas", [])) if fonte == "mapa" else len(LOTES[i]["linhas"]) for i in alvo)
+        for i in alvo:
+            fs_del(COL_LOTES, i)
+            del LOTES[i]
+    return {"dias": len(alvo), "linhas": n}
+
+
+@router.get("/resumo")
+def r_resumo(request: Request):
+    exigir(request, ["importar", "cadastros"], 1, "Ver os arquivos importados")
+    return resumo()
+
+
+@router.get("/base/{fonte}")
+def r_base(fonte: str, request: Request):
+    exigir(request, ["importar", "cadastros"], 1, "Ver a base")
+    if fonte not in ("dai", "rel", "sac", "mapa"):
+        raise HTTPException(404, "Relatório desconhecido.")
+    corpo = json.dumps({"linhas": base(fonte)}, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    if "gzip" in (request.headers.get("accept-encoding") or ""):
+        return Response(gzip.compress(corpo, 5), media_type="application/json", headers={"Content-Encoding": "gzip", "Cache-Control": "no-store"})
+    return Response(corpo, media_type="application/json", headers={"Cache-Control": "no-store"})
+
+
+@router.delete("/periodo/{fonte}")
+def r_apagar_periodo(fonte: str, request: Request, de: str = "", ate: str = ""):
+    exigir(request, "importar", 4, "Excluir dados importados")
+    if fonte not in ("dai", "rel", "sac", "mapa") or not dia_ok(de) or not dia_ok(ate) or de > ate:
+        raise HTTPException(400, "Informe o relatório e o período (de / até).")
+    return apagar_periodo(fonte, de, ate)
+
+
 @router.delete("/lotes/{doc_id}")
 def r_apagar_lote(doc_id: str, request: Request):
     exigir(request, "importar", 4, "Excluir dados importados")

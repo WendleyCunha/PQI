@@ -758,31 +758,74 @@ const FONTES = [
   ["rel", "Rel. Conf. Retorno Carga", "fRel", "Em <b>Entregas</b> › “Selecione a rotina de cadastro na lista abaixo” › <b>Rel. Conf. Retorno Carga</b>. Rotina <b>KINR051</b> · Módulo <b>OMS - Gestão de Distribuição</b>. Cada peça que voltou, com o Cod. Retorno e o armazém (01 sem avaria · AS análise)."],
   ["mapa", "Mapa de Entregas (PDF)", "fMapa", "O PDF da carga como saiu: sequência, NF, itens e as trocas com o protocolo. O PDF só traz o dia da <b>impressão</b>: o <b>dia da entrega</b> você informa ao importar."],
   ["sac", "Rel. Query - SAC Atendimento Geral", "fSac", "Aba <b>1-Aba - Principal</b>. Onde a troca nasce: protocolo, análise do fabricante (SOLICITAR ANALISE TECNICA) e geração da troca (GERAR TROCA…/REAGENDAR)."]];
+let RESUMO = null, ABERTA = null, BASE = {}; const RESULT = {};
 function telaImportar(root) {
   const pode = NIV("importar") >= 2;
-  root.innerHTML = `<div class="cab"><div><h1>Importar relatórios</h1><p class="cap">Pode subir o mesmo período mais de uma vez: o que já existe é <b>atualizado</b>, só o que é novo entra. Não precisa filtrar a planilha antes.</p></div></div>
+  root.innerHTML = `<div class="cab"><div><h1>Importar relatórios</h1><p class="cap">Pode subir o mesmo período mais de uma vez: o que já existe é <b>atualizado</b>, só o que é novo entra. Não precisa filtrar a planilha antes. Toque num card para ver a base completa, exportar em Excel ou apagar um período.</p></div></div>
     ${pode ? "" : '<div class="card">Seu acesso aqui é só de consulta.</div>'}
-    <div class="imp-grid">${FONTES.map(([id, nome, inp, info]) => `<div class="imp"><b>${nome} ${ii(info)}</b><p>${id === "mapa" ? ".pdf" : ".xlsx"}</p><button class="primary" data-f="${inp}" ${pode ? "" : "disabled"}>Importar ${id === "mapa" ? "PDF" : "planilha"}</button></div>`).join("")}</div>
+    <div class="imp-grid" id="cards">${FONTES.map(([id, nome, inp, info]) => cardFonte(id, nome, inp, info, pode)).join("")}</div>
     <div class="solta" id="solta">ou arraste os arquivos aqui (o tipo é reconhecido pelo conteúdo)</div>
-    <div id="progresso"></div>
-    <div class="card" style="margin-top:16px"><h3>O que já foi importado</h3><div id="lotes" class="muted">Carregando…</div></div>`;
-  $$("[data-f]", root).forEach((b) => b.onclick = () => $("#" + b.dataset.f).click());
+    <div id="progresso"></div><div id="base"></div>`;
+  $$("[data-f]", root).forEach((b) => b.onclick = (e) => { e.stopPropagation(); $("#" + b.dataset.f).click(); });
+  $$(".imp[data-fonte]", root).forEach((c) => c.onclick = (e) => { if (e.target.closest("button,.i")) return; ABERTA = ABERTA === c.dataset.fonte ? null : c.dataset.fonte; mostrarBase.rolou = null; telaImportar(root); ligarDicas(root); });
   const s = $("#solta"); s.ondragover = (e) => { e.preventDefault(); s.classList.add("alvo"); }; s.ondragleave = () => s.classList.remove("alvo");
   s.ondrop = (e) => { e.preventDefault(); s.classList.remove("alvo"); if (pode) importarArquivos([...e.dataTransfer.files]); };
-  listarLotes();
+  if (!RESUMO) carregarResumo(); else if (ABERTA) mostrarBase(ABERTA);
 }
-async function listarLotes() {
-  const box = $("#lotes"); if (!box) return;
-  try { const { lotes } = await api("/api/retornos/lotes"); const podeX = NIV("importar") >= 4;
-    const nome = { dai: "DAI", rel: "KINR051", sac: "SAC", mapa: "Mapa" };
-    box.innerHTML = lotes.length ? `<div class="scroll"><table><thead><tr><th>Dia</th><th>Relatório</th><th class="n">Linhas</th><th>Arquivo</th><th>Atualizado</th><th></th></tr></thead><tbody>
-      ${lotes.slice(0, 400).map((l) => `<tr><td>${dBR(l.dia)} ${dSem(l.dia)}</td><td>${nome[l.fonte] || esc(l.fonte)}</td><td class="n">${l.n}</td><td class="muted">${esc(l.arquivo || "")}</td><td class="muted">${esc(l.por || "")} ${l.atualizado_em ? dBR(l.atualizado_em) : ""}</td><td class="n">${podeX ? `<button class="peq" data-x="${esc(l.id)}">Excluir</button>` : ""}</td></tr>`).join("")}</tbody></table></div>` : "Nada ainda.";
-    $$("[data-x]", box).forEach((b) => b.onclick = async () => { if (b.dataset.c !== "1") { b.dataset.c = "1"; b.textContent = "Confirmar"; return; } try { await api("/api/retornos/lotes/" + encodeURIComponent(b.dataset.x), { method: "DELETE" }); await carregar(); listarLotes(); } catch (e) { toast(e.message, true); } });
-  } catch (e) { box.textContent = e.message; }
+async function carregarResumo() { try { RESUMO = await api("/api/retornos/resumo"); if (VISTA === "importar") telaImportar($("#root")), ligarDicas($("#root")); } catch (e) { toast(e.message, true); } }
+const dhBR = (s) => s ? new Date(s).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+function diasTxt(ds, max = 8) { return ds.slice(-max).map((d) => dBR(d).slice(0, 5)).join(", ") + (ds.length > max ? ` e mais ${ds.length - max}` : ""); }
+function faltas(id) {
+  const r = RESUMO?.[id]; if (!r) return [];
+  const out = [], ontem = somaDias(hoje(), -1);
+  let ref = ontem; if (new Date(ref + "T12:00:00").getDay() === 0) ref = somaDias(ref, -1);   // domingo não conta
+  if (!r.linhas) return ["Nada importado ainda."];
+  if (r.ultimo && r.ultimo < ref) out.push(`Falta dados a partir de <b>${dBR(somaDias(r.ultimo, 1))}</b> (último dia: ${dBR(r.ultimo)}).`);
+  if (r.buracos?.length) out.push(`Dias sem dado no meio do período: ${diasTxt(r.buracos)}.`);
+  if (id === "mapa" && r.falta_cargas?.length) { const n = r.falta_cargas.reduce((a, f) => a + f.cargas.length, 0);
+    out.push(`Possivelmente tem <b>MAPA FALTANDO</b>: ${n} carga(s) do DAI sem Mapa de Entregas — ${r.falta_cargas.slice(-6).map((f) => `${dBR(f.dia).slice(0, 5)}: ${f.cargas.slice(0, 6).join(", ")}${f.cargas.length > 6 ? "…" : ""}`).join(" · ")}.`); }
+  if (id === "rel" && r.dias_sem?.length) out.push(`Há DAI de ${diasTxt(r.dias_sem)} e nenhum retorno depois de ${dBR(r.ultimo) || "—"}: importe o KINR051 desses dias.`);
+  return out;
+}
+function cardFonte(id, nome, inp, info, pode) {
+  const r = RESUMO?.[id] || {}; const ok = RESULT[id]; const f = RESUMO ? faltas(id) : [];
+  return `<div class="imp" data-fonte="${id}" style="cursor:pointer;${ABERTA === id ? "outline:2px solid var(--ink);" : ""}">
+    <b>${nome} ${ii(info)}</b><p>${id === "mapa" ? ".pdf" : ".xlsx"}</p>
+    ${RESUMO ? `<p><b style="font:600 20px 'IBM Plex Sans Condensed',sans-serif;color:var(--ink)">${nf(r.linhas)}</b> ${id === "mapa" ? "paradas" : "linhas"} · ${Object.keys(r.dias || {}).length} dia(s)${r.primeiro ? ` · ${dBR(r.primeiro)} a ${dBR(r.ultimo)}` : ""}</p>
+      <p>${r.atualizado_em ? `Atualizado em <b>${dhBR(r.atualizado_em)}</b> por <b>${esc(r.por || "—")}</b>` : "Nunca importado."}</p>` : '<p>Carregando…</p>'}
+    ${ok ? `<div class="ok-c" style="display:block;white-space:normal;padding:6px 9px">✓ Importado: antes <b>${nf(ok.antes)}</b> → agora <b>${nf(ok.depois)}</b> (+${nf(ok.depois - ok.antes)}) · ${ok.novas} novas · ${ok.atualizadas} atualizadas · ${ok.iguais} iguais</div>` : ""}
+    ${f.map((t) => `<div class="wa-c" style="display:block;white-space:normal;padding:6px 9px">${t}</div>`).join("")}
+    <button class="primary" data-f="${inp}" ${pode ? "" : "disabled"}>Importar ${id === "mapa" ? "PDF" : "planilha"}</button>
+    <span class="muted" style="font-size:12px">${ABERTA === id ? "▲ base aberta abaixo" : "▼ toque para ver a base"}</span></div>`;
+}
+const NOME_F = { dai: "DAI", rel: "Rel. Conf. Retorno Carga", mapa: "Mapa de Entregas", sac: "Rel. Query - SAC" };
+const plano = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v && typeof v === "object" ? Object.entries(v).map(([a, b]) => `${a}:${b}`).join(" ") : v]));
+async function mostrarBase(id) {
+  let box = $("#base"); if (!box) return;
+  box.innerHTML = `<div class="card"><p class="cap">Carregando a base de ${NOME_F[id]}…</p></div>`;
+  try { if (!BASE[id]) BASE[id] = (await api("/api/retornos/base/" + id)).linhas.map(plano); } catch (e) { box.innerHTML = `<div class="card">${esc(e.message)}</div>`; return; }
+  box = $("#base"); if (!box || ABERTA !== id) return;   // a tela foi redesenhada enquanto carregava
+  const L = BASE[id], cols = [...new Set(L.slice(0, 300).flatMap((x) => Object.keys(x)))], podeX = NIV("importar") >= 4, r = RESUMO?.[id] || {};
+  box.innerHTML = `<div class="card"><div class="cab"><div><h2>Base: ${NOME_F[id]}</h2><p class="cap" style="margin:2px 0 0">${nf(L.length)} ${id === "mapa" ? "paradas" : "linhas"} no banco${r.primeiro ? `, de ${dBR(r.primeiro)} a ${dBR(r.ultimo)}` : ""}. A tabela mostra as 200 mais recentes; o Excel leva tudo.</p></div>
+      <button class="primary" id="xls" ${L.length ? "" : "disabled"}>Exportar Excel (${nf(L.length)})</button></div>
+    ${podeX ? `<div class="card" style="background:var(--bad-soft);border-color:transparent;box-shadow:none"><b>Apagar um período</b> ${ii("Apaga de vez do banco de dados: libera espaço e não tem como desfazer. Se precisar dos dados depois, exporte o Excel antes ou importe o relatório de novo.")}
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px"><input type="date" id="apDe" value="${r.primeiro || ""}"><span class="muted">até</span><input type="date" id="apAte" value="${r.primeiro || ""}">
+      <button id="apagar" style="color:var(--bad)">Apagar este período</button><span id="apMsg" class="muted"></span></div></div>` : ""}
+    <div class="scroll" style="margin-top:10px"><table><thead><tr>${cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>
+      ${L.slice(-200).reverse().map((x) => `<tr>${cols.map((c) => `<td style="white-space:nowrap;font-size:13px">${esc(x[c] ?? "")}</td>`).join("")}</tr>`).join("") || `<tr><td class="muted">Vazio.</td></tr>`}</tbody></table></div></div>`;
+  $("#xls", box).onclick = () => { if (!window.XLSX) return toast("O leitor de planilhas não carregou.", true); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(L), "Base"); XLSX.writeFile(wb, `${NOME_F[id].replace(/[^\w]+/g, "_")}_base_${hoje()}.xlsx`); };
+  const ap = $("#apagar", box); if (ap) { const conta = () => { const de = $("#apDe", box).value, ate = $("#apAte", box).value; const dias = Object.entries(r.dias || {}).filter(([d]) => d >= de && d <= ate); return [dias.length, dias.reduce((a, [, n]) => a + n, 0)]; };
+    ["apDe", "apAte"].forEach((i) => $("#" + i, box).onchange = () => { ap.dataset.c = ""; ap.textContent = "Apagar este período"; const [d, n] = conta(); $("#apMsg", box).textContent = `${d} dia(s) · ${nf(n)} linhas`; }); $("#apDe", box).onchange();
+    ap.onclick = async () => { const de = $("#apDe", box).value, ate = $("#apAte", box).value; if (!de || !ate || de > ate) return toast("Informe o período.", true); const [d, n] = conta();
+      if (ap.dataset.c !== "1") { ap.dataset.c = "1"; ap.textContent = `Confirmar: apagar ${nf(n)} linhas de ${d} dia(s) para sempre`; return; }
+      try { const x = await api(`/api/retornos/periodo/${id}?de=${de}&ate=${ate}`, { method: "DELETE" }); toast(`Apagado do banco: ${nf(x.linhas)} linhas de ${x.dias} dia(s).`); delete BASE[id]; RESUMO = null; await carregar(); await carregarResumo(); } catch (e) { toast(e.message, true); } }; }
+  ligarDicas(box); if (!mostrarBase.rolou || mostrarBase.rolou !== id) { mostrarBase.rolou = id; box.scrollIntoView({ behavior: "smooth", block: "start" }); }
 }
 const progresso = (t) => { const p = $("#progresso"); if (p) p.innerHTML = t ? `<p class="cap">${t}</p>` : ""; };
 ["fMapa", "fRel", "fSac", "fDai"].forEach((id) => { $("#" + id).onchange = (e) => { const f = [...e.target.files]; e.target.value = ""; importarArquivos(f); }; });
+const FEITO = {};
 async function importarArquivos(files) {
+  if (!RESUMO) await carregarResumo();
   for (const f of files) {
     try {
       if (/\.pdf$/i.test(f.name)) { await importarMapa(f); continue; }
@@ -797,9 +840,12 @@ async function importarArquivos(files) {
         for (const k in tot) tot[k] += r[k] || 0;
       }
       toast(`${f.name}: ${tot.novas} novas · ${tot.atualizadas} atualizadas · ${tot.iguais} iguais${tot.sem_data ? ` · ${tot.sem_data} sem data (ignoradas)` : ""}`);
+      const a = FEITO[fonte] || { novas: 0, atualizadas: 0, iguais: 0 }; ["novas", "atualizadas", "iguais"].forEach((k) => a[k] += tot[k]); FEITO[fonte] = a;
     } catch (e) { toast(`${f.name}: ${e.message}`, true); }
   }
-  progresso(""); await carregar(); listarLotes();
+  progresso(""); await carregar(); const antes = RESUMO; RESUMO = null; await carregarResumo();
+  for (const [f, r] of Object.entries(FEITO)) RESULT[f] = { ...r, antes: antes?.[f]?.linhas || 0, depois: RESUMO?.[f]?.linhas || 0 }; for (const k in FEITO) { delete BASE[k]; delete FEITO[k]; }
+  if (VISTA === "importar") { telaImportar($("#root")); ligarDicas($("#root")); }
 }
 function reconhecer(wb) {
   for (const n of wb.SheetNames) {
@@ -864,7 +910,8 @@ async function importarMapa(file) {
       $$("[data-d]", el).forEach((b) => b.onclick = () => { $("#ent", el).value = b.dataset.d; });
       $("#cancelar", el).onclick = () => { fecharPop(); ok(); };
       const salvar = async (substituir) => { m.entrega = $("#ent", el).value; if (!m.entrega) { $("#msg", el).textContent = "Informe o dia da entrega."; return; }
-        try { await api("/api/retornos/importar", { method: "POST", body: { fonte: "mapa", mapa: m, substituir } }); fecharPop(); toast(`Mapa da entrega de ${dBR(m.entrega)} salvo.`); ok(); }
+        try { await api("/api/retornos/importar", { method: "POST", body: { fonte: "mapa", mapa: m, substituir } }); fecharPop(); toast(`Mapa da entrega de ${dBR(m.entrega)} salvo.`);
+          const a = FEITO.mapa || { novas: 0, atualizadas: 0, iguais: 0 }; a[substituir ? "atualizadas" : "novas"] += m.paradas.length; FEITO.mapa = a; ok(); }
         catch (e) { $("#msg", el).innerHTML = esc(e.message) + (e.status === 409 ? ' <button id="subst">Substituir</button>' : ""); const s = $("#subst", el); if (s) s.onclick = () => salvar(true); } };
       $("#salvar", el).onclick = () => salvar(false);
     });
