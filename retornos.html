@@ -660,8 +660,11 @@ function linhaItem(i, d, q, marcado, max) {
 }
 function escolherItens(carga, x, motivo) {
   const parcial = PARCIAL.has(codDe(motivo)); const its = (x.itensMapa || []).map((i) => ({ d: i.d, q: +i.q || 1 }));
+  /* devolução total (todo código que não é 11/39): todos os itens do cliente voltam e vão para a Assistência, sem perguntar */
+  if (!parcial && its.length) return aposBaixa(carga, [{ carga, cli: x.cli, st: "retorno", motivo, itens: its.map((i) => ({ desc: i.d, q: i.q, avaria: false })) }],
+    `Baixa: ${motivo} · ${its.reduce((a, i) => a + i.q, 0)} peça(s) para a Assistência`);
   pop(`Carga ${carga} · o que voltou?`, `${esc(x.nome)} · ${esc(x.cli)} · <b>${esc(motivo)}</b>`, `
-    <p class="cap">${parcial ? "Entrega <b>parcial</b>: marque só o item que voltou, a quantidade e se veio avariado." : "Devolução: marcamos todos os itens do cliente; desmarque o que ficou com ele."} ${its.length ? "Itens do Mapa de Entregas." : "O mapa desta carga não foi importado: escreva o produto."}</p>
+    <p class="cap">${parcial ? "Entrega <b>parcial</b>: marque só o(s) item(ns) que voltou, a quantidade e se veio avariado. Eles vão para a Assistência; o resto ficou com o cliente." : "Devolução: todos os itens voltam para a Assistência."} ${its.length ? "Itens do Mapa de Entregas." : "O mapa desta carga não foi importado: escreva o produto."}</p>
     <div class="card"><div class="scroll"><table><thead><tr><th></th><th>Produto</th><th class="n">Qtd</th><th>Estado</th></tr></thead><tbody id="its">
       ${its.map((i, k) => linhaItem(k, i.d, i.q, !parcial, i.q)).join("")}${its.length ? "" : linhaItem(0, null, 1, true)}</tbody></table></div>
       <p><button id="maisIt">+ Item escrito à mão</button></p></div>
