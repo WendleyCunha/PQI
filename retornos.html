@@ -410,9 +410,12 @@ function montarPecas() {
   const porPed = new Map(); for (const e of M.envios) porPed.set(e.pedido, e);
   for (const t of tri) { if (usada.has(t.at) || !t.pedido || !porPed.has(t.pedido)) continue; const e = porPed.get(t.pedido); usada.add(t.at);
     P.push({ ...base(e.carga, e.cli, {}), origem: "Triagem AT", data: t.data, cod: t.cod, desc: t.desc, q: t.q, motivo: t.defeito || t.tipo, armKin: "", avaria: null, tri: t }); }
+  /* sem mapa, o valor do cliente se divide pelas peças que voltaram dele naquela carga (nunca passa do valor do pedido) */
+  const qRet = new Map(); for (const p of P) { const k = p.carga + "|" + p.cli + "|" + p.origem; qRet.set(k, (qRet.get(k) || 0) + (p.q || 0)); }
   for (const p of P) { if (!p.placa && p.placa0) { p.placa = p.placa0; p.motNome = M.nomeDe(p.placa0); }
     p.destino = p.tri ? destinoDe(p.tri.arm) : destinoDe(p.armKin.split("/")[0]); p.tipoAT = p.tri?.tipo || "";
-    p.valor = p.valorCli && p.q ? p.valorCli * p.q / Math.max(p.qCli || 0, p.q) : 0; p.aprox = !p.qCli; }
+    const div = Math.max(p.qCli || 0, qRet.get(p.carga + "|" + p.cli + "|" + p.origem) || 0, p.q || 0);
+    p.valor = p.valorCli && p.q ? p.valorCli * p.q / div : 0; p.aprox = !p.qCli; }
   M.pecas = P.sort((a, b) => (b.data || "").localeCompare(a.data || ""));
   M.triSemPeca = tri.filter((t) => !usada.has(t.at));
 }
