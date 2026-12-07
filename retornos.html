@@ -354,11 +354,13 @@ document.addEventListener("click", (e) => { if (!e.target.closest(".i")) $("#dic
 // ══════════════════════════════════════════════════════════════════════
 /* Baixa de cada envio (o que muda quando se dá baixa, se importa o status ou se troca um nome): barato, roda sem refazer os cruzamentos. */
 function avaliar(e, ctx) {
-  const { bcli, baixadas, abertas, fechadas, fotoAte } = ctx; const rels = e.rels, cods = e.cods;
-  /* baixa do cliente: Rel. Conf. Retorno Carga (manda) → baixa manual → carga fechada (aqui, na Qualidade ou no Status das cargas do OMS) */
+  const { bcli, baixadas, abertas, fechadas, fotoAte, relCargas } = ctx; const rels = e.rels, cods = e.cods;
+  /* baixa do cliente: Rel. Conf. Retorno Carga (manda) → baixa manual → a carga foi conferida no KINR051 (o retorno dela foi feito:
+     quem não está no relatório foi entregue) → carga fechada (aqui, na Qualidade ou no Status das cargas do OMS) */
   let st, baixa = ""; const bc = bcli[e.carga + "|" + e.cli];
   if (rels.length) { st = cods.every((c) => PREVISTO.has(c)) ? "entregue" : cods.some((c) => PARCIAL.has(c)) ? "parcial" : "retornou"; baixa = "KINR051"; }
   else if (bc) { st = bc.st === "retorno" ? (PARCIAL.has(codDe(bc.motivo)) ? "parcial" : "retornou") : "entregue"; baixa = "manual · " + (bc.por || ""); }
+  else if (relCargas.has(e.carga)) { st = "entregue"; baixa = "carga conferida no KINR051 (cliente fora do relatório = entregue)"; }
   else if (baixadas.has(e.carga) || fechadas.has(e.carga)) { st = "entregue"; baixa = "carga fechada"; }
   else if (abertas.has(e.carga)) st = "pendente";
   else if (fotoAte && e.data <= fotoAte) { st = "entregue"; baixa = "carga fora da lista em aberto (OMS)"; }
@@ -369,13 +371,14 @@ function avaliar(e, ctx) {
 function contexto() {
   const ST = D.status || {};
   return { bcli: D.cad.baixas_cli || {}, baixadas: new Set([...Object.keys(D.cad.baixas || {}), ...(D.baixadas_qualidade || []).map((c) => pad(c, 6))]),
-    abertas: new Set(Object.keys(ST.cargas || {})), fechadas: new Set(Object.keys(ST.fechadas || {})), fotoAte: ST.ate || "", ST };
+    relCargas: M.relCargas || new Set(), abertas: new Set(Object.keys(ST.cargas || {})), fechadas: new Set(Object.keys(ST.fechadas || {})), fotoAte: ST.ate || "", ST };
 }
 /* cargas pendentes de retorno: tem cliente sem baixa, ou está EM ABERTO no Status das cargas (OMS) */
 function montarPend(ctx) {
   const ST = ctx.ST, pendCargas = new Map(); const isoBR = (s) => { const m = String(s || "").match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : String(s || "").slice(0, 10); };
   for (const e of M.envios) if (e.st === "pendente") { let o = pendCargas.get(e.carga); if (!o) { o = { carga: e.carga, data: e.data, placa: e.placa, motNome: e.motNome, envios: [], valor: 0 }; pendCargas.set(e.carga, o); } o.envios.push(e); o.valor += e.valor || 0; if (e.data < o.data) o.data = e.data; }
-  for (const [c, x] of Object.entries(ST.cargas || {})) { const o = pendCargas.get(c) || { carga: c, data: isoBR(x.data), placa: "", motNome: "", envios: [], valor: 0, semDai: true };
+  for (const [c, x] of Object.entries(ST.cargas || {})) { if (ctx.relCargas.has(c) && !pendCargas.has(c)) continue;   /* o KINR051 manda: a carga já foi conferida */
+    const o = pendCargas.get(c) || { carga: c, data: isoBR(x.data), placa: "", motNome: "", envios: [], valor: 0, semDai: true };
     o.oms = x; o.pontos = x.pontos; if (!o.placa && /[A-Z]/i.test(x.veiculo || "")) { o.placa = placaN(x.veiculo); o.motNome = M.nomeDe(o.placa); } pendCargas.set(c, o); }
   for (const o of pendCargas.values()) o.envTodos = M.porCarga.get(o.carga) || [];
   M.pendCargas = pendCargas; M.baixadas = ctx.baixadas; M.ST = ST;
@@ -423,7 +426,7 @@ function montar() {
       troca: mp ? mp.p.classe === "Troca" : cods.includes("13") || cods.includes("16"), okCli: mp ? mp.p.cliente === e0.cli : null, okCep: mp ? (mp.p.cep || "").replace(/\D/g, "") === String(e0.cep || "").replace(/\D/g, "") : null };
     envios.push(e); (porCarga.get(e.carga) || porCarga.set(e.carga, []).get(e.carga)).push(e);
   }
-  M = { base, envios, porCarga, grupos, porSeq, porPv, cargaMapa, prots, casos, nomeDe, relMax };
+  M = { base, envios, porCarga, relCargas, grupos, porSeq, porPv, cargaMapa, prots, casos, nomeDe, relMax };
   avaliarTudo();
   // casos SAC
   for (const c of casos.values()) {
@@ -598,8 +601,8 @@ function clientesDaCarga(carga) {
   for (const p of paradas) { const x = porCli.get(p.cliente) || { cli: p.cliente, nome: p.nome, pedido: p.pv, cep: p.cep, bairro: p.bairro, mun: p.mun, valor: 0, e: null, pecas: [] };
     x.pecas.push(...p.itens.map((i) => `${i.q}× ${i.d}`), ...p.retirar.map((i) => `retirar ${i.q}× ${i.d}`)); x.seq = p.seq; x.classe = p.classe; porCli.set(p.cliente, x); }
   const bcli = D.cad.baixas_cli || {};
-  return [...porCli.values()].map((x) => { const bc = bcli[carga + "|" + x.cli]; const st = x.e ? x.e.st : bc ? (bc.st === "retorno" ? "retornou" : "entregue") : "pendente";
-    return { ...x, bc, st, motivo: x.e?.motivo || bc?.motivo || "", baixa: x.e?.baixa || (bc ? "manual · " + (bc.por || "") : "") }; }).sort((a, b) => String(a.seq || "").localeCompare(String(b.seq || "")) || String(a.nome).localeCompare(String(b.nome)));
+  return [...porCli.values()].map((x) => { const bc = bcli[carga + "|" + x.cli]; const st = x.e ? x.e.st : bc ? (bc.st === "retorno" ? "retornou" : "entregue") : M.relCargas.has(carga) ? "entregue" : "pendente";
+    return { ...x, bc, st, motivo: x.e?.motivo || bc?.motivo || "", baixa: x.e?.baixa || (bc ? "manual · " + (bc.por || "") : M.relCargas.has(carga) ? "carga conferida no KINR051" : "") }; }).sort((a, b) => String(a.seq || "").localeCompare(String(b.seq || "")) || String(a.nome).localeCompare(String(b.nome)));
 }
 const CODIGOS = ["04-CLIENTE AUSENTE", "07-CLIENTE NAO AGENDOU A ENTREGA", "08-ENDERECO NAO LOCALIZADO", "09-ENDERECO E NUMERO ERRADO", "10-NAO CONFORMIDADE COM O PEDIDO", "11-ENTREGA PARCIAL DO CLIENTE",
   "12-PRODUTO NAO PASSOU NA ESCADA", "13-TROCA EFETUADA", "16-TROCA NAO EFETUADA", "19-CLIENTE AGENDARA NOVA DATA", "21-CLIENTE CANCELOU O PEDIDO", "28-CEP CAD. ERRADO - FORA DE ROTA",
@@ -631,7 +634,7 @@ function telaPendentes(root) {
   const ST = M.ST || {}; const nSem = (c) => c.envTodos.filter((e) => e.st === "pendente").length;
   root.innerHTML = `<div class="cab"><div><h1>Cargas pendentes de retorno</h1><p class="cap">Carga com cliente <b>sem baixa</b>. A baixa vem do <b>Rel. Conf. Retorno Carga</b> ou é feita aqui, cliente a cliente (toque na carga). ${ii("Uma carga também conta como fechada quando o <b>Status das cargas (OMS)</b> não a mostra mais EM ABERTO, ou quando a Qualidade concluiu o retorno dela. Importe o Status das cargas em Importar para ter a mesma lista do OMS.")}</p></div>
     <button id="xlsPend" ${L.length ? "" : "disabled"}>Exportar Excel (clientes e peças)</button></div>
-    ${ST.importado_em ? `<p class="cap">Status das cargas (OMS) de <b>${dhBR(ST.importado_em)}</b> por ${esc(ST.por || "")}: <b>${Object.keys(ST.cargas || {}).length}</b> cargas EM ABERTO.</p>` : `<div class="card" style="border-left:4px solid var(--amber)">Importe o <b>Status das cargas (OMS)</b> em <b>Importar</b>: sem ele, toda carga sem baixa no KINR051 fica pendente.</div>`}
+    ${ST.importado_em ? `<p class="cap">Status das cargas (OMS) de <b>${dhBR(ST.importado_em)}</b> por ${esc(ST.por || "")}: <b>${Object.keys(ST.cargas || {}).length}</b> cargas EM ABERTO.</p>` : `<div class="card" style="border-left:4px solid var(--amber)">Importe o <b>Status das cargas (OMS)</b> em <b>Importar</b>. A carga que aparece no KINR051 já tem a baixa (quem está no relatório voltou, o resto foi entregue). Mas a carga em que <b>nada voltou</b> não aparece no KINR051, e só o OMS diz se ela já foi fechada: sem ele, essas cargas ficam aqui como pendentes.</div>`}
     <div class="kpis"><div class="kpi bad"><small>Cargas pendentes</small><b>${L.length}</b></div><div class="kpi"><small>Clientes sem baixa</small><b>${nf(L.reduce((a, c) => a + nSem(c), 0))}</b></div>
       <div class="kpi"><small>Valor em aberto</small><b>${rs(L.reduce((a, c) => a + c.valor, 0))}</b></div><div class="kpi"><small>Mais antiga</small><b>${L[0]?.data ? difDias(L[0].data, hoje()) + " dias" : "—"}</b><em>${L[0] ? "carga " + L[0].carga : ""}</em></div></div>
     ${L.length ? `<div class="card"><div class="scroll"><table><thead><tr><th>Carga</th><th>Saída</th><th class="n">Há</th><th>Placa · motorista</th><th class="n">Pontos (OMS)</th><th class="n">Clientes sem baixa</th><th class="n">Valor</th><th>Origem</th></tr></thead><tbody>
@@ -877,7 +880,7 @@ function faltas(id) {
   const r = RESUMO?.[id]; if (!r) return [];
   const out = [], ontem = somaDias(hoje(), -1);
   let ref = ontem; if (new Date(ref + "T12:00:00").getDay() === 0) ref = somaDias(ref, -1);   // domingo não conta
-  if (id === "status") return !r.atualizado_em ? ["Nada importado ainda: sem ele, toda carga sem baixa no KINR051 fica pendente."] : r.atualizado_em.slice(0, 10) < hoje() ? [`A lista é de ${dhBR(r.atualizado_em)}: importe a de hoje para as pendências ficarem certas.`] : [];
+  if (id === "status") return !r.atualizado_em ? ["Nada importado ainda: sem ele, a carga que não aparece no KINR051 (nada voltou) fica como pendente."] : r.atualizado_em.slice(0, 10) < hoje() ? [`A lista é de ${dhBR(r.atualizado_em)}: importe a de hoje para as pendências ficarem certas.`] : [];
   if (!r.linhas) return ["Nada importado ainda."];
   if (r.ultimo && r.ultimo < ref) out.push(`Falta dados a partir de <b>${dBR(somaDias(r.ultimo, 1))}</b> (último dia: ${dBR(r.ultimo)}).`);
   if (r.buracos?.length) out.push(`Dias sem dado no meio do período: ${diasTxt(r.buracos)}.`);
