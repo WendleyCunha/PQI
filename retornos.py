@@ -35,9 +35,9 @@ import db_diario as db
 MODULO = "retornos"
 COL_LOTES = "ret_lotes"
 COL_CAD = "ret_cad"
-FONTES = ("dai", "rel", "sac")
-NOMES_FONTE = {"dai": "DAI", "rel": "Rel. Conf. Retorno Carga (KINR051)", "sac": "Rel. Query - SAC", "mapa": "Mapa de Entregas"}
-CHAVES = {"dai": ("carga", "pedido"), "rel": ("carga", "seq", "nfRaw", "prod", "item", "dup"), "sac": ("prot", "item")}
+FONTES = ("dai", "rel", "sac", "emb")
+NOMES_FONTE = {"emb": "Entregas do dia (Carga Embarcada)", "dai": "DAI", "rel": "Rel. Conf. Retorno Carga (KINR051)", "sac": "Rel. Query - SAC", "mapa": "Mapa de Entregas"}
+CHAVES = {"dai": ("carga", "pedido"), "rel": ("carga", "seq", "nfRaw", "prod", "item", "dup"), "sac": ("prot", "item"), "emb": ("carga",)}
 
 router = APIRouter(prefix="/api/retornos")
 H: dict = {}
@@ -47,7 +47,7 @@ ONDE: dict = {}           # fonte → {chave da linha → id do lote}: acha a li
 VER = {"lotes": 0}        # muda a cada importação/exclusão: invalida o cache do /dados
 CACHE_DADOS: dict = {}    # (de, ate, versão) → bytes gzip do /dados (os últimos 3 períodos pedidos)
 CAD: dict = {}
-EXTRA: dict = {"avulsas": {}, "triagem": {}}   # ret_cad "avulsas" (peças que chegaram sem DAI/mapa) e "triagem" (colagem da Triagem AT)
+EXTRA: dict = {"avulsas": {}, "triagem": {}, "casos": {}}   # ret_cad "avulsas" (peças que chegaram sem DAI/mapa) e "triagem" (colagem da Triagem AT)
 _ESTADO = {"carregado": False}
 
 
@@ -104,7 +104,7 @@ def _meta(fonte: str, corpo) -> dict:
                 pc.setdefault(pl, set()).add(c)
         cargas.update(str(k).zfill(6) for k in cs)
         return {"n": len(corpo.get("paradas", [])), "cargas": cargas, "pc": pc}
-    if fonte == "dai":
+    if fonte in ("dai", "emb"):
         for x in corpo.values():
             c = str(x.get("carga") or "")
             cargas.add(c)
@@ -148,7 +148,7 @@ def _carregar() -> None:
             except Exception:  # noqa: BLE001
                 cad = {}
         CAD.clear()
-        for nome in ("avulsas", "triagem"):
+        for nome in ("avulsas", "triagem", "casos"):
             try:
                 EXTRA[nome] = descompactar(docs[nome]["gz"]) if (docs.get(nome) or {}).get("gz") else {}
             except Exception:  # noqa: BLE001
@@ -394,9 +394,9 @@ def dados(de: str, ate: str) -> dict:
     antes de sair); o retorno vem até 30 dias depois (a peça volta depois de sair)."""
     _carregar()
     d0, d1 = date.fromisoformat(de), date.fromisoformat(ate)
-    jan = {"dai": (de, ate), "mapa": (de, ate), "rel": (de, (d1 + timedelta(days=30)).isoformat()),
+    jan = {"dai": (de, ate), "mapa": (de, ate), "emb": ((d0 - timedelta(days=3)).isoformat(), ate), "rel": (de, (d1 + timedelta(days=30)).isoformat()),
            "sac": ((d0 - timedelta(days=120)).isoformat(), (d1 + timedelta(days=30)).isoformat())}
-    out = {"dai": [], "rel": [], "sac": [], "mapas": []}
+    out = {"dai": [], "rel": [], "sac": [], "emb": [], "mapas": []}
     with TRAVA:
         ids = [i for i, l in LOTES.items() if l.get("fonte") in jan and jan[l["fonte"]][0] <= (l.get("dia") or "") <= jan[l["fonte"]][1]]
         for i in sorted(ids, key=lambda i: LOTES[i]["dia"] or ""):
@@ -413,7 +413,7 @@ def estado(de: str, ate: str) -> dict:
     """O leve, que muda a todo clique: nomes, baixas, conferências e o que vem da Qualidade."""
     _carregar()
     with TRAVA:
-        out = {"cad": json.loads(json.dumps(CAD)), "avulsas": list(EXTRA["avulsas"].values()), "triagem": list(EXTRA["triagem"].values())}
+        out = {"cad": json.loads(json.dumps(CAD)), "avulsas": list(EXTRA["avulsas"].values()), "triagem": list(EXTRA["triagem"].values()), "casos": EXTRA["casos"]}
     out["nomes_qualidade"] = _nomes_qualidade()
     out["baixadas_qualidade"] = _baixadas_qualidade(de, ate)
     return out
@@ -520,7 +520,7 @@ async def r_importar(request: Request):
 def resumo() -> dict:
     """Por relatório: total, dias com dado, última atualização (quando e quem) e o que parece faltar."""
     _carregar()
-    out = {f: {"linhas": 0, "dias": {}, "atualizado_em": None, "por": None, "arquivo": None} for f in ("dai", "rel", "mapa", "sac")}
+    out = {f: {"linhas": 0, "dias": {}, "atualizado_em": None, "por": None, "arquivo": None} for f in ("emb", "dai", "rel", "mapa", "sac")}
     cargas_dai, cargas_mapa = {}, set()
     with TRAVA:
         for l in LOTES.values():
@@ -555,7 +555,36 @@ def resumo() -> dict:
     # retorno faltando: dias com DAI depois do último KINR051
     ult_rel = out["rel"]["ultimo"] or ""
     out["rel"]["dias_sem"] = [d for d in sorted(cargas_dai) if d > ult_rel][-60:]
+    out["fase1"] = fase1()
     return out
+
+
+def fase1() -> dict:
+    """FASE 1 · o que saiu: Mapa de Entregas × Entregas do dia (Carga Embarcada, KSOMSR04). As cargas precisam
+    estar nas duas listas e com a mesma placa. Só se compara no período em que as duas foram importadas."""
+    mapa, emb = {}, {}
+    with TRAVA:
+        for l in LOTES.values():
+            alvo = mapa if l.get("fonte") == "mapa" else emb if l.get("fonte") == "emb" else None
+            if alvo is None:
+                continue
+            for c in l.get("cargas") or ():
+                alvo.setdefault(c, {"dia": l["dia"], "placas": set()})
+            for pl, cs in (l.get("pc") or {}).items():
+                for c in cs:
+                    alvo.setdefault(c, {"dia": l["dia"], "placas": set()})["placas"].add(pl)
+    if not mapa or not emb:
+        return {"ok": False, "so_mapa": [], "so_emb": [], "placa": [], "conferidas": 0}
+    dm = sorted(x["dia"] for x in mapa.values()); de_ = sorted(x["dia"] for x in emb.values())
+    ini, fim = max(dm[0], de_[0]), min(dm[-1], de_[-1])
+    if (date.fromisoformat(ini) - date.fromisoformat(fim)).days > 2:   # nenhum dia em comum (o mapa é do dia da entrega; a embarcada, do embarque)
+        return {"ok": False, "sem_comum": True, "so_mapa": [], "so_emb": [], "placa": [], "conferidas": 0}
+    perto = lambda d: d and (date.fromisoformat(ini) - timedelta(days=2)).isoformat() <= d <= (date.fromisoformat(fim) + timedelta(days=2)).isoformat()
+    so_mapa = sorted([{"carga": c, "dia": x["dia"], "placa": "/".join(sorted(x["placas"]))} for c, x in mapa.items() if c not in emb and perto(x["dia"])], key=lambda x: (x["dia"], x["carga"]))
+    so_emb = sorted([{"carga": c, "dia": x["dia"], "placa": "/".join(sorted(x["placas"]))} for c, x in emb.items() if c not in mapa and perto(x["dia"])], key=lambda x: (x["dia"], x["carga"]))
+    placa = sorted([{"carga": c, "dia": emb[c]["dia"], "mapa": "/".join(sorted(mapa[c]["placas"])), "emb": "/".join(sorted(emb[c]["placas"]))}
+                    for c in mapa.keys() & emb.keys() if mapa[c]["placas"] and emb[c]["placas"] and not (mapa[c]["placas"] & emb[c]["placas"])], key=lambda x: (x["dia"], x["carga"]))
+    return {"ok": True, "de": ini, "ate": fim, "conferidas": len(mapa.keys() & emb.keys()), "so_mapa": so_mapa[-300:], "so_emb": so_emb[-300:], "placa": placa[-300:]}
 
 
 def base(fonte: str) -> list:
@@ -671,7 +700,7 @@ def r_resumo(request: Request):
 @router.get("/base/{fonte}")
 def r_base(fonte: str, request: Request):
     exigir(request, ["importar", "cadastros"], 1, "Ver a base")
-    if fonte not in ("dai", "rel", "sac", "mapa"):
+    if fonte not in ("dai", "rel", "sac", "mapa", "emb"):
         raise HTTPException(404, "Relatório desconhecido.")
     return _gz_json(request, {"linhas": base(fonte)})
 
@@ -679,7 +708,7 @@ def r_base(fonte: str, request: Request):
 @router.delete("/periodo/{fonte}")
 def r_apagar_periodo(fonte: str, request: Request, de: str = "", ate: str = ""):
     exigir(request, "importar", 4, "Excluir dados importados")
-    if fonte not in ("dai", "rel", "sac", "mapa") or not dia_ok(de) or not dia_ok(ate) or de > ate:
+    if fonte not in ("dai", "rel", "sac", "mapa", "emb") or not dia_ok(de) or not dia_ok(ate) or de > ate:
         raise HTTPException(400, "Informe o relatório e o período (de / até).")
     return apagar_periodo(fonte, de, ate)
 
@@ -804,6 +833,50 @@ def r_avulsa_del(aid: str, request: Request):
             raise HTTPException(404, "Não encontrada.")
         _gravar_extra("avulsas")
     return {"ok": True}
+
+
+ETAPAS = ("aguardando", "recebido", "triado", "encerrado")
+DEST_OK = ("01", "AS", "RF", "TROCA", "FORNECEDOR", "")
+COBRAR_OK = ("motorista", "transportadora", "fabrica", "")
+
+
+@router.put("/caso")
+async def r_caso(request: Request):
+    """Tratativa de um caso devolvido (carga|cliente) na Assistência: etapa, observação, quem responde pela perda,
+    e o destino de uma peça dado à mão (quando a Triagem AT não trouxe). Cada passo fica no histórico."""
+    exigir(request, "assistencia", 2, "Tratar caso da Assistência")
+    b = await request.json()
+    k = str(b.get("chave") or "")[:40]
+    if "|" not in k:
+        raise HTTPException(400, "Caso sem chave.")
+    q = quem(request)
+    _carregar()
+    with TRAVA:
+        c = EXTRA["casos"].setdefault(k, {"hist": [], "destinos": {}})
+        passo = {"por": q["nome"], "em": agora()}
+        if b.get("etapa") is not None:
+            if b["etapa"] not in ETAPAS:
+                raise HTTPException(400, "Etapa desconhecida.")
+            c["etapa"] = passo["etapa"] = b["etapa"]
+        if b.get("cobrar") is not None:
+            if b["cobrar"] not in COBRAR_OK:
+                raise HTTPException(400, "Responsável desconhecido.")
+            c["cobrar"] = passo["cobrar"] = b["cobrar"]
+        for pk, d in (b.get("destinos") or {}).items():
+            d = str(d or "").upper()
+            if d not in DEST_OK:
+                raise HTTPException(400, "Destino desconhecido.")
+            if d:
+                c["destinos"][str(pk)[:160]] = d
+            else:
+                c["destinos"].pop(str(pk)[:160], None)
+            passo.setdefault("destinos", {})[str(pk)[:160]] = d
+        obs = str(b.get("obs") or "").strip()[:500]
+        if obs:
+            passo["obs"] = obs
+        c["hist"] = (c.get("hist") or [])[-60:] + [passo]
+        _gravar_extra("casos")
+        return {"ok": True, "caso": c}
 
 
 @router.post("/triagem")

@@ -145,7 +145,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
     <div class="palco" id="palco"><div class="wrap" id="root"><p class="cap">Carregando…</p></div></div>
   </div>
 </div>
-<input type="file" id="fMapa" accept="application/pdf" multiple hidden><input type="file" id="fRel" accept=".xlsx,.xls" multiple hidden>
+<input type="file" id="fMapa" accept="application/pdf" multiple hidden><input type="file" id="fEmb" accept="application/pdf" multiple hidden><input type="file" id="fRel" accept=".xlsx,.xls" multiple hidden>
 <input type="file" id="fSac" accept=".xlsx,.xls" multiple hidden><input type="file" id="fDai" accept=".xlsx,.xls" multiple hidden>
 <div id="dica" role="tooltip" hidden></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
@@ -413,10 +413,25 @@ function montarPecas() {
   /* sem mapa, o valor do cliente se divide pelas peças que voltaram dele naquela carga (nunca passa do valor do pedido) */
   const qRet = new Map(); for (const p of P) { const k = p.carga + "|" + p.cli + "|" + p.origem; qRet.set(k, (qRet.get(k) || 0) + (p.q || 0)); }
   for (const p of P) { if (!p.placa && p.placa0) { p.placa = p.placa0; p.motNome = M.nomeDe(p.placa0); }
-    p.destino = p.tri ? destinoDe(p.tri.arm) : destinoDe(p.armKin.split("/")[0]); p.tipoAT = p.tri?.tipo || "";
+    p.caso = p.avulsa && !p.cli ? "AV|" + p.avulsa : p.carga + "|" + p.cli; p.key = p.caso + "|" + descN(p.desc);
+    const mao = (D.casos || {})[p.caso]?.destinos?.[p.key];
+    p.destinoAuto = p.tri ? destinoDe(p.tri.arm) : destinoDe(p.armKin.split("/")[0]); p.destino = mao || p.destinoAuto; p.destinoMao = !!mao; p.tipoAT = p.tri?.tipo || "";
+    const cm = M.cargaMapa.get(p.carga); p.transp = (cm?.c.motorista || (M.embPorCarga?.get(p.carga) || {}).transp || "").replace(/^\d+-/, "").replace(/\s*-\s*ME$/, "").trim();
     const div = Math.max(p.qCli || 0, qRet.get(p.carga + "|" + p.cli + "|" + p.origem) || 0, p.q || 0);
     p.valor = p.valorCli && p.q ? p.valorCli * p.q / div : 0; p.aprox = !p.qCli; }
   M.pecas = P.sort((a, b) => (b.data || "").localeCompare(a.data || ""));
+  /* CASOS da Assistência: um por cliente devolvido na carga (100% das devoluções, totais ou parciais) */
+  const CS = new Map();
+  for (const p of P) { let c = CS.get(p.caso); if (!c) { c = { k: p.caso, carga: p.carga, cli: p.cli, nome: p.nome, pedido: p.pedido, placa: p.placa, motNome: p.motNome, transp: p.transp, data: p.data, P: [], motivos: new Set() }; CS.set(p.caso, c); }
+    c.P.push(p); if (p.motivo) c.motivos.add(p.motivo); if ((p.data || "") < (c.data || "9")) c.data = p.data; }
+  const sacPorCli = new Map(); for (const sc of M.casos.values()) { const a = sacPorCli.get(sc.cli) || []; a.push(sc); sacPorCli.set(sc.cli, a); }
+  for (const c of CS.values()) { const t = (D.casos || {})[c.k] || {};
+    c.q = c.P.reduce((a, p) => a + (p.q || 0), 0); c.valor = c.P.reduce((a, p) => a + p.valor, 0); c.valRF = c.P.filter((p) => p.destino === "RF").reduce((a, p) => a + p.valor, 0);
+    c.semDest = c.P.filter((p) => !(p.destinoMao || p.tri)).length;   /* destino final: Triagem AT ou dado à mão (o 01/AS do KINR051 é só a entrada no CD) */ c.recebido = c.P.some((p) => p.origem === "KINR051" || p.tri);
+    c.etapaAuto = !c.semDest ? "triado" : c.recebido ? "recebido" : "aguardando"; c.etapa = t.etapa || c.etapaAuto; c.cobrar = t.cobrar || ""; c.hist = t.hist || [];
+    c.sac = sacPorCli.get(c.cli) || []; c.motivo = [...c.motivos].join(" · ");
+    const cm = M.cargaMapa.get(c.carga); c.paradas = cm ? cm.m.paradas.filter((x) => pad(x.carga, 6) === c.carga && x.cliente === c.cli) : []; }
+  M.casosAs = [...CS.values()].sort((a, b) => (a.data || "").localeCompare(b.data || ""));
   M.triSemPeca = tri.filter((t) => !usada.has(t.at));
 }
 /* depois de mudar um nome: só o nome ao lado da placa */
@@ -459,7 +474,8 @@ function montar() {
       troca: mp ? mp.p.classe === "Troca" : cods.includes("13") || cods.includes("16"), okCli: mp ? mp.p.cliente === e0.cli : null, okCep: mp ? (mp.p.cep || "").replace(/\D/g, "") === String(e0.cep || "").replace(/\D/g, "") : null };
     envios.push(e); (porCarga.get(e.carga) || porCarga.set(e.carga, []).get(e.carga)).push(e);
   }
-  M = { base, envios, porCarga, relCargas, grupos, porSeq, porPv, cargaMapa, prots, casos, nomeDe, relMax };
+  const embPorCarga = new Map(); for (const x of D.emb || []) embPorCarga.set(pad(x.carga, 6), x);
+  M = { base, envios, porCarga, relCargas, embPorCarga, grupos, porSeq, porPv, cargaMapa, prots, casos, nomeDe, relMax };
   avaliarTudo();
   // casos SAC
   for (const c of casos.values()) {
@@ -1016,7 +1032,7 @@ function popAvulsa() {
 
 /* ─── ASSISTÊNCIA: nasce dos devolvidos. Destino de cada peça, quem gera dano, quanto custa. ─── */
 let ORD_A = "pecas";
-function telaAssist(root) {
+function assistMotoristas(root) {
   const P = M.pecas || [], soma = (L) => L.reduce((a, p) => a + (p.q || 0), 0), val = (L) => L.reduce((a, p) => a + p.valor, 0);
   const T = D.triagem || []; const ult = T.reduce((m, t) => (t.colado_em || "") > m ? t.colado_em : m, "");
   const envPorPlaca = new Map(); for (const e of M.envios) envPorPlaca.set(e.placa || "sem placa", (envPorPlaca.get(e.placa || "sem placa") || 0) + 1);
@@ -1028,9 +1044,7 @@ function telaAssist(root) {
   const dest = ["01", "RF", "AS"].map((d) => [d, soma(P.filter((p) => p.destino === d))]); const semD = soma(P.filter((p) => !p.destino));
   const pode = NIV("assistencia") >= 2;
   const th = (k, t) => `<th class="n ${ORD_A === k ? "on" : ""}" data-o="${k}" style="cursor:pointer">${t}</th>`;
-  root.innerHTML = `<div class="cab"><div><h1>Assistência</h1><p class="cap">Nasce dos <b>devolvidos</b> (Peças de retorno): para onde cada peça foi (01 estoque, RF perda, AS análise, troca) e quanto dano cada motorista gera. O destino final vem da <b>Triagem AT · Retornos do CD</b>.</p></div>
-    <div style="display:flex;gap:6px">${pode ? '<button class="primary" id="colaTri">Colar Triagem AT · Retornos do CD</button>' : ""}<button id="xlsAs">Exportar Excel</button></div></div>
-    <p class="cap">${T.length ? `Triagem AT: <b>${nf(T.length)}</b> registros · última colagem ${dhBR(ult)} · <b>${nf(T.length - (M.triSemPeca || []).length)}</b> ligados a uma peça de retorno · <a href="#" id="triSem">${nf((M.triSemPeca || []).length)} sem peça (ex.: avaria no estoque)</a>` : "Nenhuma Triagem AT colada ainda: o destino final das peças aparece depois da colagem."}</p>
+  root.innerHTML = `
     <div class="kpis"><div class="kpi bad"><small>Peças devolvidas</small><b>${nf(soma(P))}</b><em>${rs(val(P))} estimado</em></div>
       ${dest.map(([d, n]) => `<div class="kpi ${d === "RF" ? "bad" : d === "01" ? "ok" : ""}"><small>${esc(DESTINOS[d])}</small><b>${nf(n)}</b><em>${fp(pct(n, soma(P)))}${d === "RF" ? " · " + rs(val(P.filter((p) => p.destino === "RF"))) : ""}</em></div>`).join("")}
       <div class="kpi"><small>Sem destino</small><b>${nf(semD)}</b><em>falta triagem</em></div><div class="kpi"><small>Avariadas</small><b>${nf(soma(P.filter((p) => p.avaria)))}</b></div></div>
@@ -1040,11 +1054,13 @@ function telaAssist(root) {
         <td class="n"><b>${nf(o.pecas)}</b></td><td class="n">${nf(o.avar)}</td><td class="n">${o.rf ? `<b class="no-c">${nf(o.rf)}</b>` : "0"}</td><td class="n">${rs(o.valor)}</td><td class="n">${o.valRF ? rs(o.valRF) : "—"}</td></tr>`).join("") || '<tr><td class="muted">Nenhuma peça devolvida no período.</td></tr>'}</tbody></table></div></div>`;
   $$("th[data-o]", root).forEach((t) => t.onclick = () => { ORD_A = t.dataset.o; telaAssist(root); });
   $$("tr[data-a]", root).forEach((tr) => tr.onclick = () => { const o = L[+tr.dataset.a]; pop(`${o.pl} · ${M.nomeDe(o.pl) || "sem nome"}`, `${nf(o.pecas)} peças devolvidas · ${nf(o.rf)} em RF · ${rs(o.valor)} estimado`, `<p><button id="xo">Exportar Excel</button></p><div class="card">${tabelaPecas(o.P, 2000)}</div>`, (el) => $("#xo", el).onclick = () => xlsPecas(o.P, "pecas_" + o.pl)); });
-  $("#xlsAs", root).onclick = () => xlsPecas(P, "assistencia_pecas");
-  $("#triSem", root) && ($("#triSem", root).onclick = (e) => { e.preventDefault(); const S = M.triSemPeca;
+  $("#xlsAs", root) && ($("#xlsAs", root).onclick = () => xlsPecas(P, "assistencia_pecas"));
+}
+function ligarTriagem() {
+  $("#triSem") && ($("#triSem").onclick = (e) => { e.preventDefault(); const S = M.triSemPeca;
     pop("Triagem AT sem peça de retorno", `${nf(S.length)} registros que não casaram com nenhuma peça do período (sem pedido, pedido fora do período ou avaria no estoque)`, `<div class="scroll"><table><thead><tr><th>Dia</th><th>AT</th><th>Produto</th><th class="n">Qtd</th><th>Tipo</th><th>Pedido · cliente</th><th>Defeito</th><th>Destino</th></tr></thead><tbody>
       ${S.map((t) => `<tr><td>${dBR(t.data)}</td><td>${esc(t.at)}</td><td>${esc(t.desc)}<div class="muted">${esc(t.cod)}${t.catalogo ? "" : " · fora do catálogo"}</div></td><td class="n">${t.q}</td><td>${esc(t.tipo)}</td><td>${esc(t.pedido || "—")} ${esc(t.cli)}<div class="muted">${esc(t.nome)}</div></td><td>${esc(t.defeito)}</td><td>${destPill({ destino: destinoDe(t.arm) })}</td></tr>`).join("")}</tbody></table></div>`); });
-  $("#colaTri", root) && ($("#colaTri", root).onclick = () => pop("Colar Triagem AT · Retornos do CD", "na tela 'Registros mais recentes', selecione tudo (Ctrl+A), copie (Ctrl+C) e cole aqui", `
+  $("#colaTri") && ($("#colaTri").onclick = () => pop("Colar Triagem AT · Retornos do CD", "na tela 'Registros mais recentes', selecione tudo (Ctrl+A), copie (Ctrl+C) e cole aqui", `
     <div class="card"><textarea id="txTri" rows="18" style="width:100%;font:13px ui-monospace,monospace;border:1px solid var(--rule);border-radius:9px;padding:8px;background:var(--sheet);color:var(--ink)" placeholder="BUP138X188X38… BAU AF VELUDO…&#10;Troca Direta&#10;AT-2612-00020&#10;Pedido 750820&#10;…"></textarea>
     <p><button class="primary" id="envTri">Ler e salvar</button> <span class="muted" id="msgTri">Colar de novo não duplica: cada AT entra uma vez e é atualizado se mudar.</span></p></div>`,
     (el) => $("#envTri", el).onclick = async () => { try { const r = await api("/api/retornos/triagem", { method: "POST", body: { texto: $("#txTri", el).value } });
@@ -1052,11 +1068,106 @@ function telaAssist(root) {
       toast(`Triagem AT: ${r.lidas} lidos · ${r.novas} novos · ${r.atualizadas} atualizados · ${r.total} no total`); } catch (er) { $("#msgTri", el).textContent = er.message; } }));
 }
 
+/* ─── ASSISTÊNCIA: a mesa de trabalho dos devolvidos (100% das devoluções, totais e parciais) ─── */
+let SEC_A = "casos", ETAPA_F = "abertos", BUSCA_A = "";
+const ETAPAS = [["aguardando", "Aguardando chegada"], ["recebido", "Recebido no CD"], ["triado", "Triado"], ["encerrado", "Encerrado"]];
+const DEST_OPC = [["", "— destino —"], ["01", "01 · estoque"], ["AS", "AS · análise"], ["RF", "RF · perda"], ["TROCA", "Troca autorizada"], ["FORNECEDOR", "Fornecedor / fábrica"]];
+const COBRAR = [["", "a definir"], ["motorista", "Motorista"], ["transportadora", "Transportadora"], ["fabrica", "Fábrica / fornecedor"]];
+const etapaPill = (e) => `<span class="pill ${e === "encerrado" ? "p-ok" : e === "triado" ? "p-azul" : e === "recebido" ? "p-amb" : "p-cinza"}">${esc((ETAPAS.find((x) => x[0] === e) || [, e])[1])}</span>`;
+function telaAssist(root) {
+  const C = M.casosAs || [], T = D.triagem || []; const ult = T.reduce((m, t) => (t.colado_em || "") > m ? t.colado_em : m, "");
+  const pode = NIV("assistencia") >= 2;
+  const SECS = { casos: `Casos (${nf(C.filter((c) => c.etapa !== "encerrado").length)} abertos)`, motoristas: "Por motorista", perdas: "Perdas" };
+  root.innerHTML = `<div class="cab"><div><h1>Assistência</h1><p class="cap">Nasce dos <b>devolvidos</b>: todo cliente com entrega não efetuada (total, ou parcial 11/39) vira um <b>caso</b>, e cada caso segue até o destino das peças: <b>aguardando chegada → recebido no CD → triado (01 / AS / RF / troca) → encerrado</b>.</p></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">${pode ? '<button class="primary" id="colaTri">Colar Triagem AT · Retornos do CD</button>' : ""}<button id="xlsAs">Exportar Excel</button></div></div>
+    <p class="cap">${T.length ? `Triagem AT: <b>${nf(T.length)}</b> registros · última colagem ${dhBR(ult)} · <a href="#" id="triSem">${nf((M.triSemPeca || []).length)} sem peça de retorno</a>` : "Nenhuma Triagem AT colada ainda: o destino das peças pode ser dado à mão no caso, ou vem com a colagem."}</p>
+    <div class="seg" id="secA" style="margin:4px 0 12px">${Object.entries(SECS).map(([k, v]) => `<button data-s="${k}" class="${k === SEC_A ? "on" : ""}">${v}</button>`).join("")}</div><div id="boxA"></div>`;
+  $$("#secA button", root).forEach((b) => b.onclick = () => { SEC_A = b.dataset.s; telaAssist(root); });
+  $("#xlsAs", root).onclick = () => xlsPecas(M.pecas || [], "assistencia_pecas");
+  ligarTriagem();
+  const box = $("#boxA", root);
+  if (SEC_A === "motoristas") assistMotoristas(box); else if (SEC_A === "perdas") assistPerdas(box); else assistCasos(box);
+}
+function assistCasos(box) {
+  const C = M.casosAs || [];
+  const F = { abertos: ["Abertos", (c) => c.etapa !== "encerrado"], ...Object.fromEntries(ETAPAS.map(([k, n]) => [k, [n, (c) => c.etapa === k]])), semdest: ["Sem destino", (c) => c.semDest], rf: ["Com RF", (c) => c.P.some((p) => p.destino === "RF")], todos: ["Todos", () => true] };
+  const q = norm(BUSCA_A); const L = C.filter(F[ETAPA_F][1]).filter((c) => !q || norm([c.carga, c.cli, c.nome, c.pedido, c.placa, c.motNome, c.transp, c.motivo, ...c.P.map((p) => p.desc)].join(" ")).includes(q));
+  const pecasTxt = (c) => c.P.slice(0, 3).map((p) => `${p.q}× ${esc(p.desc)} ${p.destino ? `<b>→ ${esc(p.destino)}</b>` : '<span class="muted">→ ?</span>'}`).join("<br>") + (c.P.length > 3 ? `<br><span class="muted">+${c.P.length - 3}</span>` : "");
+  box.innerHTML = `<div class="kpis">${ETAPAS.map(([k, n]) => `<div class="kpi ${k === "aguardando" ? "bad" : k === "encerrado" ? "ok" : ""}" data-e="${k}" style="cursor:pointer"><small>${n}</small><b>${nf(C.filter((c) => c.etapa === k).length)}</b><em>${nf(C.filter((c) => c.etapa === k).reduce((a, c) => a + c.q, 0))} peças</em></div>`).join("")}
+      <div class="kpi bad"><small>Perda (RF)</small><b>${rs(C.reduce((a, c) => a + c.valRF, 0))}</b><em>estimado</em></div></div>
+    <div class="cab" style="margin:4px 0 10px"><div class="chips" id="fa">${Object.entries(F).map(([k, v]) => `<button data-f="${k}" class="${k === ETAPA_F ? "on" : ""}">${v[0]} (${nf(C.filter(v[1]).length)})</button>`).join("")}</div>
+      <input id="ba" placeholder="Buscar carga, cliente, placa, transportadora, produto…" value="${esc(BUSCA_A)}" style="min-width:280px"></div>
+    <div class="card"><div class="scroll"><table><thead><tr><th>Devolução</th><th>Carga · motorista</th><th>Cliente</th><th>Peças → destino</th><th>Motivo</th><th>Etapa</th><th class="n">Há</th></tr></thead><tbody>
+      ${L.slice(0, 400).map((c, i) => `<tr data-c="${i}" style="cursor:pointer"><td>${dBR(c.data)}</td><td><b>${esc(c.carga || "avulsa")}</b><div class="muted">${esc(c.placa)} ${esc(c.motNome)}${c.transp ? " · " + esc(c.transp) : ""}</div></td>
+        <td>${esc(c.nome)}<div class="muted">${esc(c.cli)}${c.pedido ? " · ped. " + esc(c.pedido) : ""}</div></td><td style="font-size:12.5px">${pecasTxt(c)}</td><td style="font-size:12.5px">${esc(c.motivo)}</td>
+        <td>${etapaPill(c.etapa)}${c.cobrar ? `<div class="muted" style="font-size:12px">cobrar: ${esc((COBRAR.find((x) => x[0] === c.cobrar) || [, ""])[1])}</div>` : ""}</td><td class="n">${c.data ? difDias(c.data, hoje()) + " d" : "—"}</td></tr>`).join("") || '<tr><td class="muted">Nenhum caso neste filtro.</td></tr>'}</tbody></table></div>
+      ${L.length > 400 ? `<p class="cap">Mostrando 400 de ${nf(L.length)}: use o filtro ou a busca.</p>` : ""}</div>`;
+  $$("#fa button", box).forEach((b) => b.onclick = () => { ETAPA_F = b.dataset.f; assistCasos(box); });
+  $$(".kpi[data-e]", box).forEach((k) => k.onclick = () => { ETAPA_F = k.dataset.e; assistCasos(box); });
+  $("#ba", box).onchange = (e) => { BUSCA_A = e.target.value; assistCasos(box); };
+  $$("tr[data-c]", box).forEach((tr) => tr.onclick = () => popCaso(L.map((c) => c.k), L[+tr.dataset.c].k));
+}
+/* Um caso: as 4 fases lado a lado (saiu · voltou · por quê · para onde) e a tratativa */
+function popCaso(fila, k) {
+  const c = (M.casosAs || []).find((x) => x.k === k); if (!c) return toast("Caso não encontrado (mudou de período?)", true);
+  const pode = NIV("assistencia") >= 2, i = fila.indexOf(k), prox = fila[i + 1];
+  const emb = M.embPorCarga?.get(c.carga), pm = c.paradas;
+  const mapaTxt = pm.length ? pm.map((p) => `seq ${+p.seq} · ${esc(p.classe || "Entrega")}${p.protocolo ? " · prot. " + esc(p.protocolo) : ""}${p.motivoTroca ? " · " + esc(p.motivoTroca) : ""}<br><span class="muted">${(p.itens || []).map((x) => `${x.q}× ${esc(x.d)}`).join(" · ")}</span>`).join("<hr style='border:0;border-top:1px solid var(--rule)'>") : '<span class="muted">mapa desta carga não importado</span>';
+  const sacTxt = c.sac.length ? c.sac.slice(0, 4).map((s) => `Doc. Venda ${esc(s.docv)} · prot. ${s.prots.map((p) => esc(p.prot)).join(" → ")}<br><b>${esc(s.motivoOrig || "—")}</b> · ${esc(s.tipo || "")} · <span class="muted">${esc(s.estado || "")}</span>`).join("<hr style='border:0;border-top:1px solid var(--rule)'>") : '<span class="muted">nenhum atendimento do SAC para este cliente no período</span>';
+  const triTxt = c.P.filter((p) => p.tri).map((p) => `${esc(p.tri.at)} · ${esc(p.tri.tipo)} · ${esc(p.tri.defeito || "")} → <b>${esc(destinoDe(p.tri.arm))}</b>`).join("<br>") || '<span class="muted">sem Triagem AT ligada</span>';
+  /* fase 3: o motivo confere? troca no mapa sem atendimento no SAC, ou devolução com SAC aberto, são sinais */
+  const alertas = [];
+  if (pm.some((p) => p.classe === "Troca" || p.protocolo) && !c.sac.length) alertas.push("O mapa diz <b>troca/retira</b> mas não há atendimento no SAC para este cliente.");
+  if (c.sac.length && !pm.some((p) => p.protocolo)) alertas.push("Há atendimento no SAC, mas o mapa não traz protocolo nesta entrega.");
+  if (!emb && c.carga && (D.emb || []).length) alertas.push("Esta carga não está nas <b>Entregas do dia</b> (Carga Embarcada).");
+  pop(`Caso · carga ${c.carga || "avulsa"} · ${c.nome || c.cli}`, `${esc(c.cli)}${c.pedido ? " · ped. " + esc(c.pedido) : ""} · ${esc(c.placa)} ${esc(c.motNome)}${c.transp ? " · " + esc(c.transp) : ""} · ${fila.length > 1 ? `caso ${i + 1} de ${fila.length}` : ""}`, `
+    ${alertas.map((a) => `<div class="wa-c" style="display:block;white-space:normal;padding:6px 9px;margin-bottom:6px">${a}</div>`).join("")}
+    <div class="grid2"><div class="card"><h3>1 · Saiu (Mapa${emb ? " + Entregas do dia" : ""})</h3><div style="font-size:13px">${mapaTxt}${emb ? `<p class="muted" style="margin:6px 0 0">Carga Embarcada: ${esc(emb.placa || "")} · ${esc(emb.transp || "")} · ${esc(emb.pontos ?? "?")} pontos</p>` : ""}</div></div>
+      <div class="card"><h3>2 · Voltou</h3><div style="font-size:13px"><b>${esc(c.motivo || "—")}</b><br><span class="muted">${[...new Set(c.P.map((p) => p.origem))].join(" · ")}</span></div></div>
+      <div class="card"><h3>3 · Por quê (SAC)</h3><div style="font-size:13px">${sacTxt}</div></div>
+      <div class="card"><h3>4 · Para onde (Triagem AT)</h3><div style="font-size:13px">${triTxt}</div></div></div>
+    <div class="card"><h3>Peças e destino</h3><div class="scroll"><table><thead><tr><th>Produto</th><th class="n">Qtd</th><th>Estado</th><th class="n">Valor est.</th><th>Destino</th></tr></thead><tbody>
+      ${c.P.map((p, n) => `<tr><td>${esc(p.desc)}<div class="muted">${esc(p.cod)} · ${esc(p.origem)}</div></td><td class="n">${p.q}</td><td>${p.avaria ? '<span class="no-c">avariado</span>' : p.avaria === false ? "ok" : "—"}</td><td class="n">${p.valor ? (p.aprox ? "≈ " : "") + rs(p.valor) : "—"}</td>
+        <td>${pode ? `<select data-d="${n}">${DEST_OPC.map(([v, t]) => `<option value="${v}" ${v === (p.destinoMao ? p.destino : "") ? "selected" : ""}>${v === "" && p.destinoAuto ? "automático: " + esc(p.destinoAuto) : esc(t)}</option>`).join("")}</select>` : destPill(p)}</td></tr>`).join("")}</tbody></table></div></div>
+    <div class="card"><h3>Tratativa</h3>
+      <div class="seg" id="etp">${ETAPAS.map(([v, t]) => `<button data-e="${v}" class="${v === c.etapa ? "on" : ""}" ${pode ? "" : "disabled"}>${t}</button>`).join("")}</div>
+      <p class="muted" style="font-size:12px;margin:4px 0 10px">${(D.casos || {})[k]?.etapa ? "etapa dada à mão" : `etapa automática: ${esc((ETAPAS.find((x) => x[0] === c.etapaAuto) || [, ""])[1])}`}</p>
+      <label style="display:grid;gap:4px;max-width:320px;margin-bottom:8px">Quem responde pela perda<select id="cob" ${pode ? "" : "disabled"}>${COBRAR.map(([v, t]) => `<option value="${v}" ${v === c.cobrar ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+      <textarea id="obsC" rows="2" placeholder="Observação (o que foi feito, com quem falou…)" style="width:100%;border:1px solid var(--rule);border-radius:9px;padding:8px;background:var(--sheet);color:var(--ink)" ${pode ? "" : "disabled"}></textarea>
+      ${pode ? `<p><button class="primary" id="salC">Salvar</button> ${prox ? '<button class="primary" id="salP">Salvar e próximo caso →</button>' : ""} <span class="muted" id="msgC"></span></p>` : ""}
+      ${c.hist.length ? `<details open><summary>Histórico (${c.hist.length})</summary><ul style="font-size:13px;padding-left:18px">${c.hist.slice().reverse().map((h) => `<li>${dhBR(h.em)} · <b>${esc(h.por)}</b>${h.etapa ? " · " + esc((ETAPAS.find((x) => x[0] === h.etapa) || [, h.etapa])[1]) : ""}${h.cobrar !== undefined ? " · cobrar: " + esc((COBRAR.find((x) => x[0] === h.cobrar) || [, h.cobrar])[1]) : ""}${h.destinos ? " · destino: " + Object.values(h.destinos).map((d) => esc(d || "automático")).join(", ") : ""}${h.obs ? `<br>${esc(h.obs)}` : ""}</li>`).join("")}</ul></details>` : ""}</div>
+    ${fila.length > 1 ? `<p>${i > 0 ? '<button id="antC">← Anterior</button> ' : ""}${prox ? '<button id="proxC">Pular →</button>' : ""}</p>` : ""}`,
+    (el) => {
+      let etapa = null; $$("#etp button", el).forEach((b) => b.onclick = () => { etapa = b.dataset.e; $$("#etp button", el).forEach((x) => x.classList.toggle("on", x === b)); });
+      $("#antC", el) && ($("#antC", el).onclick = () => popCaso(fila, fila[i - 1])); $("#proxC", el) && ($("#proxC", el).onclick = () => popCaso(fila, prox));
+      const salvar = async (depois) => {
+        const destinos = {}; $$("[data-d]", el).forEach((s) => { const p = c.P[+s.dataset.d]; const atual = p.destinoMao ? p.destino : ""; if (s.value !== atual) destinos[p.key] = s.value; });
+        const cob = $("#cob", el).value, obs = $("#obsC", el).value.trim();
+        const body = { chave: k, ...(etapa && etapa !== ((D.casos || {})[k]?.etapa) ? { etapa } : {}), ...(cob !== c.cobrar ? { cobrar: cob } : {}), ...(Object.keys(destinos).length ? { destinos } : {}), ...(obs ? { obs } : {}) };
+        if (Object.keys(body).length === 1) { if (depois) return depois(); $("#msgC", el).textContent = "Nada mudou."; return; }
+        try { const r = await api("/api/retornos/caso", { method: "PUT", body }); D.casos = D.casos || {}; D.casos[k] = r.caso; montarPecas(); if (VISTA === "assistencia" || VISTA === "pecas") desenhar();
+          toast("Caso salvo."); depois ? depois() : popCaso(fila, k); } catch (e) { $("#msgC", el).textContent = e.message; } };
+      $("#salC", el) && ($("#salC", el).onclick = () => salvar());
+      $("#salP", el) && ($("#salP", el).onclick = () => salvar(() => popCaso(fila, prox)));
+    });
+}
+function assistPerdas(box) {
+  const P = (M.pecas || []).filter((p) => p.destino === "RF"); const C = M.casosAs || [];
+  const cobDe = (p) => (C.find((c) => c.k === p.caso) || {}).cobrar || "";
+  const grupo = (fn) => { const g = new Map(); for (const p of P) { const k = fn(p) || "—"; const o = g.get(k) || { k, q: 0, v: 0 }; o.q += p.q || 0; o.v += p.valor; g.set(k, o); } return [...g.values()].sort((a, b) => b.v - a.v); };
+  const tab = (t, L) => `<div class="card"><h3>${t}</h3><div class="scroll"><table><thead><tr><th></th><th class="n">Peças em RF</th><th class="n">R$ estimado</th></tr></thead><tbody>${L.map((o) => `<tr><td><b>${esc(o.k)}</b></td><td class="n">${nf(o.q)}</td><td class="n">${rs(o.v)}</td></tr>`).join("") || '<tr><td class="muted">Nenhuma peça em RF.</td></tr>'}</tbody></table></div></div>`;
+  box.innerHTML = `<div class="kpis"><div class="kpi bad"><small>Peças em RF (perda)</small><b>${nf(P.reduce((a, p) => a + (p.q || 0), 0))}</b></div><div class="kpi bad"><small>R$ estimado</small><b>${rs(P.reduce((a, p) => a + p.valor, 0))}</b></div>
+      <div class="kpi"><small>Sem responsável</small><b>${nf(P.filter((p) => !cobDe(p)).length)}</b><em>defina no caso</em></div></div>
+    <div class="grid2">${tab("Quem responde (definido no caso)", grupo((p) => (COBRAR.find((x) => x[0] === cobDe(p)) || [, "a definir"])[1]))}${tab("Por motorista / placa", grupo((p) => `${p.placa || "sem placa"} ${p.motNome || ""}`.trim()))}
+      ${tab("Por transportadora", grupo((p) => p.transp || "sem transportadora"))}${tab("Por defeito (Triagem AT)", grupo((p) => p.tri?.defeito || p.motivo || "—"))}</div>`;
+}
+
 // ══════════════════════════════════════════════════════════════════════
 // IMPORTAR (a leitura é aqui no navegador; o servidor só guarda, sem duplicar)
 // ══════════════════════════════════════════════════════════════════════
 const isoDe = (v) => { if (v instanceof Date && !isNaN(v)) return iso(v); const m = String(v || "").match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : ""; };
 const FONTES = [
+  ["emb", "Entregas do dia (Carga Embarcada)", "fEmb", "O PDF <b>RELATORIO DE CARGA EMBARCADA</b> (SIGA /KSOMSR04): a lista de cargas do dia, com placa, motorista e transportadora. É conferido com o Mapa de Entregas: as cargas precisam estar nos dois e com a mesma placa."],
   ["dai", "DAI", "fDai", "100% das NF emitidas: tudo que saiu para entrega (carga, pedido, cliente, CEP, rota, caminhão, valor). É a base dos 100%."],
   ["rel", "Rel. Conf. Retorno Carga", "fRel", "Em <b>Entregas</b> › “Selecione a rotina de cadastro na lista abaixo” › <b>Rel. Conf. Retorno Carga</b>. Rotina <b>KINR051</b> · Módulo <b>OMS - Gestão de Distribuição</b>. Cada peça que voltou, com o Cod. Retorno e o armazém (01 sem avaria · AS análise)."],
   ["mapa", "Mapa de Entregas (PDF)", "fMapa", "O PDF da carga como saiu: sequência, NF, itens e as trocas com o protocolo. O PDF só traz o dia da <b>impressão</b>: o <b>dia da entrega</b> você informa ao importar."],
@@ -1066,13 +1177,17 @@ function telaImportar(root) {
   const pode = NIV("importar") >= 2;
   root.innerHTML = `<div class="cab"><div><h1>Importar relatórios</h1><p class="cap">Pode subir o mesmo período mais de uma vez: o que já existe é <b>atualizado</b>, só o que é novo entra. Não precisa filtrar a planilha antes. Toque num card para ver a base completa, exportar em Excel ou apagar um período.</p></div></div>
     ${pode ? "" : '<div class="card">Seu acesso aqui é só de consulta.</div>'}
-    <div class="imp-grid" id="cards">${FONTES.map(([id, nome, inp, info]) => cardFonte(id, nome, inp, info, pode)).join("")}</div>
+    ${FASES.map(([n, tit, sub, ids]) => `<div class="card" style="margin-bottom:14px"><div class="cab" style="margin:0 0 10px"><div><h2 style="margin:0">Fase ${n} · ${tit}</h2><p class="cap" style="margin:2px 0 0">${sub}</p></div></div>
+      <div class="imp-grid">${ids.map((id) => { const f = FONTES.find((x) => x[0] === id); return f ? cardFonte(f[0], f[1], f[2], f[3], pode) : id === "triagem" ? cardTriagem(pode) : ""; }).join("")}</div>
+      ${n === 1 ? fase1Html() : n === 2 ? fase2Html() : ""}</div>`).join("")}
     <div class="solta" id="solta">ou arraste os arquivos aqui (o tipo é reconhecido pelo conteúdo)</div>
     <div id="progresso"></div><div id="base"></div>`;
   $$("[data-f]", root).forEach((b) => b.onclick = (e) => { e.stopPropagation(); $("#" + b.dataset.f).click(); });
   $$(".imp[data-fonte]", root).forEach((c) => c.onclick = (e) => { if (e.target.closest("button,.i")) return; ABERTA = ABERTA === c.dataset.fonte ? null : c.dataset.fonte; mostrarBase.rolou = null; telaImportar(root); ligarDicas(root); });
   const s = $("#solta"); s.ondragover = (e) => { e.preventDefault(); s.classList.add("alvo"); }; s.ondragleave = () => s.classList.remove("alvo");
   s.ondrop = (e) => { e.preventDefault(); s.classList.remove("alvo"); if (pode) importarArquivos([...e.dataTransfer.files]); };
+  $$("[data-ir]", root).forEach((a) => a.onclick = (e) => { e.preventDefault(); ir(a.dataset.ir); });
+  ligarTriagem();
   if (!RESUMO) carregarResumo(); else if (ABERTA) mostrarBase(ABERTA);
 }
 async function carregarResumo() { try { RESUMO = await api("/api/retornos/resumo"); if (VISTA === "importar") telaImportar($("#root")), ligarDicas($("#root")); } catch (e) { toast(e.message, true); } }
@@ -1090,18 +1205,45 @@ function faltas(id) {
   if (id === "rel" && r.dias_sem?.length) out.push(`Há DAI de ${diasTxt(r.dias_sem)} e nenhum retorno depois de ${dBR(r.ultimo) || "—"}: importe o KINR051 desses dias.`);
   return out;
 }
+const FASES = [
+  [1, "O que saiu", "Mapa de Entregas (PDF) × Entregas do dia (Carga Embarcada): as cargas precisam estar nas duas listas, com a mesma placa. O DAI dá os 100% faturados.", ["mapa", "emb", "dai"]],
+  [2, "O que voltou", "Rel. Conf. Retorno Carga (KINR051): quem está nele não foi entregue (total, ou parcial 11/39). Toda entrega não efetuada vira um <b>caso na Assistência</b>.", ["rel"]],
+  [3, "Por quê", "Rel. Query - SAC: o motivo do SAC confere com o do mapa (troca/retira) e com o da devolução? A comparação aparece em cada caso da Assistência.", ["sac"]],
+  [4, "Para onde foi", "Triagem AT · Retornos do CD: o destino de cada peça devolvida (01, RF, troca). O que a triagem não cobrir, a Assistência destina à mão.", ["triagem"]]];
+function fase1Html() {
+  const f = RESUMO?.fase1; if (!f) return "";
+  if (!f.ok) return `<p class="cap" style="margin:10px 0 0">${f.sem_comum ? "O Mapa de Entregas e as Entregas do dia importados são de dias diferentes: importe os dois do mesmo dia" : "Importe o <b>Mapa de Entregas</b> e as <b>Entregas do dia</b> do mesmo dia"} para a conferência aparecer aqui.</p>`;
+  const lista = (L, fn) => L.slice(-40).map(fn).join(", ") + (L.length > 40 ? ` e mais ${L.length - 40}` : "");
+  const ok = !f.so_mapa.length && !f.so_emb.length && !f.placa.length;
+  return `<div style="margin-top:10px">${ok ? `<div class="ok-c" style="display:block;white-space:normal;padding:6px 9px">✓ ${nf(f.conferidas)} cargas conferidas de ${dBR(f.de)} a ${dBR(f.ate)}: mesmas cargas e mesma placa nas duas listas.</div>`
+    : `<p class="cap" style="margin:0 0 6px">${nf(f.conferidas)} cargas nas duas listas (${dBR(f.de)} a ${dBR(f.ate)}). Divergências entram no controle com alerta:</p>`}
+    ${f.so_emb.length ? `<div class="wa-c" style="display:block;white-space:normal;padding:6px 9px">⚠ <b>${f.so_emb.length}</b> carga(s) nas Entregas do dia e <b>sem Mapa de Entregas</b>: ${lista(f.so_emb, (x) => `<b>${esc(x.carga)}</b> (${dBR(x.dia).slice(0, 5)} ${esc(x.placa)})`)}</div>` : ""}
+    ${f.so_mapa.length ? `<div class="wa-c" style="display:block;white-space:normal;padding:6px 9px">⚠ <b>${f.so_mapa.length}</b> carga(s) no Mapa e <b>fora das Entregas do dia</b>: ${lista(f.so_mapa, (x) => `<b>${esc(x.carga)}</b> (${dBR(x.dia).slice(0, 5)} ${esc(x.placa)})`)}</div>` : ""}
+    ${f.placa.length ? `<div class="wa-c" style="display:block;white-space:normal;padding:6px 9px">⚠ <b>${f.placa.length}</b> carga(s) com <b>placa diferente</b>: ${lista(f.placa, (x) => `<b>${esc(x.carga)}</b> mapa ${esc(x.mapa)} × embarcada ${esc(x.emb)}`)}</div>` : ""}</div>`;
+}
+function fase2Html() {
+  if (!M) return ""; const C = M.casosAs || [];
+  return `<p class="cap" style="margin:10px 0 0">No período: <b>${nf(C.length)}</b> casos devolvidos na Assistência (${nf(C.reduce((a, c) => a + c.q, 0))} peças) · <b>${nf(C.filter((c) => c.etapa !== "encerrado").length)}</b> em aberto. <a href="#" data-ir="assistencia">Abrir a Assistência →</a></p>`;
+}
+function cardTriagem(pode) {
+  const T = (D && D.triagem) || []; const ult = T.reduce((m, t) => (t.colado_em || "") > m ? t.colado_em : m, "");
+  return `<div class="imp"><b>Triagem AT · Retornos do CD</b><p>colagem</p>
+    <p><b style="font:600 20px 'IBM Plex Sans Condensed',sans-serif;color:var(--ink)">${nf(T.length)}</b> registros${T.length ? ` · ${nf(T.length - (M?.triSemPeca || []).length)} ligados a peças` : ""}</p>
+    <p>${ult ? `Última colagem <b>${dhBR(ult)}</b>` : "Nunca colado."}</p>
+    <button class="primary" id="colaTri" ${pode && NIV("assistencia") >= 2 ? "" : "disabled"}>Colar a Triagem AT</button>${T.length ? ' <a href="#" id="triSem" style="font-size:12px">ver as sem peça</a>' : ""}</div>`;
+}
 function cardFonte(id, nome, inp, info, pode) {
   const r = RESUMO?.[id] || {}; const ok = RESULT[id]; const f = RESUMO ? faltas(id) : [];
   return `<div class="imp" data-fonte="${id}" style="cursor:pointer;${ABERTA === id ? "outline:2px solid var(--ink);" : ""}">
-    <b>${nome} ${ii(info)}</b><p>${id === "mapa" ? ".pdf" : ".xlsx"}</p>
+    <b>${nome} ${ii(info)}</b><p>${id === "mapa" || id === "emb" ? ".pdf" : ".xlsx"}</p>
     ${RESUMO ? `<p><b style="font:600 20px 'IBM Plex Sans Condensed',sans-serif;color:var(--ink)">${nf(r.linhas)}</b> ${id === "mapa" ? "paradas" : "linhas"} · ${Object.keys(r.dias || {}).length} dia(s)${r.primeiro ? ` · ${dBR(r.primeiro)} a ${dBR(r.ultimo)}` : ""}</p>` : ""}${RESUMO ? `
       <p>${r.atualizado_em ? `Atualizado em <b>${dhBR(r.atualizado_em)}</b> por <b>${esc(r.por || "—")}</b>` : "Nunca importado."}</p>` : '<p>Carregando…</p>'}
     ${ok ? `<div class="ok-c" style="display:block;white-space:normal;padding:6px 9px">✓ Importado: antes <b>${nf(ok.antes)}</b> → agora <b>${nf(ok.depois)}</b> (+${nf(ok.depois - ok.antes)}) · ${ok.novas} novas · ${ok.atualizadas} atualizadas · ${ok.iguais} iguais</div>` : ""}
     ${f.map((t) => `<div class="wa-c" style="display:block;white-space:normal;padding:6px 9px">${t}</div>`).join("")}
-    <button class="primary" data-f="${inp}" ${pode ? "" : "disabled"}>Importar ${id === "mapa" ? "PDF" : "planilha"}</button>
+    <button class="primary" data-f="${inp}" ${pode ? "" : "disabled"}>Importar ${id === "mapa" || id === "emb" ? "PDF" : "planilha"}</button>
     <span class="muted" style="font-size:12px">${ABERTA === id ? "▲ base aberta abaixo" : "▼ toque para ver a base"}</span></div>`;
 }
-const NOME_F = { dai: "DAI", rel: "Rel. Conf. Retorno Carga", mapa: "Mapa de Entregas", sac: "Rel. Query - SAC" };
+const NOME_F = { emb: "Entregas do dia (Carga Embarcada)", dai: "DAI", rel: "Rel. Conf. Retorno Carga", mapa: "Mapa de Entregas", sac: "Rel. Query - SAC" };
 const plano = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v && typeof v === "object" ? Object.entries(v).map(([a, b]) => `${a}:${b}`).join(" ") : v]));
 async function mostrarBase(id) {
   let box = $("#base"); if (!box) return;
@@ -1125,7 +1267,7 @@ async function mostrarBase(id) {
   ligarDicas(box); if (!mostrarBase.rolou || mostrarBase.rolou !== id) { mostrarBase.rolou = id; box.scrollIntoView({ behavior: "smooth", block: "start" }); }
 }
 const progresso = (t) => { const p = $("#progresso"); if (p) p.innerHTML = t ? `<p class="cap">${t}</p>` : ""; };
-["fMapa", "fRel", "fSac", "fDai"].forEach((id) => { $("#" + id).onchange = (e) => { const f = [...e.target.files]; e.target.value = ""; importarArquivos(f); }; });
+["fMapa", "fRel", "fSac", "fDai", "fEmb"].forEach((id) => { $("#" + id).onchange = (e) => { const f = [...e.target.files]; e.target.value = ""; importarArquivos(f); }; });
 const FEITO = {};
 async function importarArquivos(files) {
   if (!RESUMO) await carregarResumo();
@@ -1197,11 +1339,38 @@ function lerDai(rows) {
     return { carga: pad(t(r, C.carga), 6), pedido: pad(t(r, C.ped), 6), data: isoDe(r[C.data]), valor: +r[C.valor] || 0, loja: t(r, C.loja), cli: t(r, C.cli).split("-")[0].trim(), nome: t(r, C.nome),
       mun: norm(t(r, C.mun)), uf: t(r, C.uf), cep: cep.slice(0, 5) + "-" + cep.slice(5), cep3: cep.slice(0, 3), bairro: t(r, C.bairro), perc: t(r, C.perc), rota: t(r, C.rota), placa: placaN(t(r, C.cam)) }; });
 }
+/* Entregas do dia: RELATORIO DE CARGA EMBARCADA (SIGA /KSOMSR04). Uma linha por carga; a linha quebrada (rota longa) vem junto pela altura. */
+function lerEmbarcada(pags) {
+  const out = [];
+  for (const it of pags) {
+    const g = new Map(); for (const i of it) { if (!i.str.trim()) continue; const y = Math.round(i.transform[5]); const k = [...g.keys()].find((k) => Math.abs(k - y) <= 2) ?? y; (g.get(k) || g.set(k, []).get(k)).push(i); }
+    for (const [, a] of [...g].sort((a, b) => b[0] - a[0])) {
+      const t = a.sort((p, q) => p.transform[4] - q.transform[4]).map((i) => i.str.trim()).join(" ").replace(/\s+/g, " ");
+      const m = t.match(/^(\d{4}) (\d{6}) (\d{2}\/\d{2}\/\d{4}) (\d+)-(.+?) ([A-Z0-9]{3}-[A-Z0-9]{4}) (\d+)-(.+?) (ROTA .*|.*?) (-?[\d.]+,\d{3}) (-?[\d.]+,\d{3}) (-?[\d.]+,\d{3}) (\S+)$/);
+      if (!m) continue;
+      const tl = (m[8] + " " + m[9]).trim(), ir = tl.search(/\bROTA\b/); const transp = ir > 0 ? tl.slice(0, ir).trim() : m[8]; const resto = ir > 0 ? tl.slice(ir) : m[9];
+      const toks = resto.split(" "); let pontos = null;
+      if (/^[1-9]\d{0,2}$/.test(toks[toks.length - 1])) pontos = +toks.pop(); else { const k = toks.findIndex((x, i) => i > 0 && /^[1-9]\d{0,2}$/.test(x)); if (k > 0) pontos = +toks.splice(k, 1)[0]; }
+      const num = (v) => +String(v).replace(/\./g, "").replace(",", ".");
+      out.push({ carga: m[2], data: isoDe(m[3]), motCod: m[4], motorista: m[5].trim(), placa: placaN(m[6]), transp: transp.replace(/\s*-\s*ME$/, "").trim(), local: toks.join(" ").replace(/\s*,\s*/g, ", "),
+        pontos, cubagem: num(m[10]), cubVeiculo: num(m[11]), tipo: m[13], seq: m[1] });
+    }
+  }
+  return out;
+}
+async function importarEmbarcada(pags, nome) {
+  const linhas = lerEmbarcada(pags); if (!linhas.length) throw new Error("não encontrei cargas — é mesmo o Relatório de Carga Embarcada?");
+  progresso(`Enviando ${esc(nome)}: ${linhas.length} cargas…`);
+  const r = await api("/api/retornos/importar", { method: "POST", body: { fonte: "emb", arquivo: nome, linhas } });
+  toast(`${nome}: ${linhas.length} cargas · ${r.novas} novas · ${r.atualizadas} atualizadas · ${r.iguais} iguais`);
+  const a = FEITO.emb || { novas: 0, atualizadas: 0, iguais: 0 }; ["novas", "atualizadas", "iguais"].forEach((k) => a[k] += r[k] || 0); FEITO.emb = a;
+}
 async function importarMapa(file) {
   if (!window.pdfjsLib) throw new Error("o leitor de PDF não carregou (verifique a internet)");
   pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
   const doc = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise; const pags = [];
   for (let n = 1; n <= doc.numPages; n++) { progresso(`Lendo ${esc(file.name)}: página ${n} de ${doc.numPages}…`); pags.push((await (await doc.getPage(n)).getTextContent()).items); }
+  if (pags.some((it) => it.some((i) => /CARGA EMBARCADA/i.test(i.str)))) return importarEmbarcada(pags, file.name);
   const m = lerMapa(pags); if (!m.paradas.length) throw new Error("não encontrei paradas — é mesmo um Mapa de Entregas?");
   m.arquivo = file.name;
   await new Promise((ok) => {

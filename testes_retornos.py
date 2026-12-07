@@ -197,6 +197,21 @@ tr = {x["at"]: x for x in cli.get("/api/retornos/estado").json()["triagem"]}
 ok(tr["AT-2611-00432"]["q"] == 2 and tr["AT-2611-00432"]["arm"] == "01" and tr["AT-2611-00432"]["pedido"] == "748110" and tr["AT-2611-00432"]["data"] == "2026-11-30", "triagem: qtd, destino, pedido e data")
 ok(tr["AT-2612-00019"]["catalogo"] is False and tr["AT-2612-00019"]["pedido"] == "" and tr["AT-2612-00019"]["arm"] == "RF", "fora do catálogo, pedido 0 vira vazio, RF")
 
+print("Fase 1 (Mapa × Entregas do dia) e casos da Assistência")
+r = cli.post("/api/retornos/importar", json={"fonte": "emb", "arquivo": "emb.pdf", "linhas": [
+    {"carga": "069663", "data": "2026-12-05", "placa": "ARX-8E61", "transp": "KYODAI"}, {"carga": "069999", "data": "2026-12-05", "placa": "ZZZ1A11"}]}).json()
+ok(r["novas"] == 2, "Entregas do dia importadas")
+f1 = cli.get("/api/retornos/resumo").json()["fase1"]
+ok(f1["ok"] and any(x["carga"] == "069999" for x in f1["so_emb"]), "fase 1: carga só nas Entregas do dia vira alerta")
+cli.post("/api/retornos/importar", json={"fonte": "emb", "linhas": [{"carga": "069663", "data": "2026-12-05", "placa": "XXX0000"}]})
+f1 = cli.get("/api/retornos/resumo").json()["fase1"]
+ok(any(x["carga"] == "069663" for x in f1["placa"]), "fase 1: placa diferente vira alerta")
+r = cli.put("/api/retornos/caso", json={"chave": "069663|922ECN", "etapa": "recebido", "obs": "chegou no CD", "cobrar": "transportadora", "destinos": {"069663|922ECN|CMP X": "rf"}}).json()
+ok(r["caso"]["etapa"] == "recebido" and r["caso"]["destinos"] == {"069663|922ECN|CMP X": "RF"} and r["caso"]["hist"][-1]["obs"] == "chegou no CD", "caso: etapa, destino à mão, histórico")
+ok(cli.put("/api/retornos/caso", json={"chave": "069663|922ECN", "etapa": "xyz"}).status_code == 400, "etapa desconhecida: recusada")
+recarregar()
+ok(cli.get("/api/retornos/estado").json()["casos"]["069663|922ECN"]["cobrar"] == "transportadora", "caso volta do banco")
+
 print("Permissão")
 NIVEL["v"] = 1
 ok(cli.get("/api/retornos/dados").status_code == 200, "Visualizar: vê")
