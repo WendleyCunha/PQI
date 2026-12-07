@@ -1,0 +1,388 @@
+"""
+retornos.py — RETORNOS: efetividade das entregas e trocas (v8.5)
+
+De 100% do que saiu (DAI = toda NF emitida), quanto foi entregue, quanto voltou, por quê, com quem,
+onde — e quanto isso custa. Quatro relatórios, cruzados na tela (retornos.html):
+
+  • DAI ........................ 100% dos envios (carga + pedido, cliente, CEP, rota, caminhão, valor)
+  • Mapa de Entregas (PDF) ..... a carga como saiu: sequência, NF, itens, trocas com o protocolo
+  • Rel. Conf. Retorno Carga ... KINR051 (OMS): cada peça que voltou, Cod. Retorno e destino 01 / AS
+  • Rel. Query - SAC ........... onde a troca nasce (protocolo, análise do fabricante, geração da troca)
+
+A leitura dos arquivos é feita no navegador; aqui só se guarda, sem duplicar: cada linha tem uma
+chave (DAI: carga+pedido · KINR051: carga+seq+NF+produto+item · SAC: protocolo+item). Subir o mesmo
+período de novo só acrescenta o que é novo e atualiza o que mudou.
+
+Firestore (economia do plano grátis: tudo em poucos documentos compactados, lidos uma vez):
+  ret_lotes  "<fonte>_<AAAA-MM-DD>"  linhas de um dia de uma fonte (gzip)
+             "mapa_<id>"             um Mapa de Entregas lido (gzip)
+  ret_cad    "cad"                   nomes dos motoristas por placa, cargas baixadas sem retorno,
+                                     conferência dos parciais (11/39), custo por tentativa
+"""
+import base64
+import gzip
+import json
+import re
+import threading
+from datetime import date, datetime, timedelta, timezone
+from typing import Callable, Optional
+
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import Response
+
+import db_diario as db
+
+MODULO = "retornos"
+COL_LOTES = "ret_lotes"
+COL_CAD = "ret_cad"
+FONTES = ("dai", "rel", "sac")
+NOMES_FONTE = {"dai": "DAI", "rel": "Rel. Conf. Retorno Carga (KINR051)", "sac": "Rel. Query - SAC", "mapa": "Mapa de Entregas"}
+CHAVES = {"dai": ("carga", "pedido"), "rel": ("carga", "seq", "nfRaw", "prod", "item", "dup"), "sac": ("prot", "item")}
+
+router = APIRouter(prefix="/api/retornos")
+H: dict = {}
+TRAVA = threading.RLock()
+LOTES: dict = {}          # id → {"fonte","dia","linhas"|"mapa","atualizado_em","por"}
+CAD: dict = {}
+_ESTADO = {"carregado": False}
+
+
+def ligar(app, usuario_atual: Callable, exigir_aba: Callable, nivel_aba: Callable, **extra) -> None:
+    H.update(usuario_atual=usuario_atual, exigir_aba=exigir_aba, nivel_aba=nivel_aba, **extra)
+    app.include_router(router)
+
+
+# ─── Firestore (trocável nos testes) ─────────────────────────────────────
+def _fs():
+    return db.get_db()
+
+
+def fs_listar(col: str) -> list:
+    if "fs_listar" in H:
+        return H["fs_listar"](col)
+    return [(d.id, d.to_dict()) for d in _fs().collection(col).stream(timeout=db.TIMEOUT_FS)]
+
+
+def fs_set(col: str, doc_id: str, dados: dict) -> None:
+    if "fs_set" in H:
+        return H["fs_set"](col, doc_id, dados)
+    _fs().collection(col).document(doc_id).set(dados, timeout=db.TIMEOUT_FS)
+
+
+def fs_del(col: str, doc_id: str) -> None:
+    if "fs_del" in H:
+        return H["fs_del"](col, doc_id)
+    _fs().collection(col).document(doc_id).delete(timeout=db.TIMEOUT_FS)
+
+
+def compactar(obj) -> str:
+    return base64.b64encode(gzip.compress(json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8"), 6)).decode("ascii")
+
+
+def descompactar(txt: str):
+    return json.loads(gzip.decompress(base64.b64decode(txt)).decode("utf-8"))
+
+
+def agora() -> str:
+    return (H.get("agora") or (lambda: datetime.now(timezone.utc).isoformat(timespec="seconds")))()
+
+
+def _carregar() -> None:
+    with TRAVA:
+        if _ESTADO["carregado"]:
+            return
+        for doc_id, d in fs_listar(COL_LOTES):
+            try:
+                corpo = descompactar(d.get("gz") or "") if d.get("gz") else {}
+            except Exception:  # noqa: BLE001
+                corpo = {}
+            LOTES[doc_id] = {"fonte": d.get("fonte"), "dia": d.get("dia"), "atualizado_em": d.get("atualizado_em"), "por": d.get("por"),
+                             "arquivo": d.get("arquivo"), **({"mapa": corpo} if d.get("fonte") == "mapa" else {"linhas": corpo or {}})}
+        cad = dict(fs_listar(COL_CAD)).get("cad") or {}
+        CAD.clear()
+        CAD.update({"nomes": cad.get("nomes") or {}, "baixas": cad.get("baixas") or {}, "conferencias": cad.get("conferencias") or {},
+                    "custo_tentativa": float(cad.get("custo_tentativa") or 0), "dias_sem_retorno": int(cad.get("dias_sem_retorno") if cad.get("dias_sem_retorno") is not None else 1)})
+        _ESTADO["carregado"] = True
+
+
+def _gravar_lote(doc_id: str) -> None:
+    l = LOTES[doc_id]
+    corpo = l["mapa"] if l["fonte"] == "mapa" else l["linhas"]
+    fs_set(COL_LOTES, doc_id, {"fonte": l["fonte"], "dia": l["dia"], "gz": compactar(corpo), "n": len(corpo.get("paradas", [])) if l["fonte"] == "mapa" else len(corpo),
+                               "atualizado_em": l.get("atualizado_em"), "por": l.get("por"), "arquivo": l.get("arquivo")})
+
+
+def _gravar_cad() -> None:
+    fs_set(COL_CAD, "cad", dict(CAD))
+
+
+# ─── permissão ───────────────────────────────────────────────────────────
+def quem(request: Request) -> dict:
+    u = H["usuario_atual"](request) or {}
+    return {"email": u.get("email") or "", "nome": u.get("nome") or u.get("email") or ""}
+
+
+def exigir(request: Request, abas, minimo: int, acao: str) -> None:
+    H["exigir_aba"](request, MODULO, abas, minimo, acao)
+
+
+TODAS = ["painel", "pendentes", "motoristas", "ceps", "trocas", "acuracidade", "retornos", "importar", "cadastros"]
+
+
+# ─── utilidades ──────────────────────────────────────────────────────────
+def chave(fonte: str, l: dict) -> str:
+    return "|".join(str(l.get(k) or "") for k in CHAVES[fonte])
+
+
+DIA_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def dia_ok(s) -> bool:
+    return bool(s and DIA_RE.match(str(s)))
+
+
+def limpar(v, n=400):
+    if isinstance(v, str):
+        return v[:n]
+    if isinstance(v, (int, float, bool)) or v is None:
+        return v
+    if isinstance(v, dict):
+        return {str(k)[:40]: limpar(x, n) for k, x in list(v.items())[:60]}
+    if isinstance(v, list):
+        return [limpar(x, n) for x in v[:5000]]
+    return str(v)[:n]
+
+
+# ─── importar linhas (DAI / KINR051 / SAC) ───────────────────────────────
+def importar_linhas(fonte: str, linhas: list, arquivo: str, por: str) -> dict:
+    """Junta as linhas aos lotes do dia de cada uma: novas entram, as que mudaram são atualizadas."""
+    if fonte not in FONTES:
+        raise HTTPException(400, "Fonte desconhecida.")
+    _carregar()
+    novas = atualizadas = iguais = sem_dia = 0
+    mexidos = set()
+    with TRAVA:
+        onde = {k: oid for oid, ol in LOTES.items() if ol.get("fonte") == fonte for k in (ol.get("linhas") or {})}
+        for bruta in linhas:
+            if not isinstance(bruta, dict):
+                continue
+            l = limpar(bruta)
+            dia = l.get("data")
+            if not dia_ok(dia):
+                sem_dia += 1
+                continue
+            k = chave(fonte, l)
+            doc_id = f"{fonte}_{dia}"
+            lote = LOTES.setdefault(doc_id, {"fonte": fonte, "dia": dia, "linhas": {}})
+            velho = onde.get(k)
+            ant = LOTES[velho]["linhas"].get(k) if velho else None
+            if ant is None:
+                novas += 1
+            elif ant != l:
+                atualizadas += 1
+            else:
+                iguais += 1
+                continue
+            if velho and velho != doc_id:          # a data da linha mudou: sai do dia antigo
+                LOTES[velho]["linhas"].pop(k, None)
+                mexidos.add(velho)
+            lote["linhas"][k] = l
+            onde[k] = doc_id
+            lote.update(atualizado_em=agora(), por=por, arquivo=arquivo[:120])
+            mexidos.add(doc_id)
+        for doc_id in mexidos:
+            _gravar_lote(doc_id)
+    return {"novas": novas, "atualizadas": atualizadas, "iguais": iguais, "sem_data": sem_dia, "dias": len(mexidos)}
+
+
+def mapa_id(m: dict) -> str:
+    return "mapa_" + re.sub(r"[^0-9]", "", f"{m.get('emissao', '')}{m.get('hora', '')}")[:14]
+
+
+def importar_mapa(m: dict, por: str, substituir: bool = False) -> dict:
+    if not dia_ok(m.get("entrega")):
+        raise HTTPException(400, "Informe o dia da entrega (o PDF só traz o dia da impressão).")
+    if not m.get("paradas"):
+        raise HTTPException(400, "Mapa sem paradas.")
+    _carregar()
+    m = limpar(m, 600)
+    doc_id = mapa_id(m)
+    with TRAVA:
+        if doc_id in LOTES and not substituir:
+            raise HTTPException(409, f"Este mapa (impresso {m.get('emissao')} {m.get('hora')}) já foi importado para a entrega de {LOTES[doc_id]['dia']}.")
+        LOTES[doc_id] = {"fonte": "mapa", "dia": m["entrega"], "mapa": {**m, "id": doc_id}, "atualizado_em": agora(), "por": por, "arquivo": str(m.get("arquivo") or "")[:120]}
+        _gravar_lote(doc_id)
+    return {"id": doc_id, "paradas": len(m["paradas"])}
+
+
+# ─── leitura ─────────────────────────────────────────────────────────────
+def dados(de: str, ate: str) -> dict:
+    """Tudo que a tela precisa para o período. SAC vem 120 dias antes (a troca nasce antes de sair);
+    o retorno vem até 30 dias depois (a peça volta depois de sair)."""
+    _carregar()
+    d0, d1 = date.fromisoformat(de), date.fromisoformat(ate)
+    jan = {"dai": (de, ate), "mapa": (de, ate), "rel": (de, (d1 + timedelta(days=30)).isoformat()),
+           "sac": ((d0 - timedelta(days=120)).isoformat(), (d1 + timedelta(days=30)).isoformat())}
+    out = {"dai": [], "rel": [], "sac": [], "mapas": []}
+    with TRAVA:
+        for l in LOTES.values():
+            f = l.get("fonte")
+            if f not in jan or not (jan[f][0] <= (l.get("dia") or "") <= jan[f][1]):
+                continue
+            if f == "mapa":
+                out["mapas"].append(l["mapa"])
+            else:
+                out[f].extend(l["linhas"].values())
+        out["cad"] = json.loads(json.dumps(CAD))
+    out["nomes_qualidade"] = _nomes_qualidade()
+    out["baixadas_qualidade"] = _baixadas_qualidade(de, ate)
+    out["periodo"] = {"de": de, "ate": ate}
+    return out
+
+
+def _nomes_qualidade() -> dict:
+    """Nome do motorista já cadastrado na Qualidade (placa → motorista), só para mostrar."""
+    try:
+        import qualidade as qld
+        return {k: v.get("motorista") for k, v in qld.placas().items() if (v or {}).get("motorista")}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def _baixadas_qualidade(de: str, ate: str) -> list:
+    """Cargas com o retorno concluído na Qualidade (retorno feito no sistema)."""
+    try:
+        import qualidade as qld
+        return [c.get("numero") for c in qld.no_periodo(de, ate) if c.get("status") in ("retorno_concluido", "baixada")]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def lotes_resumo() -> list:
+    _carregar()
+    with TRAVA:
+        return sorted([{"id": i, "fonte": l["fonte"], "nome": NOMES_FONTE.get(l["fonte"], l["fonte"]), "dia": l["dia"],
+                        "n": len(l["mapa"].get("paradas", [])) if l["fonte"] == "mapa" else len(l["linhas"]),
+                        "atualizado_em": l.get("atualizado_em"), "por": l.get("por"), "arquivo": l.get("arquivo")}
+                       for i, l in LOTES.items()], key=lambda x: (x["dia"] or "", x["fonte"]), reverse=True)
+
+
+# ─── rotas ───────────────────────────────────────────────────────────────
+def _periodo(de: Optional[str], ate: Optional[str]) -> tuple:
+    hoje = date.today()
+    ate = ate if dia_ok(ate) else hoje.isoformat()
+    de = de if dia_ok(de) else (date.fromisoformat(ate) - timedelta(days=90)).isoformat()
+    if de > ate:
+        de, ate = ate, de
+    return de, ate
+
+
+@router.get("/dados")
+def r_dados(request: Request, de: Optional[str] = None, ate: Optional[str] = None):
+    exigir(request, TODAS, 1, "Ver os retornos")
+    de, ate = _periodo(de, ate)
+    corpo = json.dumps(dados(de, ate), ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    if "gzip" in (request.headers.get("accept-encoding") or ""):
+        return Response(gzip.compress(corpo, 5), media_type="application/json", headers={"Content-Encoding": "gzip", "Cache-Control": "no-store"})
+    return Response(corpo, media_type="application/json", headers={"Cache-Control": "no-store"})
+
+
+@router.get("/lotes")
+def r_lotes(request: Request):
+    exigir(request, ["importar", "cadastros"], 1, "Ver os arquivos importados")
+    return {"lotes": lotes_resumo()}
+
+
+@router.post("/importar")
+async def r_importar(request: Request):
+    exigir(request, "importar", 2, "Importar relatórios")
+    b = await request.json()
+    fonte = str(b.get("fonte") or "")
+    if fonte == "mapa":
+        return importar_mapa(b.get("mapa") or {}, quem(request)["nome"], bool(b.get("substituir")))
+    linhas = b.get("linhas")
+    if not isinstance(linhas, list) or not linhas:
+        raise HTTPException(400, "Nenhuma linha recebida.")
+    if len(linhas) > 60000:
+        raise HTTPException(400, "Arquivo grande demais: divida em partes de até 60 mil linhas.")
+    return importar_linhas(fonte, linhas, str(b.get("arquivo") or ""), quem(request)["nome"])
+
+
+@router.delete("/lotes/{doc_id}")
+def r_apagar_lote(doc_id: str, request: Request):
+    exigir(request, "importar", 4, "Excluir dados importados")
+    _carregar()
+    with TRAVA:
+        if doc_id not in LOTES:
+            raise HTTPException(404, "Não encontrado.")
+        del LOTES[doc_id]
+        fs_del(COL_LOTES, doc_id)
+    return {"ok": True}
+
+
+@router.put("/nome")
+async def r_nome(request: Request):
+    exigir(request, ["cadastros", "motoristas"], 2, "Dar nome ao motorista")
+    b = await request.json()
+    placa = re.sub(r"[^A-Z0-9]", "", str(b.get("placa") or "").upper())[:10]
+    if not placa:
+        raise HTTPException(400, "Placa vazia.")
+    _carregar()
+    with TRAVA:
+        nome = re.sub(r"\s+", " ", str(b.get("nome") or "")).strip()[:60]
+        if nome:
+            CAD["nomes"][placa] = nome
+        else:
+            CAD["nomes"].pop(placa, None)
+        _gravar_cad()
+    return {"ok": True, "placa": placa, "nome": nome}
+
+
+@router.put("/baixa")
+async def r_baixa(request: Request):
+    exigir(request, ["pendentes", "retornos"], 2, "Baixar carga sem retorno")
+    b = await request.json()
+    cargas = [re.sub(r"\D", "", str(c)).zfill(6) for c in (b.get("cargas") or [b.get("carga")]) if re.sub(r"\D", "", str(c or ""))]
+    if not cargas:
+        raise HTTPException(400, "Informe a carga.")
+    _carregar()
+    q = quem(request)
+    with TRAVA:
+        for c in cargas:
+            if b.get("baixar", True):
+                CAD["baixas"][c] = {"por": q["nome"], "em": agora(), "obs": str(b.get("obs") or "")[:200]}
+            else:
+                CAD["baixas"].pop(c, None)
+        _gravar_cad()
+    return {"ok": True, "cargas": cargas}
+
+
+@router.put("/conferencia")
+async def r_conferencia(request: Request):
+    exigir(request, "retornos", 2, "Conferir o que voltou")
+    b = await request.json()
+    k = str(b.get("chave") or "")[:40]
+    if not k:
+        raise HTTPException(400, "Sem chave.")
+    _carregar()
+    with TRAVA:
+        if b.get("volta") is None:
+            CAD["conferencias"].pop(k, None)
+        else:
+            CAD["conferencias"][k] = {"volta": [int(x) for x in b.get("volta") or []][:50], "por": quem(request)["nome"], "em": agora()}
+        _gravar_cad()
+    return {"ok": True}
+
+
+@router.put("/config")
+async def r_config(request: Request):
+    exigir(request, "cadastros", 3, "Mudar a configuração")
+    b = await request.json()
+    _carregar()
+    with TRAVA:
+        if "custo_tentativa" in b:
+            CAD["custo_tentativa"] = max(0.0, float(b.get("custo_tentativa") or 0))
+        if "dias_sem_retorno" in b:
+            CAD["dias_sem_retorno"] = max(0, min(30, int(b.get("dias_sem_retorno") or 0)))
+        _gravar_cad()
+    return {"ok": True, "cad": {k: CAD[k] for k in ("custo_tentativa", "dias_sem_retorno")}}

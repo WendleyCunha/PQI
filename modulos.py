@@ -127,6 +127,27 @@ MODULOS = [
         ],
     },
     {
+        # [v8.5] RETORNOS — de 100% do que saiu (DAI), quanto foi entregue, quanto voltou, por quê, com quem, onde e
+        # quanto custa. Cruza DAI + Mapa de Entregas + Rel. Conf. Retorno Carga (KINR051) + Rel. Query - SAC (trocas).
+        "id": "retornos",
+        "nome": "Retornos — Efetividade das entregas",
+        "descricao": "De tudo que saiu: quanto foi entregue e quanto voltou, por motorista, CEP e motivo; trocas do SAC até o retorno, cargas pendentes e o custo dos retornos.",
+        "url": "/retornos", "icone": "↩️", "tipo": "nuvem",
+        "paginas": ["/retornos"],
+        "apis": ["/api/retornos"],
+        "abas": [
+            {"id": "painel", "nome": "Painel (envios × entregas × retornos)"},
+            {"id": "pendentes", "nome": "Cargas pendentes de retorno"},
+            {"id": "motoristas", "nome": "Motoristas"},
+            {"id": "ceps", "nome": "CEPs e regiões"},
+            {"id": "trocas", "nome": "Trocas (SAC)"},
+            {"id": "acuracidade", "nome": "Acuracidade (divergências)"},
+            {"id": "retornos", "nome": "Retornos (KINR051)"},
+            {"id": "importar", "nome": "Importar relatórios", "min": 2},
+            {"id": "cadastros", "nome": "Cadastros (nomes, custo)", "min": 2},
+        ],
+    },
+    {
         # [v5.9] ROUTERKING — as entregas na rua: Ao vivo, Histórico de entregas e o app do motorista.
         # Nasceu das abas "Ao vivo" e "Motoristas e app" da Qualidade (mesma base de cargas).
         # Quem tinha essas abas continua com o mesmo acesso até o admin configurar o RouterKing (ver LEGADO).

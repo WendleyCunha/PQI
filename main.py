@@ -3483,6 +3483,7 @@ PAGINAS = {
     "/melhoria-solucao": "mapa.html",                                    # Melhoria: fases 4–7 do processo [v7.4]
     "/mapeamento": "mapeamento.html",                                    # Mapeamento (4 passos) [v6.4]
     "/organograma": "organograma.html",                                  # Organogramas                                                # Mapa Digital King Star
+    "/retornos": "retornos.html",                                        # Retornos — efetividade das entregas [v8.5]
     "/qualidade": "qualidade.html",                                      # Qualidade — conferência de cargas [v5.0]
     "/ponto": "ponto.html",                                              # Ponto — registro por digital [v5.1]
     "/admin": "admin.html",                                              # Usuários e Permissões (só admin)
@@ -3577,6 +3578,10 @@ mlh.ligar(app, usuario_atual=usuario_atual, niveis=_niveis, nome=_nome_de, setor
 # [v5.0] QUALIDADE — rotas em qualidade.py (usa o mesmo login e a permissão por aba)
 import qualidade as qld
 qld.ligar(app, usuario_atual=usuario_atual, exigir_aba=_exigir_aba, nivel_aba=_nivel_aba)
+
+# [v8.5] RETORNOS — efetividade das entregas (DAI + Mapa + KINR051 + SAC); rotas em retornos.py
+import retornos as rtn
+rtn.ligar(app, usuario_atual=usuario_atual, exigir_aba=_exigir_aba, nivel_aba=_nivel_aba)
 
 # [v5.2] APP DO MOTORISTA + PAINEL AO VIVO — rotas em motorista.py (app: login pela placa · painel: abas da Qualidade)
 import motorista as mtr
