@@ -158,7 +158,7 @@ def _carregar() -> None:
                 fs_del(COL_CAD, "status")
             except Exception:  # noqa: BLE001
                 pass
-        CAD.update({"nomes": cad.get("nomes") or {}, "baixas": cad.get("baixas") or {}, "conferencias": cad.get("conferencias") or {}, "baixas_cli": cad.get("baixas_cli") or {}, "ocultas": cad.get("ocultas") or {},
+        CAD.update({"nomes": cad.get("nomes") or {}, "baixas": cad.get("baixas") or {}, "conferencias": cad.get("conferencias") or {}, "baixas_cli": cad.get("baixas_cli") or {}, "ocultas": cad.get("ocultas") or {}, "sem_mapa": cad.get("sem_mapa") or {},
                     "custo_tentativa": float(cad.get("custo_tentativa") or 0), "dias_sem_retorno": int(cad.get("dias_sem_retorno") if cad.get("dias_sem_retorno") is not None else 1)})
         _ESTADO.update(carregado=True, boot=re.sub(r"\D", "", agora())[-8:])
 
@@ -789,7 +789,67 @@ def resumo() -> dict:
     ult_rel = out["rel"]["ultimo"] or ""
     out["rel"]["dias_sem"] = [d for d in sorted(cargas_dai) if d > ult_rel][-60:]
     out["fase1"] = fase1()
+    out["pend_mapa"] = pend_mapas()
     return out
+
+
+def _dia_util_seguinte(d: str) -> str:
+    x = date.fromisoformat(d) + timedelta(days=1)
+    return (x + timedelta(days=1)).isoformat() if x.weekday() == 6 else x.isoformat()
+
+
+def pend_mapas(dias: int = 90) -> list:
+    """MAPAS FALTANDO: cada carga que saiu (DAI ou Entregas do dia) precisa estar num Mapa de Entregas.
+    Agrupa pelo dia em que a carga saiu; a entrega provável é o dia útil seguinte. 'dia' = não há mapa nenhum
+    para aquela entrega (falta o PDF do dia); 'soltas' = o mapa do dia existe, mas estas cargas não estão nele."""
+    lim = (date.fromisoformat(agora()[:10]) - timedelta(days=dias)).isoformat()
+    dispensa = CAD.get("sem_mapa") or {}
+    with TRAVA:
+        em_mapa, dias_mapa = set(), set()
+        for l in LOTES.values():
+            if l.get("fonte") == "mapa":
+                em_mapa |= l.get("cargas") or set()
+                dias_mapa.add(l["dia"])
+        saiu = {}
+        for l in LOTES.values():
+            if l.get("fonte") in ("dai", "emb") and (l.get("dia") or "") >= lim:
+                for c in l.get("cargas") or ():
+                    c = str(c).zfill(6)
+                    if c in em_mapa or c in dispensa or not c.strip("0"):
+                        continue
+                    o = saiu.setdefault(c, {"dia": l["dia"], "fontes": set()})
+                    o["dia"] = min(o["dia"], l["dia"])
+                    o["fontes"].add("DAI" if l["fonte"] == "dai" else "Entregas do dia")
+    por_dia = {}
+    for c, o in saiu.items():
+        por_dia.setdefault(o["dia"], []).append({"carga": c, "fontes": sorted(o["fontes"])})
+    out = []
+    for d, cs in sorted(por_dia.items(), reverse=True):
+        ent = _dia_util_seguinte(d)
+        tem = ent in dias_mapa
+        out.append({"saida": d, "entrega": ent, "tipo": "soltas" if tem else "dia", "cargas": sorted(cs, key=lambda x: x["carga"])})
+    return out
+
+
+@router.put("/sem-mapa")
+async def r_sem_mapa(request: Request):
+    """Carga que não tem Mapa de Entregas mesmo (loja, retira no balcão…): sai da pendência, com o motivo."""
+    exigir(request, "importar", 2, "Dispensar mapa")
+    b = await request.json()
+    cargas = [str(c).zfill(6) for c in (b.get("cargas") or []) if str(c).strip("0")][:500]
+    motivo = str(b.get("motivo") or "").strip()[:120]
+    if not cargas or not motivo:
+        raise HTTPException(400, "Informe as cargas e o motivo.")
+    q = quem(request)
+    _carregar()
+    with TRAVA:
+        for c in cargas:
+            if b.get("desfazer"):
+                CAD["sem_mapa"].pop(c, None)
+            else:
+                CAD["sem_mapa"][c] = {"motivo": motivo, "por": q["nome"], "em": agora()}
+        _gravar_cad()
+    return {"ok": True, "n": len(cargas)}
 
 
 def fase1() -> dict:
@@ -812,9 +872,12 @@ def fase1() -> dict:
     ini, fim = max(dm[0], de_[0]), min(dm[-1], de_[-1])
     if (date.fromisoformat(ini) - date.fromisoformat(fim)).days > 2:   # nenhum dia em comum (o mapa é do dia da entrega; a embarcada, do embarque)
         return {"ok": False, "sem_comum": True, "so_mapa": [], "so_emb": [], "placa": [], "conferidas": 0}
-    perto = lambda d: d and (date.fromisoformat(ini) - timedelta(days=2)).isoformat() <= d <= (date.fromisoformat(fim) + timedelta(days=2)).isoformat()
-    so_mapa = sorted([{"carga": c, "dia": x["dia"], "placa": "/".join(sorted(x["placas"]))} for c, x in mapa.items() if c not in emb and perto(x["dia"])], key=lambda x: (x["dia"], x["carga"]))
-    so_emb = sorted([{"carga": c, "dia": x["dia"], "placa": "/".join(sorted(x["placas"]))} for c, x in emb.items() if c not in mapa and perto(x["dia"])], key=lambda x: (x["dia"], x["carga"]))
+    dias_emb = {x["dia"] for x in emb.values()}; dias_map = {x["dia"] for x in mapa.values()}
+    # só compara o dia que tem as DUAS listas: a embarcada é do dia da saída; o mapa, do dia útil seguinte
+    tem_emb = lambda d: any((date.fromisoformat(d) - timedelta(days=k)).isoformat() in dias_emb for k in range(1, 4))
+    tem_map = lambda d: any((date.fromisoformat(d) + timedelta(days=k)).isoformat() in dias_map for k in range(1, 4))
+    so_mapa = sorted([{"carga": c, "dia": x["dia"], "placa": "/".join(sorted(x["placas"]))} for c, x in mapa.items() if c not in emb and tem_emb(x["dia"])], key=lambda x: (x["dia"], x["carga"]))
+    so_emb = sorted([{"carga": c, "dia": x["dia"], "placa": "/".join(sorted(x["placas"]))} for c, x in emb.items() if c not in mapa and tem_map(x["dia"])], key=lambda x: (x["dia"], x["carga"]))
     placa = sorted([{"carga": c, "dia": emb[c]["dia"], "mapa": "/".join(sorted(mapa[c]["placas"])), "emb": "/".join(sorted(emb[c]["placas"]))}
                     for c in mapa.keys() & emb.keys() if mapa[c]["placas"] and emb[c]["placas"] and not (mapa[c]["placas"] & emb[c]["placas"])], key=lambda x: (x["dia"], x["carga"]))
     return {"ok": True, "de": ini, "ate": fim, "conferidas": len(mapa.keys() & emb.keys()), "so_mapa": so_mapa[-300:], "so_emb": so_emb[-300:], "placa": placa[-300:]}

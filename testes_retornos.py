@@ -235,6 +235,14 @@ ok(c["bloqueia"], "arquivo sem nenhuma data válida bloqueia")
 a = cli.get("/api/retornos/auditoria").json()
 ok("mapas" in a and a["n_mapas"] >= 1 and "dai" in a, "auditoria do que já está gravado")
 
+pm = cli.get("/api/retornos/resumo").json()["pend_mapa"]
+alvo = [c["carga"] for d in pm for c in d["cargas"]]
+ok(alvo and all("entrega" in d and d["tipo"] in ("dia", "soltas") for d in pm), "mapas faltando: por dia de saída, com a entrega provável")
+cli.put("/api/retornos/sem-mapa", json={"cargas": alvo[:1], "motivo": "loja"})
+pm2 = [c["carga"] for d in cli.get("/api/retornos/resumo").json()["pend_mapa"] for c in d["cargas"]]
+ok(alvo[0] not in pm2, "carga sem mapa dispensada sai da pendência")
+ok(cli.put("/api/retornos/sem-mapa", json={"cargas": alvo[:1]}).status_code == 400, "dispensar exige motivo")
+
 print("Permissão")
 NIVEL["v"] = 1
 ok(cli.get("/api/retornos/dados").status_code == 200, "Visualizar: vê")
