@@ -197,6 +197,9 @@ AT_RE = re.compile(r"^AT-(\d{2})(\d{2})-\d+$")
 TIPOS_AT = ("Troca", "Avaria", "Retira", "Motivo não informado", "Devolu", "Cancel", "Garantia")
 
 
+IGNORADOS: list = []
+
+
 def ler_triagem(texto: str) -> list:
     """Lê a colagem da tela 'Registros mais recentes' da Triagem AT: um bloco por peça, separado por linha em branco.
     produto (código + descrição, '× 2') · tipo · [Fora do catálogo] · AT-AAMM-n · [Pedido] · [Cliente COD · NOME] ·
@@ -207,6 +210,8 @@ def ler_triagem(texto: str) -> list:
         ls = [l.strip() for l in b.split("\n") if l.strip()]
         i_at = next((i for i, l in enumerate(ls) if AT_RE.match(l)), None)
         if i_at is None or i_at == 0:
+            if len(ls) >= 4 and not any(l.startswith(("Registros", "Protocolo, pedido")) for l in ls):
+                IGNORADOS.append(ls[0][:60])
             continue
         at = ls[i_at]
         prod_l = ls[0]
@@ -257,6 +262,7 @@ def ler_triagem(texto: str) -> list:
 
 
 def importar_triagem(texto: str, por: str) -> dict:
+    IGNORADOS.clear()
     regs = ler_triagem(texto)
     if not regs:
         raise HTTPException(400, "Não achei nenhum registro (AT-…) na colagem.")
@@ -274,7 +280,13 @@ def importar_triagem(texto: str, por: str) -> dict:
                 continue
             T[r["at"]] = {**r, "colado_em": agora(), "colado_por": por}
         _gravar_extra("triagem")
-    return {"lidas": len(regs), "novas": novas, "atualizadas": mudou, "total": len(EXTRA["triagem"])}
+    dai, _ = indice_dai()
+    peds = set()
+    for o in dai.values():
+        peds |= o["pedidos"]
+    com_ped = [r for r in regs if r["pedido"]]
+    return {"lidas": len(regs), "novas": novas, "atualizadas": mudou, "total": len(EXTRA["triagem"]), "ignorados": list(IGNORADOS)[:20],
+            "pedidos": len(com_ped), "pedidos_no_dai": sum(1 for r in com_ped if r["pedido"] in peds)}
 
 
 def _gravar_cad() -> None:
@@ -370,6 +382,186 @@ def importar_linhas(fonte: str, linhas: list, arquivo: str, por: str) -> dict:
 
 def mapa_id(m: dict) -> str:
     return "mapa_" + re.sub(r"[^0-9]", "", f"{m.get('emissao', '')}{m.get('hora', '')}")[:14]
+
+
+# ─── VALIDAÇÃO antes de importar (todas as fontes) ─────────────────────
+_IDX = {"ver": None, "dai": {}, "ped": {}}
+
+
+def indice_dai() -> tuple:
+    """carga → {dias, pedidos, clientes, placas} e pedido → cargas, de todo o DAI. Refeito só quando algo é importado."""
+    _carregar()
+    with TRAVA:
+        if _IDX["ver"] == VER["lotes"]:
+            return _IDX["dai"], _IDX["ped"]
+        dai, ped = {}, {}
+        for i, l in LOTES.items():
+            if l.get("fonte") != "dai":
+                continue
+            for x in corpo(i).values():
+                c = str(x.get("carga") or "")
+                o = dai.setdefault(c, {"dias": set(), "pedidos": set(), "clis": set(), "placas": set()})
+                o["dias"].add(x.get("data")); o["pedidos"].add(str(x.get("pedido") or "")); o["clis"].add(str(x.get("cli") or "").upper())
+                if x.get("placa"):
+                    o["placas"].add(_placa(x.get("placa")))
+                ped.setdefault(str(x.get("pedido") or ""), set()).add(c)
+        _IDX.update(ver=VER["lotes"], dai=dai, ped=ped)
+        return dai, ped
+
+
+def _dias_com(fonte: str) -> set:
+    return {l.get("dia") for l in LOTES.values() if l.get("fonte") == fonte}
+
+
+def _lista(xs, n=12) -> str:
+    xs = sorted(xs)
+    return ", ".join(xs[:n]) + (f" e mais {len(xs) - n}" if len(xs) > n else "")
+
+
+def _br(d: str) -> str:
+    return f"{d[8:10]}/{d[5:7]}" if d and len(d) >= 10 else str(d or "")
+
+
+def conferir(fonte: str, linhas=None, mapa=None, arquivo: str = "") -> dict:
+    """Confere um arquivo ANTES de entrar no banco. 'bloqueia' = provável arquivo/dia errado: só entra se a pessoa
+    confirmar. 'avisos' = entra, mas com o que não bate. 'info' = o que vai acontecer."""
+    dai, ped = indice_dai()
+    hoje = agora()[:10]
+    amanha = (date.fromisoformat(hoje) + timedelta(days=1)).isoformat()
+    B, A, I = [], [], []
+    dias_dai = _dias_com("dai")
+    if fonte == "mapa":
+        m = mapa or {}
+        ent, emi = m.get("entrega"), str(m.get("emissao") or "")
+        cargas = {str(c).zfill(6) for c in (m.get("cargas") or {})} | {str(p.get("carga") or "").zfill(6) for p in m.get("paradas") or []}
+        cargas.discard("000000")
+        I.append(f"{len(cargas)} cargas · {len(m.get('paradas') or [])} paradas · impresso em {_br(emi)}.")
+        if not dia_ok(ent):
+            B.append("Informe o dia da entrega.")
+        else:
+            if emi and ent < emi:
+                B.append(f"O dia da entrega ({_br(ent)}) é <b>antes da impressão</b> do mapa ({_br(emi)}).")
+            fm = re.search(r"(\d{1,2})[.\-/_ ]\s*(\d{1,2})(?:[.\-/_ ]\s*(\d{2,4}))?", re.sub(r"\(\d+\)", "", arquivo or ""))
+            if fm:
+                dd, mm = int(fm.group(1)), int(fm.group(2))
+                if 1 <= dd <= 31 and 1 <= mm <= 12 and (dd, mm) != (int(ent[8:10]), int(ent[5:7])):
+                    B.append(f"O nome do arquivo diz <b>{dd:02d}/{mm:02d}</b>, mas o dia informado é <b>{_br(ent)}</b>.")
+        mid = mapa_id(m)
+        with TRAVA:
+            outros = {}
+            for i, l in LOTES.items():
+                if l.get("fonte") == "mapa" and i != mid:
+                    for c in cargas & (l.get("cargas") or set()):
+                        outros[c] = f"{c} (mapa de {_br(l['dia'])})"
+            if mid in LOTES:
+                A.append(f"Este mapa (impresso {_br(emi)} {m.get('hora', '')}) já foi importado para a entrega de {_br(LOTES[mid]['dia'])}: vai <b>substituir</b>.")
+        if outros:
+            B.append(f"<b>{len(outros)}</b> carga(s) já estão em <b>outro mapa</b>: {_lista(outros.values(), 8)}.")
+        achou = {c: dai[c] for c in cargas if c in dai}
+        falta = cargas - set(achou)
+        if achou and dia_ok(ent):
+            fora = sorted(c for c, o in achou.items() if not any(d and 1 <= (date.fromisoformat(ent) - date.fromisoformat(d)).days <= 5 for d in o["dias"]))
+            if fora:
+                dias = sorted({d for c in fora for d in dai[c]["dias"] if d})
+                B.append(f"<b>{len(fora)}</b> de {len(achou)} cargas saíram no DAI em <b>{', '.join(_br(d) for d in dias[:4])}</b>: a entrega de {_br(ent)} não combina (o normal é o dia útil seguinte ao DAI). Cargas: {_lista(fora, 8)}.")
+        if falta:
+            perto = emi and any(d in dias_dai for d in (emi, (date.fromisoformat(emi) - timedelta(days=1)).isoformat() if dia_ok(emi) else ""))
+            if not achou and perto:
+                B.append(f"<b>Nenhuma</b> das {len(cargas)} cargas deste mapa está no DAI, que já tem o dia {_br(emi)}: é mesmo o mapa certo?")
+            else:
+                A.append(f"<b>{len(falta)}</b> carga(s) não estão no DAI{'' if perto else ' (o DAI desse dia ainda não foi importado)'}: {_lista(falta, 10)}.")
+        pv_total = pv_ok = 0
+        pv_outra = set()
+        for p in m.get("paradas") or []:
+            c, pv = str(p.get("carga") or "").zfill(6), str(p.get("pv") or "").zfill(6)
+            if c not in achou or not pv.strip("0"):
+                continue
+            pv_total += 1
+            if pv in achou[c]["pedidos"]:
+                pv_ok += 1
+            elif ped.get(pv) and c not in ped[pv]:
+                pv_outra.add(f"PV {pv} (mapa: carga {c} · DAI: carga {', '.join(sorted(ped[pv]))})")
+        if pv_total:
+            I.append(f"PV conferidos com o DAI: <b>{pv_ok} de {pv_total}</b> (troca/retira nem sempre tem PV no DAI).")
+        if pv_outra:
+            A.append(f"<b>{len(pv_outra)}</b> PV estão no DAI em <b>outra carga</b>: {_lista(pv_outra, 5)}.")
+        emb = set()
+        with TRAVA:
+            for l in LOTES.values():
+                if l.get("fonte") == "emb":
+                    emb |= l.get("cargas") or set()
+        if emb and cargas - emb and dia_ok(emi) and any(l.get("fonte") == "emb" and abs((date.fromisoformat(l["dia"]) - date.fromisoformat(emi)).days) <= 1 for l in LOTES.values()):
+            A.append(f"<b>{len(cargas - emb)}</b> carga(s) fora das Entregas do dia: {_lista(cargas - emb, 10)}.")
+        return {"bloqueia": B, "avisos": A, "info": I}
+    L = [x for x in (linhas or []) if isinstance(x, dict)]
+    datas = [str(x.get("data") or "")[:10] for x in L]
+    validas = [d for d in datas if dia_ok(d)]
+    if not validas:
+        return {"bloqueia": ["Nenhuma linha com data válida: é mesmo este relatório?"], "avisos": [], "info": []}
+    I.append(f"{len(L)} linhas · de <b>{_br(min(validas))}/{min(validas)[:4]}</b> a <b>{_br(max(validas))}/{max(validas)[:4]}</b>.")
+    sem = len(datas) - len(validas)
+    if sem:
+        A.append(f"<b>{sem}</b> linha(s) sem data: serão ignoradas.")
+    futuras = [d for d in validas if d > amanha]
+    if futuras:
+        (B if len(futuras) > len(validas) * 0.05 else A).append(f"<b>{len(futuras)}</b> linha(s) com data no <b>futuro</b> (até {_br(max(futuras))}/{max(futuras)[:4]}).")
+    antigas = [d for d in validas if d < (date.fromisoformat(hoje) - timedelta(days=730)).isoformat()]
+    if antigas:
+        A.append(f"<b>{len(antigas)}</b> linha(s) com mais de 2 anos (desde {_br(min(antigas))}/{min(antigas)[:4]}).")
+    ja = sorted({d for d in validas if d in _dias_com(fonte)})
+    if ja:
+        I.append(f"{len(ja)} dia(s) já existem no banco: o que for igual fica, o que mudou é atualizado.")
+    if fonte == "dai":
+        vazios = sum(1 for x in L if not str(x.get("carga") or "").strip("0") or not str(x.get("pedido") or "").strip("0"))
+        if vazios:
+            A.append(f"<b>{vazios}</b> linha(s) sem carga ou sem pedido.")
+        cd = {}
+        for x in L:
+            cd.setdefault(str(x.get("carga") or ""), set()).add(str(x.get("data") or "")[:10])
+        multi = [c for c, ds in cd.items() if len(ds) > 1 and c]
+        if multi:
+            A.append(f"<b>{len(multi)}</b> carga(s) com mais de um dia no arquivo: {_lista(multi, 8)}.")
+        muda = sorted({c for c, ds in cd.items() if c in dai and not (ds & dai[c]["dias"])})
+        if muda:
+            A.append(f"<b>{len(muda)}</b> carga(s) já estão no banco com <b>outro dia</b>: {_lista(muda, 8)}.")
+    elif fonte in ("rel", "emb"):
+        cargas = {str(x.get("carga") or "").zfill(6) for x in L} - {"000000"}
+        falta = sorted(c for c in cargas if c not in dai)
+        if falta:
+            (B if len(falta) == len(cargas) and dias_dai and min(validas) >= min(dias_dai) else A).append(
+                f"<b>{len(falta)}</b> de {len(cargas)} carga(s) não estão no DAI: {_lista(falta, 10)}.")
+        else:
+            I.append(f"Todas as {len(cargas)} cargas estão no DAI.")
+        if fonte == "rel":
+            fora = sorted({f"{str(x.get('cli') or '').upper()} na carga {str(x.get('carga') or '').zfill(6)}" for x in L
+                           if str(x.get("carga") or "").zfill(6) in dai and str(x.get("cli") or "").upper() not in dai[str(x.get("carga") or "").zfill(6)]["clis"]})
+            if fora:
+                A.append(f"<b>{len(fora)}</b> cliente(s) não estão nessa carga no DAI: {_lista(fora, 6)}.")
+            sem_cod = sum(1 for x in L if not re.match(r"^\d{2}\s*-", str(x.get("motivo") or "")))
+            if sem_cod:
+                A.append(f"<b>{sem_cod}</b> linha(s) sem o código do motivo (ex.: 04-CLIENTE AUSENTE).")
+        else:
+            dif = sorted(f"{str(x.get('carga')).zfill(6)} ({_placa(x.get('placa'))} × DAI {'/'.join(sorted(dai[str(x.get('carga')).zfill(6)]['placas']))})" for x in L
+                         if str(x.get("carga") or "").zfill(6) in dai and dai[str(x.get("carga")).zfill(6)]["placas"] and _placa(x.get("placa")) not in dai[str(x.get("carga")).zfill(6)]["placas"])
+            if dif:
+                A.append(f"<b>{len(dif)}</b> carga(s) com placa diferente do DAI: {_lista(dif, 6)}.")
+    elif fonte == "sac":
+        sem_p = sum(1 for x in L if not str(x.get("prot") or "").strip())
+        if sem_p:
+            A.append(f"<b>{sem_p}</b> linha(s) sem protocolo: serão ignoradas.")
+        clis = {str(x.get("cli") or "").upper() for x in L} - {""}
+        conhecidos = set()
+        for o in dai.values():
+            conhecidos |= o["clis"]
+        I.append(f"{len(clis & conhecidos)} de {len(clis)} clientes do SAC aparecem no DAI.")
+    return {"bloqueia": B, "avisos": A, "info": I}
+
+
+@router.post("/conferir")
+async def r_conferir(request: Request):
+    exigir(request, "importar", 2, "Conferir relatório")
+    b = await request.json()
+    return conferir(str(b.get("fonte") or ""), b.get("linhas"), b.get("mapa"), str(b.get("arquivo") or ""))
 
 
 def importar_mapa(m: dict, por: str, substituir: bool = False) -> dict:
@@ -507,6 +699,10 @@ async def r_importar(request: Request):
     exigir(request, "importar", 2, "Importar relatórios")
     b = await request.json()
     fonte = str(b.get("fonte") or "")
+    if not b.get("confirmado"):   # sem a conferência aceita na tela: confere aqui e recusa o que parece errado
+        c = conferir(fonte, b.get("linhas"), b.get("mapa"), str(b.get("arquivo") or (b.get("mapa") or {}).get("arquivo") or ""))
+        if c["bloqueia"]:
+            raise HTTPException(422, "Conferência: " + " · ".join(re.sub("<[^>]+>", "", x) for x in c["bloqueia"]))
     if fonte == "mapa":
         return importar_mapa(b.get("mapa") or {}, quem(request)["nome"], bool(b.get("substituir")))
     linhas = b.get("linhas")

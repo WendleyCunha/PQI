@@ -39,6 +39,12 @@ R.ligar(app, usuario_atual=lambda r: {"email": "ana@ks", "nome": "Ana"}, exigir_
         fs_listar=lambda col: list(BANCO.get(col, {}).items()), fs_set=lambda col, i, d: BANCO.setdefault(col, {}).__setitem__(i, d),
         fs_del=lambda col, i: BANCO.get(col, {}).pop(i, None), agora=lambda: "2026-12-07T12:00:00+00:00")
 cli = TestClient(app)
+_post = cli.post
+def _post_conf(url, json=None, **kw):   # os testes antigos usam dados sintéticos: entram como se a conferência tivesse sido aceita
+    if url.endswith("/importar") and isinstance(json, dict) and "confirmado" not in json:
+        json = {**json, "confirmado": True}
+    return _post(url, json=json, **kw)
+cli.post = _post_conf
 
 
 def recarregar():
@@ -189,7 +195,7 @@ ARMRF
 Triado em 1h
 """
 r = cli.post("/api/retornos/triagem", json={"texto": TXT}).json()
-ok(r == {"lidas": 2, "novas": 2, "atualizadas": 0, "total": 2}, "Triagem AT: lê a colagem")
+ok((r["lidas"], r["novas"], r["total"], r["ignorados"]) == (2, 2, 2, []), "Triagem AT: lê a colagem")
 r = cli.post("/api/retornos/triagem", json={"texto": TXT}).json()
 ok(r["novas"] == 0 and r["atualizadas"] == 0, "colar de novo não duplica")
 recarregar()
@@ -211,6 +217,20 @@ ok(r["caso"]["etapa"] == "recebido" and r["caso"]["destinos"] == {"069663|922ECN
 ok(cli.put("/api/retornos/caso", json={"chave": "069663|922ECN", "etapa": "xyz"}).status_code == 400, "etapa desconhecida: recusada")
 recarregar()
 ok(cli.get("/api/retornos/estado").json()["casos"]["069663|922ECN"]["cobrar"] == "transportadora", "caso volta do banco")
+
+print("Validação antes de importar")
+c = cli.post("/api/retornos/conferir", json={"fonte": "mapa", "arquivo": "ARQUIVO EM PDF PARA ENTREGA EM 09.12.2026.pdf",
+    "mapa": {"emissao": "2026-12-04", "hora": "10:00:00", "entrega": "2026-12-08", "cargas": {"069663": {}}, "paradas": [{"carga": "069663", "pv": "751723"}]}}).json()
+ok(any("nome do arquivo" in x for x in c["bloqueia"]), "mapa: dia informado diferente do nome do arquivo bloqueia")
+ok(any("outro mapa" in x for x in c["bloqueia"]), "mapa: carga que já está em outro mapa bloqueia")
+r = _post("/api/retornos/importar", json={"fonte": "mapa", "mapa": {"emissao": "2026-12-04", "hora": "10:00:00", "entrega": "2026-12-08", "arquivo": "ENTREGA EM 09.12.pdf", "cargas": {"069663": {}}, "paradas": [{"carga": "069663", "pv": "1"}]}})
+ok(r.status_code == 422, "servidor recusa mapa que não passou na conferência")
+c = cli.post("/api/retornos/conferir", json={"fonte": "rel", "linhas": [{"carga": "069663", "cli": "ZZZ999", "data": "2026-12-05", "motivo": "CLIENTE AUSENTE"}]}).json()
+ok(any("não estão nessa carga" in x for x in c["avisos"]) and any("código do motivo" in x for x in c["avisos"]), "KINR051: cliente fora da carga e motivo sem código")
+c = cli.post("/api/retornos/conferir", json={"fonte": "dai", "linhas": [{"carga": "1", "pedido": "2", "data": "2030-01-01"}]}).json()
+ok(any("futuro" in x for x in c["bloqueia"]), "DAI com data no futuro bloqueia")
+c = cli.post("/api/retornos/conferir", json={"fonte": "sac", "linhas": [{"prot": "", "data": "nada"}]}).json()
+ok(c["bloqueia"], "arquivo sem nenhuma data válida bloqueia")
 
 print("Permissão")
 NIVEL["v"] = 1

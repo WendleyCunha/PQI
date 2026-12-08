@@ -1065,7 +1065,7 @@ function ligarTriagem() {
     <p><button class="primary" id="envTri">Ler e salvar</button> <span class="muted" id="msgTri">Colar de novo não duplica: cada AT entra uma vez e é atualizado se mudar.</span></p></div>`,
     (el) => $("#envTri", el).onclick = async () => { try { const r = await api("/api/retornos/triagem", { method: "POST", body: { texto: $("#txTri", el).value } });
       const e = await api(`/api/retornos/estado?de=${D.periodo.de}&ate=${D.periodo.ate}`); D.triagem = e.triagem; montarPecas(); fecharPop(); desenhar();
-      toast(`Triagem AT: ${r.lidas} lidos · ${r.novas} novos · ${r.atualizadas} atualizados · ${r.total} no total`); } catch (er) { $("#msgTri", el).textContent = er.message; } }));
+      toast(`Triagem AT: ${r.lidas} lidos · ${r.novas} novos · ${r.atualizadas} atualizados · ${r.total} no total · ${r.pedidos_no_dai} de ${r.pedidos} pedidos estão no DAI${r.ignorados?.length ? ` · ${r.ignorados.length} bloco(s) sem AT ignorado(s)` : ""}`, !!r.ignorados?.length); } catch (er) { $("#msgTri", el).textContent = er.message; } }));
 }
 
 /* ─── ASSISTÊNCIA: a mesa de trabalho dos devolvidos (100% das devoluções, totais e parciais) ─── */
@@ -1269,6 +1269,31 @@ async function mostrarBase(id) {
 const progresso = (t) => { const p = $("#progresso"); if (p) p.innerHTML = t ? `<p class="cap">${t}</p>` : ""; };
 ["fMapa", "fRel", "fSac", "fDai", "fEmb"].forEach((id) => { $("#" + id).onchange = (e) => { const f = [...e.target.files]; e.target.value = ""; importarArquivos(f); }; });
 const FEITO = {};
+/* VALIDAÇÃO: todo arquivo passa pela conferência do servidor antes de entrar no banco */
+const PROJ = { dai: ["carga", "pedido", "cli", "data", "placa"], rel: ["carga", "cli", "data", "motivo"], sac: ["prot", "cli", "data"], emb: ["carga", "data", "placa"] };
+function htmlConf(r) {
+  return `${(r.bloqueia || []).map((t) => `<div class="no-c" style="display:block;white-space:normal;padding:7px 10px;margin:4px 0">✗ ${t}</div>`).join("")}
+    ${(r.avisos || []).map((t) => `<div class="wa-c" style="display:block;white-space:normal;padding:7px 10px;margin:4px 0">⚠ ${t}</div>`).join("")}
+    ${(r.info || []).map((t) => `<div class="ok-c" style="display:block;white-space:normal;padding:7px 10px;margin:4px 0">✓ ${t}</div>`).join("")}`;
+}
+function confirmarConferencia(arquivo, fonte, r) {
+  return new Promise((ok) => {
+    const bloq = (r.bloqueia || []).length;
+    pop(`Conferência · ${arquivo}`, `${NOME_F[fonte] || fonte} · ${bloq ? "o arquivo parece errado" : (r.avisos || []).length ? "entra com avisos" : "tudo confere"}`,
+      `<div class="card">${htmlConf(r)}
+      ${bloq ? `<label style="display:flex;gap:8px;align-items:center;margin:12px 0"><input type="checkbox" id="ciente"> Conferi os pontos em vermelho e quero importar assim mesmo</label>` : ""}
+      <p><button class="primary" id="impOk" ${bloq ? "disabled" : ""}>${bloq ? "Importar mesmo assim" : "Importar"}</button> <button id="impNo">Cancelar</button></p></div>`,
+      (el) => { const c = $("#ciente", el); if (c) c.onchange = () => { $("#impOk", el).disabled = !c.checked; };
+        $("#impOk", el).onclick = () => { fecharPop(); ok(true); }; $("#impNo", el).onclick = () => { fecharPop(); ok(false); }; });
+  });
+}
+async function conferirLinhas(fonte, linhas, arquivo) {
+  progresso(`Conferindo ${esc(arquivo)}…`);
+  const cols = PROJ[fonte] || ["data"];
+  const r = await api("/api/retornos/conferir", { method: "POST", body: { fonte, arquivo, linhas: linhas.map((x) => Object.fromEntries(cols.map((k) => [k, x[k] ?? ""]))) } });
+  progresso("");
+  return confirmarConferencia(arquivo, fonte, r);
+}
 async function importarArquivos(files) {
   if (!RESUMO) await carregarResumo();
   for (const f of files) {
@@ -1278,10 +1303,11 @@ async function importarArquivos(files) {
       progresso(`Lendo ${esc(f.name)}…`);
       const wb = XLSX.read(await f.arrayBuffer(), { type: "array", cellDates: true });
       const [fonte, linhas] = reconhecer(wb);
+      if (!(await conferirLinhas(fonte, linhas, f.name))) { toast(`${f.name}: importação cancelada.`); continue; }
       let tot = { novas: 0, atualizadas: 0, iguais: 0, sem_data: 0 };
       for (let i = 0; i < linhas.length; i += 4000) {
         progresso(`Enviando ${esc(f.name)}: ${Math.min(i + 4000, linhas.length)} de ${linhas.length} linhas…`);
-        const r = await api("/api/retornos/importar", { method: "POST", body: { fonte, arquivo: f.name, linhas: linhas.slice(i, i + 4000) } });
+        const r = await api("/api/retornos/importar", { method: "POST", body: { fonte, arquivo: f.name, linhas: linhas.slice(i, i + 4000), confirmado: true } });
         for (const k in tot) tot[k] += r[k] || 0;
       }
       toast(`${f.name}: ${tot.novas} novas · ${tot.atualizadas} atualizadas · ${tot.iguais} iguais${tot.sem_data ? ` · ${tot.sem_data} sem data (ignoradas)` : ""}`);
@@ -1360,8 +1386,9 @@ function lerEmbarcada(pags) {
 }
 async function importarEmbarcada(pags, nome) {
   const linhas = lerEmbarcada(pags); if (!linhas.length) throw new Error("não encontrei cargas — é mesmo o Relatório de Carga Embarcada?");
+  if (!(await conferirLinhas("emb", linhas, nome))) { toast(`${nome}: importação cancelada.`); return; }
   progresso(`Enviando ${esc(nome)}: ${linhas.length} cargas…`);
-  const r = await api("/api/retornos/importar", { method: "POST", body: { fonte: "emb", arquivo: nome, linhas } });
+  const r = await api("/api/retornos/importar", { method: "POST", body: { fonte: "emb", arquivo: nome, linhas, confirmado: true } });
   toast(`${nome}: ${linhas.length} cargas · ${r.novas} novas · ${r.atualizadas} atualizadas · ${r.iguais} iguais`);
   const a = FEITO.emb || { novas: 0, atualizadas: 0, iguais: 0 }; ["novas", "atualizadas", "iguais"].forEach((k) => a[k] += r[k] || 0); FEITO.emb = a;
 }
@@ -1375,14 +1402,30 @@ async function importarMapa(file) {
   m.arquivo = file.name;
   await new Promise((ok) => {
     const prox = [1, 2, 3].map((i) => somaDias(m.emissao, i));
+    /* o nome do arquivo costuma trazer o dia: "ENTREGA EM 08.12. 2026", "SABADO 05.12" */
+    const fm = file.name.replace(/\(\d+\)/g, "").match(/(\d{1,2})[.\-\/_ ]\s*(\d{1,2})(?:[.\-\/_ ]\s*(\d{2,4}))?/);
+    let sugNome = ""; if (fm && +fm[1] >= 1 && +fm[1] <= 31 && +fm[2] >= 1 && +fm[2] <= 12) { let a = fm[3] ? (fm[3].length === 2 ? "20" + fm[3] : fm[3]) : m.emissao.slice(0, 4);
+      if (!fm[3] && +fm[2] < +m.emissao.slice(5, 7)) a = String(+a + 1); sugNome = `${a}-${String(fm[2]).padStart(2, "0")}-${String(fm[1]).padStart(2, "0")}`; if (sugNome < m.emissao) sugNome = ""; }
     const c = { Troca: 0, Retirada: 0 }; m.paradas.forEach((p) => c[p.classe] = (c[p.classe] || 0) + 1);
     pop(file.name, `impresso em ${dBR(m.emissao)} às ${esc(m.hora)}`, `<div class="card"><p>${Object.keys(m.cargas).length} cargas · ${m.paradas.length} paradas · ${c.Troca} trocas · ${c.Retirada} retiradas</p>
-      <h3>Dia da entrega</h3><p class="cap">O PDF só traz o dia da impressão.</p><div class="chips">${prox.map((d) => `<button data-d="${d}">${dSem(d)} ${dBR(d).slice(0, 5)}</button>`).join("")}<input type="date" id="ent"></div>
-      <p><button class="primary" id="salvar">Salvar mapa</button> <button id="cancelar">Cancelar</button></p><p id="msg" class="muted"></p></div>`, (el) => {
-      $$("[data-d]", el).forEach((b) => b.onclick = () => { $("#ent", el).value = b.dataset.d; });
+      <h3>Dia da entrega</h3><p class="cap">O PDF só traz o dia da impressão.${sugNome ? ` O nome do arquivo diz <b>${dBR(sugNome)}</b>.` : ""}</p><div class="chips">${prox.map((d) => `<button data-d="${d}">${dSem(d)} ${dBR(d).slice(0, 5)}</button>`).join("")}<input type="date" id="ent" value="${sugNome}"></div>
+      <div id="conf" style="margin-top:10px"></div>
+      <label id="cienteL" style="display:none;gap:8px;align-items:center;margin:10px 0"><input type="checkbox" id="ciente"> Conferi os pontos em vermelho e quero salvar assim mesmo</label>
+      <p><button class="primary" id="salvar" disabled>Salvar mapa</button> <button id="cancelar">Cancelar</button></p><p id="msg" class="muted"></p></div>`, (el) => {
+      let conf = null, seq = 0;
+      const conferirM = async () => { const n = ++seq; m.entrega = $("#ent", el).value; $("#salvar", el).disabled = true;
+        if (!m.entrega) { $("#conf", el).innerHTML = '<p class="muted">Escolha o dia para conferir.</p>'; return; }
+        $("#conf", el).innerHTML = '<p class="muted">Conferindo com o DAI, os outros mapas e as Entregas do dia…</p>';
+        try { const r = await api("/api/retornos/conferir", { method: "POST", body: { fonte: "mapa", mapa: m, arquivo: file.name } }); if (n !== seq) return; conf = r;
+          $("#conf", el).innerHTML = htmlConf(r); const b = (r.bloqueia || []).length; $("#cienteL", el).style.display = b ? "flex" : "none"; $("#ciente", el).checked = false;
+          $("#salvar", el).textContent = b ? "Salvar mesmo assim" : "Salvar mapa"; $("#salvar", el).disabled = !!b; } catch (e) { $("#conf", el).textContent = e.message; } };
+      $("#ciente", el).onchange = () => { $("#salvar", el).disabled = !$("#ciente", el).checked; };
+      $("#ent", el).onchange = conferirM; if (sugNome) conferirM();
+      $$("[data-d]", el).forEach((b) => b.onclick = () => { $("#ent", el).value = b.dataset.d; conferirM(); });
       $("#cancelar", el).onclick = () => { fecharPop(); ok(); };
       const salvar = async (substituir) => { m.entrega = $("#ent", el).value; if (!m.entrega) { $("#msg", el).textContent = "Informe o dia da entrega."; return; }
-        try { await api("/api/retornos/importar", { method: "POST", body: { fonte: "mapa", mapa: m, substituir } }); fecharPop(); toast(`Mapa da entrega de ${dBR(m.entrega)} salvo.`);
+        if (!conf) return;
+        try { await api("/api/retornos/importar", { method: "POST", body: { fonte: "mapa", mapa: m, substituir: substituir || (conf.avisos || []).some((t) => /substituir/.test(t)), confirmado: true } }); fecharPop(); toast(`Mapa da entrega de ${dBR(m.entrega)} salvo.`);
           const a = FEITO.mapa || { novas: 0, atualizadas: 0, iguais: 0 }; a[substituir ? "atualizadas" : "novas"] += m.paradas.length; FEITO.mapa = a; ok(); }
         catch (e) { $("#msg", el).innerHTML = esc(e.message) + (e.status === 409 ? ' <button id="subst">Substituir</button>' : ""); const s = $("#subst", el); if (s) s.onclick = () => salvar(true); } };
       $("#salvar", el).onclick = () => salvar(false);
