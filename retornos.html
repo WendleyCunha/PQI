@@ -1177,6 +1177,7 @@ function telaImportar(root) {
   const pode = NIV("importar") >= 2;
   root.innerHTML = `<div class="cab"><div><h1>Importar relatórios</h1><p class="cap">Pode subir o mesmo período mais de uma vez: o que já existe é <b>atualizado</b>, só o que é novo entra. Não precisa filtrar a planilha antes. Toque num card para ver a base completa, exportar em Excel ou apagar um período.</p></div></div>
     ${pode ? "" : '<div class="card">Seu acesso aqui é só de consulta.</div>'}
+    <p><button id="auditar">Conferir o que já está gravado</button> <span class="muted" style="font-size:12.5px">passa a mesma validação da importação em todos os mapas e relatórios do banco</span></p>
     ${FASES.map(([n, tit, sub, ids]) => `<div class="card" style="margin-bottom:14px"><div class="cab" style="margin:0 0 10px"><div><h2 style="margin:0">Fase ${n} · ${tit}</h2><p class="cap" style="margin:2px 0 0">${sub}</p></div></div>
       <div class="imp-grid">${ids.map((id) => { const f = FONTES.find((x) => x[0] === id); return f ? cardFonte(f[0], f[1], f[2], f[3], pode) : id === "triagem" ? cardTriagem(pode) : ""; }).join("")}</div>
       ${n === 1 ? fase1Html() : n === 2 ? fase2Html() : ""}</div>`).join("")}
@@ -1188,6 +1189,7 @@ function telaImportar(root) {
   s.ondrop = (e) => { e.preventDefault(); s.classList.remove("alvo"); if (pode) importarArquivos([...e.dataTransfer.files]); };
   $$("[data-ir]", root).forEach((a) => a.onclick = (e) => { e.preventDefault(); ir(a.dataset.ir); });
   ligarTriagem();
+  $("#auditar", root).onclick = () => auditarBase();
   if (!RESUMO) carregarResumo(); else if (ABERTA) mostrarBase(ABERTA);
 }
 async function carregarResumo() { try { RESUMO = await api("/api/retornos/resumo"); if (VISTA === "importar") telaImportar($("#root")), ligarDicas($("#root")); } catch (e) { toast(e.message, true); } }
@@ -1269,6 +1271,20 @@ async function mostrarBase(id) {
 const progresso = (t) => { const p = $("#progresso"); if (p) p.innerHTML = t ? `<p class="cap">${t}</p>` : ""; };
 ["fMapa", "fRel", "fSac", "fDai", "fEmb"].forEach((id) => { $("#" + id).onchange = (e) => { const f = [...e.target.files]; e.target.value = ""; importarArquivos(f); }; });
 const FEITO = {};
+async function auditarBase() {
+  pop("Conferência do que já está gravado", "carregando: confere cada mapa e cada relatório inteiro…", '<p class="muted">Conferindo…</p>');
+  let a; try { a = await api("/api/retornos/auditoria"); } catch (e) { return toast(e.message, true); }
+  const podeX = NIV("importar") >= 4;
+  const ruins = a.mapas.filter((m) => m.bloqueia.length), avis = a.mapas.filter((m) => !m.bloqueia.length);
+  const bloco = (m) => `<div class="card" data-m="${esc(m.id)}"><div class="cab" style="margin:0"><div><b>Mapa da entrega de ${dBR(m.dia)}</b> <span class="muted">· ${esc(m.arquivo)} · impresso ${dBR(m.emissao)} · por ${esc(m.por || "—")}</span></div>
+      ${podeX ? `<button data-xm="${esc(m.id)}">Excluir este mapa</button>` : ""}</div>${htmlConf({ bloqueia: m.bloqueia, avisos: m.avisos, info: [] })}</div>`;
+  pop("Conferência do que já está gravado", `${a.n_mapas} mapas: <b>${ruins.length}</b> com erro, ${avis.length} com aviso, ${a.n_mapas - a.mapas.length} conferem`, `
+    ${ruins.length ? `<h3>Mapas com erro (✗)</h3><p class="cap">Exclua e importe de novo com o dia certo — a importação nova já confere tudo.</p>${ruins.map(bloco).join("")}` : '<div class="ok-c" style="display:block;padding:7px 10px">✓ Nenhum mapa com erro: dia, nome do arquivo, DAI e cargas repetidas conferem.</div>'}
+    ${avis.length ? `<details><summary><b>${avis.length}</b> mapa(s) com aviso (⚠)</summary>${avis.map(bloco).join("")}</details>` : ""}
+    ${["dai", "rel", "sac", "emb"].filter((f) => a[f]).map((f) => `<div class="card"><h3>${esc(NOME_F[f])}</h3>${htmlConf(a[f])}</div>`).join("")}`,
+    (el) => $$("[data-xm]", el).forEach((b) => b.onclick = async () => { if (b.dataset.c !== "1") { b.dataset.c = "1"; b.textContent = "Toque de novo para excluir"; return; }
+      try { await api("/api/retornos/lotes/" + encodeURIComponent(b.dataset.xm), { method: "DELETE" }); b.closest("[data-m]").remove(); toast("Mapa excluído. Importe de novo com o dia certo."); RESUMO = null; carregar(); } catch (e) { toast(e.message, true); } }));
+}
 /* VALIDAÇÃO: todo arquivo passa pela conferência do servidor antes de entrar no banco */
 const PROJ = { dai: ["carga", "pedido", "cli", "data", "placa"], rel: ["carga", "cli", "data", "motivo"], sac: ["prot", "cli", "data"], emb: ["carga", "data", "placa"] };
 function htmlConf(r) {

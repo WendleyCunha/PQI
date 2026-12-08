@@ -460,7 +460,11 @@ def conferir(fonte: str, linhas=None, mapa=None, arquivo: str = "") -> dict:
         achou = {c: dai[c] for c in cargas if c in dai}
         falta = cargas - set(achou)
         if achou and dia_ok(ent):
-            fora = sorted(c for c, o in achou.items() if not any(d and 1 <= (date.fromisoformat(ent) - date.fromisoformat(d)).days <= 5 for d in o["dias"]))
+            dif = lambda o: min(((date.fromisoformat(ent) - date.fromisoformat(d)).days for d in o["dias"] if d), key=lambda x: abs(x - 1), default=None)
+            longe = sorted(c for c, o in achou.items() if dif(o) == 5)
+            if longe:
+                A.append(f"<b>{len(longe)}</b> carga(s) com 5 dias entre o DAI e a entrega (feriado?): {_lista(longe, 8)}.")
+            fora = sorted(c for c, o in achou.items() if dif(o) is None or not 1 <= dif(o) <= 5)
             if fora:
                 dias = sorted({d for c in fora for d in dai[c]["dias"] if d})
                 B.append(f"<b>{len(fora)}</b> de {len(achou)} cargas saíram no DAI em <b>{', '.join(_br(d) for d in dias[:4])}</b>: a entrega de {_br(ent)} não combina (o normal é o dia útil seguinte ao DAI). Cargas: {_lista(fora, 8)}.")
@@ -555,6 +559,37 @@ def conferir(fonte: str, linhas=None, mapa=None, arquivo: str = "") -> dict:
             conhecidos |= o["clis"]
         I.append(f"{len(clis & conhecidos)} de {len(clis)} clientes do SAC aparecem no DAI.")
     return {"bloqueia": B, "avisos": A, "info": I}
+
+
+def auditoria() -> dict:
+    """Passa a mesma conferência da importação no que JÁ está gravado: mapa a mapa, e cada relatório inteiro."""
+    _carregar()
+    with TRAVA:
+        ids = list(LOTES.items())
+    mapas = []
+    for i, l in ids:
+        if l.get("fonte") != "mapa":
+            continue
+        m = corpo(i)
+        m["entrega"] = l["dia"]
+        c = conferir("mapa", mapa=m, arquivo=str(l.get("arquivo") or m.get("arquivo") or ""))
+        c["avisos"] = [x for x in c["avisos"] if "substituir" not in x]
+        if c["bloqueia"] or c["avisos"]:
+            mapas.append({"id": i, "dia": l["dia"], "arquivo": l.get("arquivo") or m.get("arquivo") or "", "emissao": m.get("emissao"), "por": l.get("por"), **c})
+    out = {"mapas": sorted(mapas, key=lambda x: x["dia"]), "n_mapas": sum(1 for _, l in ids if l.get("fonte") == "mapa")}
+    for f in ("dai", "rel", "sac", "emb"):
+        linhas = [r for i, l in ids if l.get("fonte") == f for r in corpo(i).values()]
+        if linhas:
+            c = conferir(f, linhas=linhas)
+            c["info"] = [x for x in c["info"] if "já existem no banco" not in x]
+            out[f] = c
+    return out
+
+
+@router.get("/auditoria")
+def r_auditoria(request: Request):
+    exigir(request, "importar", 1, "Auditar a base")
+    return _gz_json(request, auditoria())
 
 
 @router.post("/conferir")

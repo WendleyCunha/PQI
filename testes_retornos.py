@@ -232,6 +232,9 @@ ok(any("futuro" in x for x in c["bloqueia"]), "DAI com data no futuro bloqueia")
 c = cli.post("/api/retornos/conferir", json={"fonte": "sac", "linhas": [{"prot": "", "data": "nada"}]}).json()
 ok(c["bloqueia"], "arquivo sem nenhuma data válida bloqueia")
 
+a = cli.get("/api/retornos/auditoria").json()
+ok("mapas" in a and a["n_mapas"] >= 1 and "dai" in a, "auditoria do que já está gravado")
+
 print("Permissão")
 NIVEL["v"] = 1
 ok(cli.get("/api/retornos/dados").status_code == 200, "Visualizar: vê")
