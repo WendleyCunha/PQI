@@ -1253,10 +1253,9 @@ function fase1Html() {
   const f = RESUMO?.fase1; if (!f) return "";
   if (!f.ok) return `<p class="cap" style="margin:10px 0 0">${f.sem_comum ? "O Mapa de Entregas e as Entregas do dia importados são de dias diferentes: importe os dois do mesmo dia" : "Importe o <b>Mapa de Entregas</b> e as <b>Entregas do dia</b> do mesmo dia"} para a conferência aparecer aqui.</p>`;
   const lista = (L, fn) => L.slice(-40).map(fn).join(", ") + (L.length > 40 ? ` e mais ${L.length - 40}` : "");
-  const ok = !f.so_mapa.length && !f.so_emb.length && !f.placa.length;
+  const ok = !f.so_mapa.length && !f.placa.length;   /* carga nas Entregas do dia sem mapa já está na lista acima */
   return `<div style="margin-top:10px">${ok ? `<div class="ok-c" style="display:block;white-space:normal;padding:6px 9px">✓ ${nf(f.conferidas)} cargas conferidas de ${dBR(f.de)} a ${dBR(f.ate)}: mesmas cargas e mesma placa nas duas listas.</div>`
     : `<p class="cap" style="margin:0 0 6px">${nf(f.conferidas)} cargas nas duas listas (${dBR(f.de)} a ${dBR(f.ate)}). Divergências entram no controle com alerta:</p>`}
-    ${f.so_emb.length ? `<div class="wa-c" style="display:block;white-space:normal;padding:6px 9px">⚠ <b>${f.so_emb.length}</b> carga(s) nas Entregas do dia e <b>sem Mapa de Entregas</b>: ${lista(f.so_emb, (x) => `<b>${esc(x.carga)}</b> (${dBR(x.dia).slice(0, 5)} ${esc(x.placa)})`)}</div>` : ""}
     ${f.so_mapa.length ? `<div class="wa-c" style="display:block;white-space:normal;padding:6px 9px">⚠ <b>${f.so_mapa.length}</b> carga(s) no Mapa e <b>fora das Entregas do dia</b>: ${lista(f.so_mapa, (x) => `<b>${esc(x.carga)}</b> (${dBR(x.dia).slice(0, 5)} ${esc(x.placa)})`)}</div>` : ""}
     ${f.placa.length ? `<div class="wa-c" style="display:block;white-space:normal;padding:6px 9px">⚠ <b>${f.placa.length}</b> carga(s) com <b>placa diferente</b>: ${lista(f.placa, (x) => `<b>${esc(x.carga)}</b> mapa ${esc(x.mapa)} × embarcada ${esc(x.emb)}`)}</div>` : ""}</div>`;
 }

@@ -91,6 +91,9 @@ def agora() -> str:
     return (H.get("agora") or (lambda: datetime.now(timezone.utc).isoformat(timespec="seconds")))()
 
 
+PLACA_VAZIA = re.compile(r"^0+\d{0,3}$")
+
+
 def _meta(fonte: str, corpo) -> dict:
     """O que se guarda aberto de cada lote (pouco): nº de linhas, cargas e placa → cargas. O resto fica compactado."""
     cargas, pc = set(), {}
@@ -109,6 +112,8 @@ def _meta(fonte: str, corpo) -> dict:
             c = str(x.get("carga") or "")
             cargas.add(c)
             pl = _placa(x.get("placa"))
+            if fonte == "emb" and PLACA_VAZIA.match(pl):   # a Carga Embarcada traz 000-0010 quando o veículo ainda não foi definido
+                pl = ""
             if pl:
                 pc.setdefault(pl, set()).add(c)
     return {"n": len(corpo), "cargas": cargas, "pc": pc}
@@ -548,7 +553,7 @@ def conferir(fonte: str, linhas=None, mapa=None, arquivo: str = "") -> dict:
                 A.append(f"<b>{sem_cod}</b> linha(s) sem o código do motivo (ex.: 04-CLIENTE AUSENTE).")
         else:
             dif = sorted(f"{str(x.get('carga')).zfill(6)} ({_placa(x.get('placa'))} × DAI {'/'.join(sorted(dai[str(x.get('carga')).zfill(6)]['placas']))})" for x in L
-                         if str(x.get("carga") or "").zfill(6) in dai and dai[str(x.get("carga")).zfill(6)]["placas"] and _placa(x.get("placa")) not in dai[str(x.get("carga")).zfill(6)]["placas"])
+                         if not PLACA_VAZIA.match(_placa(x.get("placa"))) and str(x.get("carga") or "").zfill(6) in dai and dai[str(x.get("carga")).zfill(6)]["placas"] and _placa(x.get("placa")) not in dai[str(x.get("carga")).zfill(6)]["placas"])
             if dif:
                 A.append(f"<b>{len(dif)}</b> carga(s) com placa diferente do DAI: {_lista(dif, 6)}.")
     elif fonte == "sac":
