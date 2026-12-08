@@ -1289,6 +1289,8 @@ async def r_baixa_cliente(request: Request):
                 CAD["baixas_cli"][k] = {"st": st, "motivo": str(x.get("motivo") or "")[:60] if st == "retorno" else "", "por": q["nome"], "em": agora()}
                 if st == "retorno" and isinstance(x.get("itens"), list):
                     CAD["baixas_cli"][k]["itens"] = _itens(x["itens"])
+                if x.get("fonte"):
+                    CAD["baixas_cli"][k]["fonte"] = str(x["fonte"])[:80]   # ex.: "BI monitorg2 · pedido 716041 ENTREGUE"
             else:
                 CAD["baixas_cli"].pop(k, None)
         _gravar_cad()

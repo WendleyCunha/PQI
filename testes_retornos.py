@@ -250,6 +250,9 @@ ok(cli.put("/api/retornos/sem-mapa", json={"cargas": alvo[:1]}).status_code == 4
 g = cli.get("/api/retornos/dados?de=geral").json()
 ok(g["periodo"]["de"] <= "2026-12-04" and len(g["dai"]) >= 1 and "fones" not in json.dumps(g["mapas"][:1]), "período Geral: do primeiro dia do banco até hoje")
 
+cli.put("/api/retornos/baixa-cliente", json={"itens": [{"carga": "070500", "cli": "BI1", "st": "entregue", "fonte": "BI monitorg2 · pedido 1 ENTREGUE"}]})
+ok(cli.get("/api/retornos/estado").json()["cad"]["baixas_cli"]["070500|BI1"]["fonte"].startswith("BI monitorg2"), "baixa pelo BI guarda a origem")
+
 print("Permissão")
 NIVEL["v"] = 1
 ok(cli.get("/api/retornos/dados").status_code == 200, "Visualizar: vê")

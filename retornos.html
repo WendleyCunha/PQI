@@ -360,7 +360,7 @@ function avaliar(e, ctx) {
      quem não está no relatório foi entregue) → carga baixada aqui ou com o retorno concluído na Qualidade → senão, pendente */
   let st, baixa = ""; const bc = bcli[e.carga + "|" + e.cli];
   if (rels.length) { st = cods.every((c) => PREVISTO.has(c)) ? "entregue" : cods.some((c) => PARCIAL.has(c)) ? "parcial" : "retornou"; baixa = "KINR051"; }
-  else if (bc) { st = bc.st === "retorno" ? (PARCIAL.has(codDe(bc.motivo)) ? "parcial" : "retornou") : "entregue"; baixa = "manual · " + (bc.por || ""); }
+  else if (bc) { st = bc.st === "retorno" ? (PARCIAL.has(codDe(bc.motivo)) ? "parcial" : "retornou") : "entregue"; baixa = (bc.fonte ? bc.fonte + " · " : "manual · ") + (bc.por || ""); }
   else if (relCargas.has(e.carga)) { st = "entregue"; baixa = "carga conferida no KINR051 (cliente fora do relatório = entregue)"; }
   else if (baixadas.has(e.carga)) { st = "entregue"; baixa = "carga fechada"; }
   else st = "pendente";
@@ -899,7 +899,7 @@ function telaRetornos(root) {
       <div class="kpi" data-s="voltou"><small>Parcial a conferir</small><b>${gs.filter((g) => g.pendente).length}</b><em>11 / 39</em></div>
       <div class="kpi"><small>Baixas manuais</small><b>${nf(nMan)}</b></div></div>
     <div class="card"><div class="cab" style="margin:0"><div><h3 style="margin:0">Baixa manual</h3><p class="cap" style="margin:2px 0 0">Abra a carga e dê a baixa de cada cliente: entregue, ou voltou com o código.</p></div>
-      <div style="display:flex;gap:6px"><input id="bxCarga" placeholder="Nº da carga" style="width:130px"><button class="primary" id="bxAbrir">Abrir carga</button></div></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap"><input id="bxCarga" placeholder="Nº da carga" style="width:130px"><button class="primary" id="bxAbrir">Abrir carga</button><button id="biBtn">Conferir no BI (monitorg2)</button></div></div>
       ${Object.keys(D.cad.baixas_cli || {}).length ? `<details style="margin-top:8px"><summary>${Object.keys(D.cad.baixas_cli).length} baixa(s) manual(is) feitas</summary><div class="scroll"><table><tbody>${Object.entries(D.cad.baixas_cli).sort((a, b) => (b[1].em || "").localeCompare(a[1].em || "")).slice(0, 300).map(([k, b]) => `<tr data-bxc="${esc(k.split("|")[0])}"><td><b>Carga ${esc(k.split("|")[0])}</b> · cliente ${esc(k.split("|")[1])}</td><td>${b.st === "entregue" ? '<span class="pill p-ok">entregue</span>' : `<span class="pill p-bad">${esc(b.motivo)}</span>`}</td><td class="muted">${esc(b.por || "")} · ${dBR(b.em)}</td></tr>`).join("")}</tbody></table></div></details>` : ""}</div></div>
     <div class="seg" id="secs" style="margin:6px 0 12px">${Object.entries(SECS).map(([k, v]) => `<button data-sec="${k}" class="${k === SEC_R ? "on" : ""}">${v[0]}</button>`).join("")}</div>
     <div id="secR"></div>`;
@@ -907,6 +907,7 @@ function telaRetornos(root) {
   $$(".kpi[data-s]", root).forEach((k) => { k.style.cursor = "pointer"; k.onclick = () => { if (k.dataset.s === "pend") return popPendMotoristas(); SEC_R = k.dataset.s; telaRetornos(root); }; });
   $("#bxAbrir").onclick = () => { const c = pad($("#bxCarga").value, 6); if (c.replace(/0/g, "")) { FILA = []; popPendente(c); } };
   $("#bxCarga").onkeydown = (e) => { if (e.key === "Enter") $("#bxAbrir").click(); };
+  $("#biBtn").onclick = () => popBI();
   $$("tr[data-bxc]", root).forEach((tr) => tr.onclick = () => { FILA = []; popPendente(tr.dataset.bxc); });
   const box = $("#secR", root);
   if (SEC_R === "pend") secPendentes(box, root); else secVoltou(box, root, gs);
@@ -1180,6 +1181,99 @@ function assistPerdas(box) {
       ${tab("Por transportadora", grupo((p) => p.transp || "sem transportadora"))}${tab("Por defeito (Triagem AT)", grupo((p) => p.tri?.defeito || p.motivo || "—"))}</div>`;
 }
 
+/* ─── CONFERIR NO BI (monitorg2): o BI fica na rede da empresa, então a consulta roda no navegador de quem usa.
+   O PQI monta a lista (1º pedido de cada carga sem baixa), a pessoa roda o script na página do BI e cola o resultado de volta.
+   Regra: o pedido consta como ENTREGUE no Status Pedido e a carga do BI é a mesma → a carga inteira recebe baixa ENTREGUE. ─── */
+/* roda NA PÁGINA DO BI (nunca aqui): vai como texto pelo botão "Copiar o script" */
+async function biRunner(L) {
+  const out = []; let n = 0;
+  const box = document.createElement("div");
+  box.style.cssText = "position:fixed;top:12px;right:12px;z-index:99999;background:#fff;color:#111;border:2px solid #1f9d55;border-radius:12px;padding:14px;font:14px system-ui,sans-serif;width:380px;box-shadow:0 10px 30px rgba(0,0,0,.25)";
+  document.body.appendChild(box);
+  const barra = () => { box.innerHTML = `<b>PQI · conferindo no BI</b><br>${n} de ${L.length} cargas<div style="height:9px;background:#e5e5e5;border-radius:5px;margin-top:8px;overflow:hidden"><div style="height:9px;width:${(n / L.length) * 100}%;background:#1f9d55"></div></div><p style="margin:8px 0 0;color:#666;font-size:12px">Não feche esta aba até terminar.</p>`; };
+  const limpa = (s) => String(s || "").replace(/\s+/g, " ").trim();
+  const um = async (x) => {
+    try {
+      const fd = new URLSearchParams({ loja: "", tipo_periodo: "O", vndini: "", vndfim: "", filial: "", status_pedido: "", tipo_pedido: "", status_entrega: "", cliente: "", pedido: x.p });
+      const h = await (await fetch("monitorg2.php", { method: "POST", body: fd })).text();
+      const d = new DOMParser().parseFromString(h, "text/html");
+      let r = null;
+      for (const tb of d.querySelectorAll("table")) {
+        if (!/Orcamento \/ Pedido/.test(tb.textContent)) continue;
+        const rows = [...tb.rows].map((r) => [...r.cells].map((c) => limpa(c.textContent)));
+        const lp = rows.find((r) => r[0] === "Orcamento / Pedido") || [];
+        if (String(lp[1] || "").replace(/^0+/, "") !== String(x.p).replace(/^0+/, "")) continue;
+        const lc = rows.find((r) => r.includes("Carga")) || [];
+        const carga = lc[lc.indexOf("Carga") + 1] || "";
+        const hi = rows.findIndex((r) => r[0] === "Produto");
+        const st = hi < 0 ? [] : rows.slice(hi + 1).filter((r) => r.length >= 6).map((r) => [r[4], r[5]]);
+        r = { c: x.c, p: x.p, carga, st };
+      }
+      out.push(r || { c: x.c, p: x.p, nada: 1 });
+    } catch (e) { out.push({ c: x.c, p: x.p, erro: String(e) }); }
+    n++; barra();
+  };
+  barra();
+  for (let i = 0; i < L.length; i += 3) await Promise.all(L.slice(i, i + 3).map(um));
+  const txt = "PQI-BI:" + JSON.stringify(out);
+  let copiou = true; try { await navigator.clipboard.writeText(txt); } catch (_) { copiou = false; }
+  box.innerHTML = `<b style="color:#1f9d55">✓ Pronto</b> — ${out.length} cargas conferidas.<br>${copiou ? "O resultado já foi <b>copiado</b>." : "Copie o texto abaixo (Ctrl+A, Ctrl+C)."} Volte ao PQI e cole em <b>“Colar o resultado do BI”</b>.<textarea style="width:100%;height:90px;margin-top:8px;font:11px monospace">${txt.replace(/</g, "&lt;")}</textarea><button style="margin-top:6px">Fechar</button>`;
+  box.querySelector("textarea").select(); box.querySelector("button").onclick = () => box.remove();
+}
+
+function primeiroPedido(carga) {
+  const cm = M.cargaMapa.get(carga); const ps = cm ? cm.m.paradas.filter((p) => pad(p.carga, 6) === carga && p.pv).sort((a, b) => String(a.seq).localeCompare(String(b.seq))) : [];
+  if (ps.length) return { p: pad(ps[0].pv, 6), cli: ps[0].cliente };
+  const es = (M.porCarga.get(carga) || []).slice().sort((a, b) => String(a.pedido).localeCompare(String(b.pedido)));
+  return es.length ? { p: es[0].pedido, cli: es[0].cli } : null;
+}
+function popBI() {
+  const ontem = somaDias(hoje(), -1);
+  const todas = [...M.pendCargas.values()].filter((c) => (c.data || "") <= ontem).sort((a, b) => (a.data || "").localeCompare(b.data || ""));
+  const L = todas.map((c) => { const x = primeiroPedido(c.carga); return x ? { c: c.carga, p: x.p } : null; }).filter(Boolean);
+  pop("Conferir no BI (monitorg2)", `${nf(L.length)} cargas sem baixa que saíram até ontem · o 1º pedido de cada uma`, `
+    <div class="card"><h3>1 · Rodar no BI</h3><ol style="line-height:1.7;margin:0 0 10px 18px">
+      <li>Clique em <b>Copiar o script</b>.</li>
+      <li>Abra o <a href="http://172.20.33.88/bi/monitorg2.php" target="_blank" rel="noopener">monitorg2</a> no navegador (logado).</li>
+      <li>Aperte <b>F12</b> → aba <b>Console</b>. Na primeira vez o Chrome pede: digite <code>allow pasting</code> e Enter.</li>
+      <li>Cole (<b>Ctrl+V</b>) e aperte <b>Enter</b>. Aparece uma barra verde no canto; cada consulta leva uns 9 s (3 por vez: ~${Math.ceil(L.length / 3 * 9 / 60)} min).</li>
+      <li>No fim o resultado é copiado sozinho. Volte aqui e cole abaixo.</li></ol>
+      <button class="primary" id="copBI" ${L.length ? "" : "disabled"}>Copiar o script (${nf(L.length)} cargas)</button> <span class="muted" id="msgBI"></span></div>
+    <div class="card"><h3>2 · Colar o resultado do BI</h3><textarea id="resBI" rows="4" style="width:100%;font:12px ui-monospace,monospace;border:1px solid var(--rule);border-radius:9px;padding:8px;background:var(--sheet);color:var(--ink)" placeholder="PQI-BI:[…]"></textarea>
+      <p><button class="primary" id="lerBI">Ler o resultado</button></p><div id="prevBI"></div></div>`,
+    (el) => {
+      $("#copBI", el).onclick = async () => { const txt = "(" + biRunner.toString() + ")(" + JSON.stringify(L) + ");";
+        try { await navigator.clipboard.writeText(txt); $("#msgBI", el).textContent = "✓ Copiado. Agora cole no Console do BI."; } catch (_) { $("#msgBI", el).innerHTML = `Não deu para copiar sozinho: <textarea style="width:100%;height:60px">${esc(txt)}</textarea>`; } };
+      $("#lerBI", el).onclick = () => lerResultadoBI($("#resBI", el).value, $("#prevBI", el));
+    });
+}
+function lerResultadoBI(txt, box) {
+  let R; try { R = JSON.parse(String(txt).trim().replace(/^PQI-BI:/, "")); } catch (_) { box.innerHTML = '<div class="no-c" style="display:block;padding:7px 10px">Não reconheci o texto: cole exatamente o que o script copiou (começa com PQI-BI:).</div>'; return; }
+  const ok = [], fora = [];
+  for (const r of R) {
+    const pend = M.pendCargas.has(r.c);
+    const ent = r.st && r.st.length && r.st.every((x) => /^ENTREGUE$/i.test(x[0]));
+    const mesma = r.carga && pad(String(r.carga).replace(/\D/g, ""), 6) === r.c;
+    if (!pend) fora.push([r, "já tem baixa"]);
+    else if (r.erro) fora.push([r, "erro na consulta"]);
+    else if (r.nada) fora.push([r, "pedido não encontrado no BI"]);
+    else if (!mesma) fora.push([r, `carga diferente no BI: ${esc(r.carga || "sem carga")}`]);
+    else if (!ent) fora.push([r, `Status Pedido: ${esc([...new Set(r.st.map((x) => x[0]))].join(", ") || "—")}`]);
+    else ok.push(r);
+  }
+  box.innerHTML = `<div class="kpis"><div class="kpi ok"><small>Confirmadas no BI</small><b>${nf(ok.length)}</b><em>pedido ENTREGUE e mesma carga</em></div><div class="kpi"><small>Puladas</small><b>${nf(fora.length)}</b><em>ficam para a baixa manual</em></div></div>
+    ${ok.length && NIV("retornos") >= 2 ? `<p><button class="primary" id="baixarBI">Dar baixa ENTREGUE nas ${nf(ok.length)} cargas (todos os clientes)</button> <span class="muted" id="msgB2"></span></p>` : ""}
+    <details ${ok.length ? "" : "open"}><summary>Ver cada carga</summary><div class="scroll"><table><thead><tr><th>Carga</th><th>1º pedido</th><th>Resultado</th></tr></thead><tbody>
+      ${ok.map((r) => `<tr><td><b>${esc(r.c)}</b></td><td>${esc(r.p)}</td><td><span class="pill p-ok">ENTREGUE · carga confere</span></td></tr>`).join("")}
+      ${fora.map(([r, m]) => `<tr><td><b>${esc(r.c)}</b></td><td>${esc(r.p)}</td><td><span class="pill p-cinza">pulada</span> ${m}</td></tr>`).join("")}</tbody></table></div></details>`;
+  const b = $("#baixarBI", box);
+  if (b) b.onclick = async () => { b.disabled = true;
+    const itens = ok.flatMap((r) => clientesDaCarga(r.c).filter((x) => x.st === "pendente").map((x) => ({ carga: r.c, cli: x.cli, st: "entregue", fonte: `BI monitorg2 · pedido ${r.p} ENTREGUE` })));
+    try { for (let i = 0; i < itens.length; i += 300) { progresso(`Dando baixa pelo BI: ${Math.min(i + 300, itens.length)} de ${itens.length} clientes…`, i / itens.length); await baixaCli(itens.slice(i, i + 300)); }
+      progressoOk(`<b>${nf(ok.length)} cargas</b> com baixa ENTREGUE pelo BI (${nf(itens.length)} clientes)`); fecharPop(); desenhar(); }
+    catch (e) { progressoOk(esc(e.message), true); b.disabled = false; } };
+}
+
 // ══════════════════════════════════════════════════════════════════════
 // IMPORTAR (a leitura é aqui no navegador; o servidor só guarda, sem duplicar)
 // ══════════════════════════════════════════════════════════════════════
@@ -1211,6 +1305,7 @@ function telaImportar(root) {
   $$("[data-cgi]", root).forEach((x) => x.onclick = (e) => { e.preventDefault(); e.stopPropagation(); popCargaInfo(x.dataset.cgi); });
   $$("[data-pp]", root).forEach((x) => x.onclick = (e) => { e.preventDefault(); FILA = []; popPendente(x.dataset.pp); });
   $$("[data-sobe]", root).forEach((b) => b.onclick = () => { MAPA_DIA = b.dataset.sobe; $("#fMapa").click(); });
+  $("#biBtn2", root) && ($("#biBtn2", root).onclick = () => popBI());
   $$("[data-bx]", root).forEach((b) => b.onclick = () => { const cs = [...M.pendCargas.values()].filter((c) => c.data === b.dataset.bx).map((c) => c.carga).sort(); abrirNaFila(cs, cs[0]); });
   $$("[data-disp]", root).forEach((b) => b.onclick = () => { const d = RESUMO.pend_mapa.dias[+b.dataset.disp];
     pop("Cargas sem Mapa de Entregas", `saíram em ${dBR(d.saida)} e não estão em nenhum mapa`, `<div class="card"><p class="cap">Use só quando a carga <b>não tem mapa mesmo</b> (ex.: loja, retira no balcão). Ela sai da pendência com o motivo; dá para desfazer em Cadastros › base.</p>
@@ -1277,7 +1372,8 @@ function blocoBaixas(pode) {
       <div class="kpi bad"><small>Sem baixa</small><b>${nf(sit.sem.length)}</b><em>${fp(pct(sit.sem.length, cargas.length))} · baixa manual</em></div></div>
     ${dias.length ? `<div class="scroll"><table><thead><tr><th>Saiu</th><th class="n">Cargas sem baixa</th><th>Quais (toque para dar baixa)</th><th></th></tr></thead><tbody>
       ${dias.map(([d, cs]) => `<tr><td><b>${dSem(d)} ${dBR(d)}</b></td><td class="n">${cs.length}</td><td style="font-size:12.5px">${cs.sort().map((c) => `<a href="#" data-pp="${esc(c)}">${esc(c)}</a>`).join(", ")}</td><td>${NIV("retornos") >= 2 ? `<button class="primary" data-bx="${d}">Dar baixa (esteira)</button>` : ""}</td></tr>`).join("")}</tbody></table></div>`
-      : '<div class="ok-c" style="display:block;padding:7px 10px">✓ Todas as cargas do período têm baixa.</div>'}`;
+      : '<div class="ok-c" style="display:block;padding:7px 10px">✓ Todas as cargas do período têm baixa.</div>'}
+    ${sit.sem.length && NIV("retornos") >= 2 ? '<p style="margin-top:10px"><button id="biBtn2">Conferir no BI (monitorg2): baixa automática do que já está ENTREGUE</button></p>' : ""}`;
   return bloco("baixas", "2 · Baixas · Rel. Conf. Retorno Carga", resumo, corpo, arquivos);
 }
 /* situação da baixa da carga (mesma regra do bloco 2) */
