@@ -1194,7 +1194,7 @@ async function biRunner(L) {
   const limpa = (s) => String(s || "").replace(/\s+/g, " ").trim();
   const um = async (x) => {
     try {
-      const fd = new URLSearchParams({ loja: "", tipo_periodo: "O", vndini: "", vndfim: "", filial: "", status_pedido: "", tipo_pedido: "", status_entrega: "", cliente: "", pedido: x.p });
+      const fd = new URLSearchParams({ loja: "", tipo_periodo: "O", vndini: "", vndfim: "", filial: "", status_pedido: "", tipo_pedido: "", status_entrega: "", cliente: x.k || "", pedido: x.k ? "" : x.p });   /* a busca do BI funciona pelo código do cliente; o pedido acha o bloco certo */
       const h = await (await fetch("monitorg2.php", { method: "POST", body: fd })).text();
       const d = new DOMParser().parseFromString(h, "text/html");
       let r = null;
@@ -1230,7 +1230,7 @@ function primeiroPedido(carga) {
 function popBI() {
   const ontem = somaDias(hoje(), -1);
   const todas = [...M.pendCargas.values()].filter((c) => (c.data || "") <= ontem).sort((a, b) => (a.data || "").localeCompare(b.data || ""));
-  const L = todas.map((c) => { const x = primeiroPedido(c.carga); return x ? { c: c.carga, p: x.p } : null; }).filter(Boolean);
+  const L = todas.map((c) => { const x = primeiroPedido(c.carga); return x ? { c: c.carga, p: x.p, k: x.cli || "" } : null; }).filter(Boolean);
   pop("Conferir no BI (monitorg2)", `${nf(L.length)} cargas sem baixa que saíram até ontem · o 1º pedido de cada uma`, `
     <div class="card"><h3>1 · Rodar no BI</h3><ol style="line-height:1.7;margin:0 0 10px 18px">
       <li>Clique em <b>Copiar o script</b>.</li>
@@ -1240,7 +1240,7 @@ function popBI() {
       <li>No fim o resultado é copiado sozinho. Volte aqui e cole abaixo.</li></ol>
       <button class="primary" id="copBI" ${L.length ? "" : "disabled"}>Copiar o script (${nf(L.length)} cargas)</button> <span class="muted" id="msgBI"></span></div>
     <div class="card"><h3>2 · Colar o resultado do BI</h3><textarea id="resBI" rows="4" style="width:100%;font:12px ui-monospace,monospace;border:1px solid var(--rule);border-radius:9px;padding:8px;background:var(--sheet);color:var(--ink)" placeholder="PQI-BI:[…]"></textarea>
-      <p><button class="primary" id="lerBI">Ler o resultado</button></p><div id="prevBI"></div></div>`,
+      <p><button class="primary" id="lerBI">Ler o resultado e dar baixa</button> <span class="muted">dá baixa ENTREGUE só nas cargas confirmadas pelo BI; as outras ficam como estão</span></p><div id="prevBI"></div></div>`,
     (el) => {
       $("#copBI", el).onclick = async () => { const txt = "(" + biRunner.toString() + ")(" + JSON.stringify(L) + ");";
         try { await navigator.clipboard.writeText(txt); $("#msgBI", el).textContent = "✓ Copiado. Agora cole no Console do BI."; } catch (_) { $("#msgBI", el).innerHTML = `Não deu para copiar sozinho: <textarea style="width:100%;height:60px">${esc(txt)}</textarea>`; } };
@@ -1262,16 +1262,23 @@ function lerResultadoBI(txt, box) {
     else ok.push(r);
   }
   box.innerHTML = `<div class="kpis"><div class="kpi ok"><small>Confirmadas no BI</small><b>${nf(ok.length)}</b><em>pedido ENTREGUE e mesma carga</em></div><div class="kpi"><small>Puladas</small><b>${nf(fora.length)}</b><em>ficam para a baixa manual</em></div></div>
-    ${ok.length && NIV("retornos") >= 2 ? `<p><button class="primary" id="baixarBI">Dar baixa ENTREGUE nas ${nf(ok.length)} cargas (todos os clientes)</button> <span class="muted" id="msgB2"></span></p>` : ""}
+    ${ok.length ? `<div id="andBI" class="card" style="padding:10px 14px"></div>` : `<div class="wa-c" style="display:block;padding:7px 10px">Nenhuma carga confirmada pelo BI: nada para baixar. Veja o motivo de cada uma abaixo.</div>`}
     <details ${ok.length ? "" : "open"}><summary>Ver cada carga</summary><div class="scroll"><table><thead><tr><th>Carga</th><th>1º pedido</th><th>Resultado</th></tr></thead><tbody>
       ${ok.map((r) => `<tr><td><b>${esc(r.c)}</b></td><td>${esc(r.p)}</td><td><span class="pill p-ok">ENTREGUE · carga confere</span></td></tr>`).join("")}
       ${fora.map(([r, m]) => `<tr><td><b>${esc(r.c)}</b></td><td>${esc(r.p)}</td><td><span class="pill p-cinza">pulada</span> ${m}</td></tr>`).join("")}</tbody></table></div></details>`;
-  const b = $("#baixarBI", box);
-  if (b) b.onclick = async () => { b.disabled = true;
-    const itens = ok.flatMap((r) => clientesDaCarga(r.c).filter((x) => x.st === "pendente").map((x) => ({ carga: r.c, cli: x.cli, st: "entregue", fonte: `BI monitorg2 · pedido ${r.p} ENTREGUE` })));
-    try { for (let i = 0; i < itens.length; i += 300) { progresso(`Dando baixa pelo BI: ${Math.min(i + 300, itens.length)} de ${itens.length} clientes…`, i / itens.length); await baixaCli(itens.slice(i, i + 300)); }
-      progressoOk(`<b>${nf(ok.length)} cargas</b> com baixa ENTREGUE pelo BI (${nf(itens.length)} clientes)`); fecharPop(); desenhar(); }
-    catch (e) { progressoOk(esc(e.message), true); b.disabled = false; } };
+  box.scrollIntoView({ behavior: "smooth", block: "start" });
+  if (!ok.length) return;
+  if (NIV("retornos") < 2) { $("#andBI", box).textContent = "Seu acesso não permite dar baixa."; return; }
+  /* já começa a baixa e mostra o andamento aqui e na barra do alto */
+  (async () => { const and = $("#andBI", box); let feitas = 0, cli = 0;
+    const pinta = (fim) => { and.innerHTML = `<b>${fim ? "✓ Baixa concluída" : "Dando baixa ENTREGUE…"}</b> ${nf(feitas)} de ${nf(ok.length)} cargas · ${nf(cli)} clientes
+      <div style="height:9px;background:var(--rule);border-radius:5px;margin-top:8px;overflow:hidden"><div style="height:9px;width:${(feitas / ok.length) * 100}%;background:#1f9d55;transition:width .2s"></div></div>`; };
+    pinta(false);
+    try { for (let i = 0; i < ok.length; i += 20) { const lote = ok.slice(i, i + 20);
+        const itens = lote.flatMap((r) => clientesDaCarga(r.c).filter((x) => x.st === "pendente").map((x) => ({ carga: r.c, cli: x.cli, st: "entregue", fonte: `BI monitorg2 · pedido ${r.p} ENTREGUE` })));
+        if (itens.length) await baixaCli(itens); feitas += lote.length; cli += itens.length; pinta(false); progresso(`Dando baixa pelo BI: ${feitas} de ${ok.length} cargas…`, feitas / ok.length); }
+      pinta(true); progressoOk(`<b>${nf(ok.length)} cargas</b> com baixa ENTREGUE pelo BI (${nf(cli)} clientes)`); if (VISTA === "retornos" || VISTA === "importar") desenhar(); }
+    catch (e) { and.innerHTML += `<div class="no-c" style="display:block;padding:6px 9px;margin-top:6px">Parou: ${esc(e.message)}</div>`; progressoOk(esc(e.message), true); } })();
 }
 
 // ══════════════════════════════════════════════════════════════════════
