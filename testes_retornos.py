@@ -253,6 +253,9 @@ ok(g["periodo"]["de"] <= "2026-12-04" and len(g["dai"]) >= 1 and "fones" not in 
 cli.put("/api/retornos/baixa-cliente", json={"itens": [{"carga": "070500", "cli": "BI1", "st": "entregue", "fonte": "BI monitorg2 · pedido 1 ENTREGUE"}]})
 ok(cli.get("/api/retornos/estado").json()["cad"]["baixas_cli"]["070500|BI1"]["fonte"].startswith("BI monitorg2"), "baixa pelo BI guarda a origem")
 
+cli.put("/api/retornos/bi-vistos", json={"itens": [{"k": "069663|ABC", "res": "pulado: FATURADO"}]})
+ok(cli.get("/api/retornos/estado").json()["bi"]["069663|ABC"]["res"] == "pulado: FATURADO", "BI: guarda quem já foi conferido")
+
 print("Permissão")
 NIVEL["v"] = 1
 ok(cli.get("/api/retornos/dados").status_code == 200, "Visualizar: vê")

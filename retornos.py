@@ -48,7 +48,7 @@ ONDE: dict = {}           # fonte → {chave da linha → id do lote}: acha a li
 VER = {"lotes": 0}        # muda a cada importação/exclusão: invalida o cache do /dados
 CACHE_DADOS: dict = {}    # (de, ate, versão) → bytes gzip do /dados (os últimos 3 períodos pedidos)
 CAD: dict = {}
-EXTRA: dict = {"avulsas": {}, "triagem": {}, "casos": {}}   # ret_cad "avulsas" (peças que chegaram sem DAI/mapa) e "triagem" (colagem da Triagem AT)
+EXTRA: dict = {"avulsas": {}, "triagem": {}, "casos": {}, "bi": {}}   # ret_cad "avulsas" (peças que chegaram sem DAI/mapa) e "triagem" (colagem da Triagem AT)
 _ESTADO = {"carregado": False}
 
 
@@ -154,7 +154,7 @@ def _carregar() -> None:
             except Exception:  # noqa: BLE001
                 cad = {}
         CAD.clear()
-        for nome in ("avulsas", "triagem", "casos"):
+        for nome in ("avulsas", "triagem", "casos", "bi"):
             try:
                 EXTRA[nome] = descompactar(docs[nome]["gz"]) if (docs.get(nome) or {}).get("gz") else {}
             except Exception:  # noqa: BLE001
@@ -687,7 +687,7 @@ def estado(de: str, ate: str) -> dict:
     """O leve, que muda a todo clique: nomes, baixas, conferências e o que vem da Qualidade."""
     _carregar()
     with TRAVA:
-        out = {"cad": json.loads(json.dumps(CAD)), "avulsas": list(EXTRA["avulsas"].values()), "triagem": list(EXTRA["triagem"].values()), "casos": EXTRA["casos"]}
+        out = {"cad": json.loads(json.dumps(CAD)), "avulsas": list(EXTRA["avulsas"].values()), "triagem": list(EXTRA["triagem"].values()), "casos": EXTRA["casos"], "bi": EXTRA["bi"]}
     out["nomes_qualidade"] = _nomes_qualidade()
     out["baixadas_qualidade"] = _baixadas_qualidade(de, ate)
     return out
@@ -1260,6 +1260,25 @@ async def r_caso(request: Request):
         c["hist"] = (c.get("hist") or [])[-60:] + [passo]
         _gravar_extra("casos")
         return {"ok": True, "caso": c}
+
+
+@router.put("/bi-vistos")
+async def r_bi_vistos(request: Request):
+    """Quem já foi conferido no BI (carga|cliente → quando e o resultado): o próximo lote começa dos que ainda não foram vistos."""
+    exigir(request, "retornos", 2, "Registrar conferência no BI")
+    b = await request.json()
+    _carregar()
+    with TRAVA:
+        em = agora()
+        for x in (b.get("itens") or [])[:5000]:
+            k = str(x.get("k") or "")[:40]
+            if "|" in k:
+                EXTRA["bi"][k] = {"em": em, "res": str(x.get("res") or "")[:80]}
+        if len(EXTRA["bi"]) > 30000:   # guarda só os mais recentes
+            for k in sorted(EXTRA["bi"], key=lambda k: EXTRA["bi"][k]["em"])[:len(EXTRA["bi"]) - 30000]:
+                del EXTRA["bi"][k]
+        _gravar_extra("bi")
+    return {"ok": True, "n": len(EXTRA["bi"])}
 
 
 @router.post("/triagem")
