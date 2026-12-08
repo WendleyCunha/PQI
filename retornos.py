@@ -461,10 +461,11 @@ def conferir(fonte: str, linhas=None, mapa=None, arquivo: str = "") -> dict:
         falta = cargas - set(achou)
         if achou and dia_ok(ent):
             dif = lambda o: min(((date.fromisoformat(ent) - date.fromisoformat(d)).days for d in o["dias"] if d), key=lambda x: abs(x - 1), default=None)
-            longe = sorted(c for c, o in achou.items() if dif(o) == 5)
+            longe = sorted(c for c, o in achou.items() if not any(d and 1 <= (date.fromisoformat(ent) - date.fromisoformat(d)).days <= 4 for d in o["dias"])
+                           and any(d and (date.fromisoformat(ent) - date.fromisoformat(d)).days == 5 for d in o["dias"]))
             if longe:
                 A.append(f"<b>{len(longe)}</b> carga(s) com 5 dias entre o DAI e a entrega (feriado?): {_lista(longe, 8)}.")
-            fora = sorted(c for c, o in achou.items() if dif(o) is None or not 1 <= dif(o) <= 5)
+            fora = sorted(c for c, o in achou.items() if not any(d and 1 <= (date.fromisoformat(ent) - date.fromisoformat(d)).days <= 5 for d in o["dias"]))
             if fora:
                 dias = sorted({d for c in fora for d in dai[c]["dias"] if d})
                 B.append(f"<b>{len(fora)}</b> de {len(achou)} cargas saíram no DAI em <b>{', '.join(_br(d) for d in dias[:4])}</b>: a entrega de {_br(ent)} não combina (o normal é o dia útil seguinte ao DAI). Cargas: {_lista(fora, 8)}.")
@@ -537,10 +538,11 @@ def conferir(fonte: str, linhas=None, mapa=None, arquivo: str = "") -> dict:
         else:
             I.append(f"Todas as {len(cargas)} cargas estão no DAI.")
         if fonte == "rel":
+            troca = lambda x: str(x.get("motivo") or "")[:2] in ("13", "16", "33")   # troca/retira sai sem NF de venda: não aparece no DAI
             fora = sorted({f"{str(x.get('cli') or '').upper()} na carga {str(x.get('carga') or '').zfill(6)}" for x in L
-                           if str(x.get("carga") or "").zfill(6) in dai and str(x.get("cli") or "").upper() not in dai[str(x.get("carga") or "").zfill(6)]["clis"]})
+                           if not troca(x) and str(x.get("carga") or "").zfill(6) in dai and str(x.get("cli") or "").upper() not in dai[str(x.get("carga") or "").zfill(6)]["clis"]})
             if fora:
-                A.append(f"<b>{len(fora)}</b> cliente(s) não estão nessa carga no DAI: {_lista(fora, 6)}.")
+                A.append(f"<b>{len(fora)}</b> cliente(s) não estão nessa carga no DAI (fora as trocas 13/16/33, que não saem no DAI; pode ser troca com outro motivo): {_lista(fora, 6)}.")
             sem_cod = sum(1 for x in L if not re.match(r"^\d{2}\s*-", str(x.get("motivo") or "")))
             if sem_cod:
                 A.append(f"<b>{sem_cod}</b> linha(s) sem o código do motivo (ex.: 04-CLIENTE AUSENTE).")
