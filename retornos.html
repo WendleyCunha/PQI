@@ -83,7 +83,7 @@ input,select{font:inherit;font-size:14px;color:var(--ink);background:var(--sheet
 .kpi em{font-style:normal;font-size:12.5px;color:var(--ink-3)}.kpi.ok b{color:var(--ok)}.kpi.bad b{color:var(--bad)}
 .card{background:var(--vidro);border:1px solid var(--rule-2);border-radius:16px;padding:16px 18px;box-shadow:var(--sh);margin-bottom:16px}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:16px}
-.seg{display:inline-flex;gap:2px;background:var(--rule-2);padding:3px;border-radius:10px}.seg button{border:0;background:none;box-shadow:none;padding:5px 11px;font-size:13px;color:var(--ink-2)}.seg button.on{background:var(--sheet);color:var(--ink);box-shadow:var(--sh)}
+[hidden]{display:none!important}.seg{display:inline-flex;gap:2px;background:var(--rule-2);padding:3px;border-radius:10px}.seg button{border:0;background:none;box-shadow:none;padding:5px 11px;font-size:13px;color:var(--ink-2)}.seg button.on{background:var(--sheet);color:var(--ink);box-shadow:var(--sh)}
 .graf{position:relative;height:300px;margin-top:10px}.graf svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .graf text{font:12px "IBM Plex Sans",sans-serif;fill:var(--ink-3)}
 .leg{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--ink-2);margin-top:6px}.leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
@@ -142,7 +142,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
       <div class="periodo"><div class="pre" id="pre"><button data-p="geral">Geral</button><button data-p="30">30 dias</button><button data-p="90">90 dias</button><button data-p="mes">Este mês</button><button data-p="ant">Mês passado</button></div>
         <input type="date" id="de" aria-label="De"><span class="muted">até</span><input type="date" id="ate" aria-label="Até"></div>
     </div>
-    <div class="palco" id="palco"><div class="wrap" id="root"><p class="cap">Carregando…</p></div></div>
+    <div class="palco" id="palco"><div class="wrap"><div class="seg" id="subabas" hidden style="margin:0 0 14px"></div><div id="root"><p class="cap">Carregando…</p></div></div></div>
   </div>
 </div>
 <input type="file" id="fMapa" accept="application/pdf" multiple hidden><input type="file" id="fEmb" accept="application/pdf" multiple hidden><input type="file" id="fRel" accept=".xlsx,.xls" multiple hidden><input type="file" id="fBx" accept=".xlsx,.xls" multiple hidden>
@@ -177,6 +177,7 @@ const codDe = (t) => String(t || "").split("-")[0].trim();
 const PREVISTO = new Set(["13", "33"]), PARCIAL = new Set(["11", "39"]);
 /* KSOMSR02 (a baixa do sistema, pedido a pedido): entregue 01 02 03 42 13 · parcial 11 39 · o resto voltou */
 const BX_ENT = new Set(["01", "02", "03", "42", "13"]);
+const NAO_VOLTA = new Set(["01", "02", "03", "42"]);   /* todos os outros códigos voltam peça (13 a antiga · 16 a nova · 33 a retirada · 11/39 só os itens marcados) */
 const stBx = (tipo) => { const c = codDe(tipo); return BX_ENT.has(c) ? "entregue" : PARCIAL.has(c) ? "parcial" : "retornou"; };
 
 /* Leitor do "Mapa de Entregas" (PDF do ERP). Recebe, por página, os textos com posição (x,y) do pdf.js. */
@@ -310,17 +311,19 @@ try { const s = JSON.parse(sessionStorage.getItem("ret_nav") || "{}"); if (s.vis
 /* período: abre SEMPRE no Geral (tudo do banco); a pessoa ajusta se quiser — não fica guardado */
 const PER = { de: "geral", ate: hoje(), pre: "geral" };
 let NIV = (id) => 4;
+/* [grupo do menu, id, nome, ícone, sub]: as telas com o mesmo 'sub' viram abas de um item só do menu (Painel · Configurações) */
+const SUBS = { painel: "Painel", config: "Configurações" };
 const VISTAS = [
-  ["Visão", "painel", "Painel", '<path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/>'],
-  ["Análise", "motoristas", "Motoristas", '<rect x="2" y="7" width="13" height="9" rx="1"/><path d="M15 10h4l3 3v3h-7"/><circle cx="6.5" cy="17.5" r="1.5"/><circle cx="17.5" cy="17.5" r="1.5"/>'],
-  ["Análise", "ceps", "CEPs e regiões", '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>'],
-  ["Análise", "trocas", "Trocas (SAC)", '<path d="M7 7h11l-3-3M17 17H6l3 3"/>'],
-  ["Análise", "acuracidade", "Acuracidade", '<path d="m9 12 2 2 4-4"/><circle cx="12" cy="12" r="9"/>'],
+  ["Visão", "painel", "Visão geral", '<path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/>', "painel"],
+  ["Visão", "motoristas", "Motoristas", '<rect x="2" y="7" width="13" height="9" rx="1"/><path d="M15 10h4l3 3v3h-7"/><circle cx="6.5" cy="17.5" r="1.5"/><circle cx="17.5" cy="17.5" r="1.5"/>', "painel"],
+  ["Visão", "ceps", "CEPs e regiões", '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>', "painel"],
+  ["Visão", "trocas", "Trocas (SAC)", '<path d="M7 7h11l-3-3M17 17H6l3 3"/>', "painel"],
+  ["Visão", "acuracidade", "Acuracidade", '<path d="m9 12 2 2 4-4"/><circle cx="12" cy="12" r="9"/>', "painel"],
   ["Operação", "retornos", "Retornos", '<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>'],
   ["Operação", "pecas", "Peças de retorno", '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/>'],
-  ["Operação", "importar", "Importar", '<path d="M12 3v12m-4-4 4 4 4-4"/><path d="M4 17v3h16v-3"/>'],
-  ["Operação", "cadastros", "Cadastros", '<path d="M4 6h16M4 12h16M4 18h10"/>'],
-  ["Assistência", "assistencia", "Assistência", '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>']];
+  ["Assistência", "assistencia", "Assistência", '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>'],
+  ["Configurações", "importar", "Importar", '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>', "config"],
+  ["Configurações", "cadastros", "Cadastros", '<path d="M4 6h16M4 12h16M4 18h10"/>', "config"]];
 
 async function api(url, op = {}) {
   const r = await fetch(url, { headers: { "Content-Type": "application/json" }, cache: "no-store", ...op, body: op.body && typeof op.body !== "string" ? JSON.stringify(op.body) : op.body });
@@ -398,7 +401,7 @@ function montarPecas() {
   const qMapa = (carga, cli) => QM.get(carga + "|" + cli) || 0;
   const base = (carga, cli, extra) => { const o = porCliCarga.get(carga + "|" + cli); const e = o?.e;
     return { carga, cli, nome: e?.nome || "", pedido: o?.pedidos.join(" ") || "", placa: e?.placa || "", motNome: e?.motNome || "", dataSaida: e?.data || "", valorCli: o?.valor || 0, qCli: qMapa(carga, cli), ...extra }; };
-  for (const l of D.rel) {
+  for (const l of D.rel) { if (NAO_VOLTA.has(codDe(l.motivo))) continue;   /* entregue (01 02 03 42): não volta peça */
     P.push(base(l.carga, l.cli, { origem: "KINR051", data: l.dataDev || l.data, cod: l.prod || "", desc: l.desc || "", q: +l.q || 1, motivo: l.motivo || "", armKin: Object.keys(l.arm || {}).join("/"), avaria: null, placa0: placaN(l.mPlaca) })); }
   for (const [k, b] of Object.entries(D.cad.baixas_cli || {})) { if (b.st !== "retorno") continue; const [carga, cli] = k.split("|");
     const its = b.itens && b.itens.length ? b.itens : [{ desc: "(itens não informados)", q: 0, avaria: null }];
@@ -1100,7 +1103,7 @@ function telaPecas(root) {
   const pode = NIV("pecas") >= 2;
   root.innerHTML = `<div class="cab"><div><h1>Peças de retorno</h1><p class="cap">Toda peça que voltou, item a item: do <b>KINR051</b>, das <b>baixas manuais</b> (o item marcado no 11/39), das <b>entradas avulsas</b> (carga fora do DAI e do mapa) e da <b>Triagem AT</b>. O destino final vem da Triagem AT (colada em Assistência). É a base da Assistência.</p></div>
     <div style="display:flex;gap:6px">${pode ? '<button class="primary" id="novaAv">+ Entrada avulsa</button>' : ""}<button id="xlsPec">Exportar Excel</button></div></div>
-    <div class="kpis"><div class="kpi bad"><small>Peças que voltaram</small><b>${nf(soma(P))}</b><em>${nf(P.length)} registros</em></div><div class="kpi"><small>Avariadas</small><b>${nf(soma(P.filter((p) => p.avaria)))}</b><em>marcadas na baixa</em></div>
+    <div class="kpis"><div class="kpi bad"><small>Peças que voltaram</small><b>${nf(soma(P))}</b><em>${nf(P.length)} linhas · ${nf(new Set(P.map((p) => p.caso)).size)} clientes (casos)</em></div><div class="kpi"><small>Avariadas</small><b>${nf(soma(P.filter((p) => p.avaria)))}</b><em>marcadas na baixa</em></div>
       <div class="kpi bad"><small>RF · perda</small><b>${nf(soma(P.filter((p) => p.destino === "RF")))}</b><em>${rs(P.filter((p) => p.destino === "RF").reduce((a, p) => a + p.valor, 0))} est.</em></div>
       <div class="kpi"><small>Sem triagem</small><b>${nf(soma(P.filter((p) => !p.tri)))}</b><em>destino final ainda não colado</em></div><div class="kpi"><small>Valor estimado</small><b>${rs(P.reduce((a, p) => a + p.valor, 0))}</b><em>proporcional ao pedido (DAI)</em></div></div>
     <div class="cab" style="margin:4px 0 10px"><div class="chips" id="fp">${Object.entries(F).map(([k, v]) => `<button data-f="${k}" class="${k === FILTRO_P ? "on" : ""}">${v[0]} (${nf(P.filter(v[1]).length)})</button>`).join("")}</div>
@@ -1194,7 +1197,7 @@ function assistCasos(box) {
   const F = { abertos: ["Abertos", (c) => c.etapa !== "encerrado"], ...Object.fromEntries(ETAPAS.map(([k, n]) => [k, [n, (c) => c.etapa === k]])), semdest: ["Sem destino", (c) => c.semDest], rf: ["Com RF", (c) => c.P.some((p) => p.destino === "RF")], todos: ["Todos", () => true] };
   const q = norm(BUSCA_A); const L = C.filter(F[ETAPA_F][1]).filter((c) => !q || norm([c.carga, c.cli, c.nome, c.pedido, c.placa, c.motNome, c.transp, c.motivo, ...c.P.map((p) => p.desc)].join(" ")).includes(q));
   const pecasTxt = (c) => c.P.slice(0, 3).map((p) => `${p.q}× ${esc(p.desc)} ${p.destino ? `<b>→ ${esc(p.destino)}</b>` : '<span class="muted">→ ?</span>'}`).join("<br>") + (c.P.length > 3 ? `<br><span class="muted">+${c.P.length - 3}</span>` : "");
-  box.innerHTML = `<div class="kpis">${ETAPAS.map(([k, n]) => `<div class="kpi ${k === "aguardando" ? "bad" : k === "encerrado" ? "ok" : ""}" data-e="${k}" style="cursor:pointer"><small>${n}</small><b>${nf(C.filter((c) => c.etapa === k).length)}</b><em>${nf(C.filter((c) => c.etapa === k).reduce((a, c) => a + c.q, 0))} peças</em></div>`).join("")}
+  box.innerHTML = `<div class="kpis"><div class="kpi"><small>Casos (clientes)</small><b>${nf(C.length)}</b><em>${nf(C.reduce((a, c) => a + c.P.length, 0))} linhas · ${nf(C.reduce((a, c) => a + c.q, 0))} peças</em></div>${ETAPAS.map(([k, n]) => `<div class="kpi ${k === "aguardando" ? "bad" : k === "encerrado" ? "ok" : ""}" data-e="${k}" style="cursor:pointer"><small>${n}</small><b>${nf(C.filter((c) => c.etapa === k).length)}</b><em>${nf(C.filter((c) => c.etapa === k).reduce((a, c) => a + c.q, 0))} peças</em></div>`).join("")}
       <div class="kpi bad"><small>Perda (RF)</small><b>${rs(C.reduce((a, c) => a + c.valRF, 0))}</b><em>estimado</em></div></div>
     <div class="cab" style="margin:4px 0 10px"><div class="chips" id="fa">${Object.entries(F).map(([k, v]) => `<button data-f="${k}" class="${k === ETAPA_F ? "on" : ""}">${v[0]} (${nf(C.filter(v[1]).length)})</button>`).join("")}</div>
       <input id="ba" placeholder="Buscar carga, cliente, placa, transportadora, produto…" value="${esc(BUSCA_A)}" style="min-width:280px"></div>
@@ -1788,16 +1791,24 @@ const TELAS = { pecas: telaPecas, assistencia: telaAssist, painel: telaPainel, m
 function nav() {
   const vis = VISTAS.filter((v) => NIV(v[1]) >= 1);
   if (!vis.some((v) => v[1] === VISTA) && vis[0]) VISTA = vis[0][1];
-  let grp = "";
-  $("#nav").innerHTML = vis.map(([g, id, nome, ic]) => { const cab = g !== grp ? `<div class="grp">${g}</div>` : ""; grp = g;
+  const atual = VISTAS.find((v) => v[1] === VISTA) || [];
+  let grp = ""; const feito = new Set();
+  $("#nav").innerHTML = vis.map(([g, id0, nome0, ic, sub]) => { if (sub && feito.has(sub)) return ""; if (sub) feito.add(sub);
+    const id = sub && atual[4] === sub ? VISTA : id0, nome = sub ? SUBS[sub] : nome0, on = sub ? atual[4] === sub : id === VISTA;
+    const cab = g !== grp ? `<div class="grp">${g}</div>` : ""; grp = g;
     const n = id === "retornos" && M ? M.pendCargas.size : 0;
-    return cab + `<button data-v="${id}" class="${id === VISTA ? "on" : ""}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ic}</svg><span>${nome}</span>${n ? `<span class="n">${n}</span>` : ""}</button>`; }).join("");
+    return cab + `<button data-v="${id}" class="${on ? "on" : ""}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ic}</svg><span>${nome}</span>${n ? `<span class="n">${n}</span>` : ""}</button>`; }).join("");
   $$("#nav button").forEach((b) => b.onclick = () => ir(b.dataset.v));
 }
 function ir(v) { VISTA = v; guardar(); $("#app").classList.remove("aberta-m"); desenhar(); $("#palco").scrollTop = 0; }
 function desenhar() {
   if (VISTA === "pendentes") VISTA = "retornos";   /* Cargas pendentes agora fica dentro de Retornos */
-  nav(); const v = VISTAS.find((x) => x[1] === VISTA); $("#titulo").textContent = v ? v[2] : "";
+  nav(); const v = VISTAS.find((x) => x[1] === VISTA); $("#titulo").textContent = v ? (v[4] ? SUBS[v[4]] + " · " + v[2] : v[2]) : "";
+  /* abas do item do menu (Painel: Visão geral · Motoristas · CEPs · Trocas · Acuracidade; Configurações: Importar · Cadastros) */
+  const ab = $("#subabas");
+  const irmas = v?.[4] ? VISTAS.filter((x) => x[4] === v[4] && NIV(x[1]) >= 1) : [];
+  ab.hidden = irmas.length < 2; ab.innerHTML = irmas.map((x) => `<button data-v="${x[1]}" class="${x[1] === VISTA ? "on" : ""}">${x[2]}</button>`).join("");
+  $$("button", ab).forEach((b) => b.onclick = () => ir(b.dataset.v));
   const root = $("#root");
   if (!M && VISTA !== "importar") { root.innerHTML = '<p class="cap">Carregando…</p>'; return; }
   try { (TELAS[VISTA] || telaPainel)(root); } catch (e) { console.error(e); root.innerHTML = `<div class="vazio">Erro ao montar a tela: ${esc(e.message)}</div>`; }
