@@ -803,36 +803,64 @@ def _dia_util_seguinte(d: str) -> str:
     return (x + timedelta(days=1)).isoformat() if x.weekday() == 6 else x.isoformat()
 
 
-def pend_mapas(dias: int = 90) -> list:
-    """MAPAS FALTANDO: cada carga que saiu (DAI ou Entregas do dia) precisa estar num Mapa de Entregas.
-    Agrupa pelo dia em que a carga saiu; a entrega provável é o dia útil seguinte. 'dia' = não há mapa nenhum
-    para aquela entrega (falta o PDF do dia); 'soltas' = o mapa do dia existe, mas estas cargas não estão nele."""
+def pend_mapas(dias: int = 90) -> dict:
+    """MAPAS: de 100% das cargas que saíram (DAI ou Entregas do dia) nos últimos 90 dias, quantas estão num Mapa
+    de Entregas, quantas faltam e quantas foram dispensadas. Uma conta só: total = com mapa + sem mapa + dispensadas.
+    As que faltam vêm por dia de saída: 'dia' = não há PDF nenhum da entrega; 'soltas' = o PDF existe, mas a carga não está nele."""
     lim = (date.fromisoformat(agora()[:10]) - timedelta(days=dias)).isoformat()
     dispensa = CAD.get("sem_mapa") or {}
     with TRAVA:
-        em_mapa, dias_mapa = set(), set()
+        em_mapa, dias_mapa, mapa_recente = set(), set(), set()
         for l in LOTES.values():
             if l.get("fonte") == "mapa":
-                em_mapa |= l.get("cargas") or set()
+                cs = {str(c).zfill(6) for c in (l.get("cargas") or ())}
+                em_mapa |= cs
                 dias_mapa.add(l["dia"])
+                if l["dia"] >= lim:
+                    mapa_recente |= cs
         saiu = {}
         for l in LOTES.values():
             if l.get("fonte") in ("dai", "emb") and (l.get("dia") or "") >= lim:
                 for c in l.get("cargas") or ():
                     c = str(c).zfill(6)
-                    if c in em_mapa or c in dispensa or not c.strip("0"):
+                    if not c.strip("0"):
                         continue
                     o = saiu.setdefault(c, {"dia": l["dia"], "fontes": set()})
                     o["dia"] = min(o["dia"], l["dia"])
                     o["fontes"].add("DAI" if l["fonte"] == "dai" else "Entregas do dia")
+    com = {c for c in saiu if c in em_mapa}
+    disp = {c for c in saiu if c not in com and c in dispensa}
+    falta = {c: o for c, o in saiu.items() if c not in com and c not in disp}
     por_dia = {}
-    for c, o in saiu.items():
+    for c, o in falta.items():
         por_dia.setdefault(o["dia"], []).append({"carga": c, "fontes": sorted(o["fontes"])})
-    out = []
+    lista = []
     for d, cs in sorted(por_dia.items(), reverse=True):
         ent = _dia_util_seguinte(d)
-        tem = ent in dias_mapa
-        out.append({"saida": d, "entrega": ent, "tipo": "soltas" if tem else "dia", "cargas": sorted(cs, key=lambda x: x["carga"])})
+        lista.append({"saida": d, "entrega": ent, "tipo": "soltas" if ent in dias_mapa else "dia", "cargas": sorted(cs, key=lambda x: x["carga"])})
+    return {"desde": lim, "total": len(saiu), "com_mapa": len(com), "sem_mapa": len(falta), "dispensadas": len(disp),
+            "dias_sem_pdf": sum(1 for x in lista if x["tipo"] == "dia"), "cargas_dias_sem_pdf": sum(len(x["cargas"]) for x in lista if x["tipo"] == "dia"),
+            "mapa_sem_saida": sorted(mapa_recente - set(saiu))[:300], "dias": lista}
+
+
+@router.get("/carga/{carga}")
+def r_carga(carga: str, request: Request):
+    """Tudo que se sabe de uma carga: pedidos e clientes do DAI, a linha das Entregas do dia e em que mapa está."""
+    exigir(request, TODAS, 1, "Ver a carga")
+    c = re.sub(r"\D", "", carga).zfill(6)
+    _carregar()
+    out = {"carga": c, "dai": [], "emb": [], "mapas": []}
+    with TRAVA:
+        for i, l in LOTES.items():
+            if c not in {str(x).zfill(6) for x in (l.get("cargas") or ())}:
+                continue
+            b = corpo(i)
+            if l["fonte"] in ("dai", "emb"):
+                out[l["fonte"]] += [x for x in b.values() if str(x.get("carga") or "").zfill(6) == c]
+            elif l["fonte"] == "mapa":
+                out["mapas"].append({"entrega": l["dia"], "arquivo": l.get("arquivo"), "paradas": [{"seq": p.get("seq"), "pv": p.get("pv"), "cliente": p.get("cliente"), "nome": p.get("nome"), "classe": p.get("classe")}
+                                                                                                   for p in b.get("paradas", []) if str(p.get("carga") or "").zfill(6) == c]})
+    out["sem_mapa"] = (CAD.get("sem_mapa") or {}).get(c)
     return out
 
 

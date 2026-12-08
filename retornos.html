@@ -1179,8 +1179,7 @@ function telaImportar(root) {
     ${pode ? "" : '<div class="card">Seu acesso aqui é só de consulta.</div>'}
     <p><button id="auditar">Conferir o que já está gravado</button> <span class="muted" style="font-size:12.5px">passa a mesma validação da importação em todos os mapas e relatórios do banco</span></p>
     ${blocoMapas(pode)}${blocoBaixas(pode)}
-    <div class="card" style="margin-bottom:14px"><h2 style="margin:0 0 4px">3 · Outros relatórios</h2><p class="cap" style="margin:0 0 10px">Para a Assistência (próxima etapa): o SAC diz por que a troca nasceu; a Triagem AT diz para onde a peça foi.</p>
-      <div class="imp-grid">${["sac"].map((id) => { const f = FONTES.find((x) => x[0] === id); return cardFonte(f[0], f[1], f[2], f[3], pode); }).join("")}${cardTriagem(pode)}</div></div>
+    ${bloco("outros", "3 · Outros relatórios", '<span class="muted">SAC e Triagem AT · para a Assistência</span>', '<p class="cap" style="margin:0">Para a Assistência (próxima etapa): o SAC diz por que a troca nasceu; a Triagem AT diz para onde a peça foi.</p>', ["sac"].map((id) => { const f = FONTES.find((x) => x[0] === id); return cardFonte(f[0], f[1], f[2], f[3], pode); }).join("") + cardTriagem(pode))}
     <div class="solta" id="solta">ou arraste os arquivos aqui (o tipo é reconhecido pelo conteúdo)</div>
     <div id="progresso"></div><div id="base"></div>`;
   $$("[data-f]", root).forEach((b) => b.onclick = (e) => { e.stopPropagation(); $("#" + b.dataset.f).click(); });
@@ -1190,9 +1189,12 @@ function telaImportar(root) {
   $$("[data-ir]", root).forEach((a) => a.onclick = (e) => { e.preventDefault(); ir(a.dataset.ir); });
   ligarTriagem();
   $("#auditar", root).onclick = () => auditarBase();
+  $$("details[data-bl]", root).forEach((d) => d.ontoggle = () => { ABERTO[d.dataset.bl] = d.open; });
+  $$("[data-cgi]", root).forEach((x) => x.onclick = (e) => { e.preventDefault(); e.stopPropagation(); popCargaInfo(x.dataset.cgi); });
+  $$("[data-pp]", root).forEach((x) => x.onclick = (e) => { e.preventDefault(); FILA = []; popPendente(x.dataset.pp); });
   $$("[data-sobe]", root).forEach((b) => b.onclick = () => { MAPA_DIA = b.dataset.sobe; $("#fMapa").click(); });
   $$("[data-bx]", root).forEach((b) => b.onclick = () => { const cs = [...M.pendCargas.values()].filter((c) => c.data === b.dataset.bx).map((c) => c.carga).sort(); abrirNaFila(cs, cs[0]); });
-  $$("[data-disp]", root).forEach((b) => b.onclick = () => { const d = RESUMO.pend_mapa[+b.dataset.disp];
+  $$("[data-disp]", root).forEach((b) => b.onclick = () => { const d = RESUMO.pend_mapa.dias[+b.dataset.disp];
     pop("Cargas sem Mapa de Entregas", `saíram em ${dBR(d.saida)} e não estão em nenhum mapa`, `<div class="card"><p class="cap">Use só quando a carga <b>não tem mapa mesmo</b> (ex.: loja, retira no balcão). Ela sai da pendência com o motivo; dá para desfazer em Cadastros › base.</p>
       ${d.cargas.map((c) => `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-cg="${esc(c.carga)}" checked> ${esc(c.carga)} <span class="muted">${c.fontes.join(" + ")}</span></label>`).join("")}
       <p><input id="motD" placeholder="Motivo (ex.: carga de loja)" style="width:min(380px,100%)"> <button class="primary" id="okD">Tirar da pendência</button> <span class="muted" id="msgD"></span></p></div>`,
@@ -1219,35 +1221,54 @@ const FASES = [
   [3, "Por quê", "Rel. Query - SAC: o motivo do SAC confere com o do mapa (troca/retira) e com o da devolução? A comparação aparece em cada caso da Assistência.", ["sac"]],
   [4, "Para onde foi", "Triagem AT · Retornos do CD: o destino de cada peça devolvida (01, RF, troca). O que a triagem não cobrir, a Assistência destina à mão.", ["triagem"]]];
 let MAPA_DIA = "";
+const ABERTO = {};   /* blocos abertos (padrão: fechado) */
+const bloco = (id, titulo, resumo, corpo, arquivos) => `<div class="card" style="margin-bottom:14px"><details data-bl="${id}" ${ABERTO[id] ? "open" : ""}><summary style="cursor:pointer;list-style:revert">
+    <h2 style="display:inline;margin:0">${titulo}</h2> <span style="margin-left:8px">${resumo}</span></summary><div style="margin-top:10px">${corpo}</div></details>
+    ${arquivos ? `<h3 style="margin:14px 0 8px">Arquivos</h3><div class="imp-grid">${arquivos}</div>` : ""}</div>`;
+const cgLink = (c) => `<a href="#" data-cgi="${esc(c)}">${esc(c)}</a>`;
 function blocoMapas(pode) {
   const P = RESUMO?.pend_mapa; const card = (id) => { const f = FONTES.find((x) => x[0] === id); return cardFonte(f[0], f[1], f[2], f[3], pode); };
-  const nC = (P || []).reduce((a, d) => a + d.cargas.length, 0), nD = (P || []).filter((d) => d.tipo === "dia").length;
+  const arquivos = card("mapa") + card("emb") + card("dai");
+  if (!P || !P.dias) return bloco("mapas", "1 · Mapas de Entregas", '<span class="muted">carregando…</span>', "", arquivos);
+  const resumo = P.sem_mapa ? `<span class="pill p-bad">${nf(P.dias_sem_pdf)} PDF(s) de dia faltando</span> <span class="pill p-amb">${nf(P.sem_mapa)} cargas sem mapa</span>` : '<span class="pill p-ok">tudo com mapa</span>';
   const linha = (d, i) => `<tr><td><b>Saiu ${dSem(d.saida)} ${dBR(d.saida).slice(0, 5)}</b><div class="muted">entrega ${dSem(d.entrega)} ${dBR(d.entrega).slice(0, 5)}</div></td>
-      <td>${d.tipo === "dia" ? `<span class="pill p-bad">falta o PDF do dia</span>` : `<span class="pill p-amb">cargas fora do mapa do dia</span>`}</td>
-      <td class="n"><b>${d.cargas.length}</b></td><td style="font-size:12.5px">${d.cargas.slice(0, 12).map((c) => esc(c.carga)).join(", ")}${d.cargas.length > 12 ? ` e mais ${d.cargas.length - 12}` : ""}<div class="muted">${[...new Set(d.cargas.flatMap((c) => c.fontes))].join(" + ")}</div></td>
-      <td style="white-space:nowrap">${pode ? `<button class="primary" data-sobe="${d.entrega}">Subir o mapa de ${dBR(d.entrega).slice(0, 5)}</button> ${d.tipo === "soltas" ? `<button data-disp="${i}">Não tem mapa…</button>` : ""}` : ""}</td></tr>`;
-  return `<div class="card" style="margin-bottom:14px"><h2 style="margin:0 0 4px">1 · Mapas de Entregas</h2>
-    <p class="cap" style="margin:0 0 10px">Toda carga que saiu (no DAI ou nas Entregas do dia) precisa estar num Mapa de Entregas. Aqui ficam as que faltam, pelo dia em que saíram — suba o PDF e a pendência some.</p>
-    ${!P ? '<p class="muted">Carregando…</p>' : P.length ? `<div class="kpis"><div class="kpi bad"><small>Cargas sem mapa</small><b>${nf(nC)}</b><em>últimos 90 dias</em></div><div class="kpi bad"><small>Dias sem o PDF</small><b>${nD}</b></div><div class="kpi"><small>Dias com cargas fora do mapa</small><b>${P.length - nD}</b></div></div>
-      <div class="scroll"><table><thead><tr><th>Dia</th><th>Situação</th><th class="n">Cargas</th><th>Quais</th><th></th></tr></thead><tbody>${P.map(linha).join("")}</tbody></table></div>`
-      : '<div class="ok-c" style="display:block;padding:7px 10px">✓ Todas as cargas que saíram nos últimos 90 dias estão num Mapa de Entregas.</div>'}
-    ${fase1Html()}
-    <h3 style="margin:16px 0 8px">Arquivos</h3><div class="imp-grid">${card("mapa")}${card("emb")}${card("dai")}</div></div>`;
+      <td>${d.tipo === "dia" ? `<span class="pill p-bad">falta o PDF do dia</span>` : `<span class="pill p-amb">PDF do dia existe, carga fora dele</span>`}</td>
+      <td class="n"><b>${d.cargas.length}</b></td><td style="font-size:12.5px">${d.cargas.map((c) => cgLink(c.carga)).join(", ")}<div class="muted">${[...new Set(d.cargas.flatMap((c) => c.fontes))].join(" + ")}</div></td>
+      <td style="white-space:nowrap">${pode ? `${d.tipo === "dia" ? `<button class="primary" data-sobe="${d.entrega}">Subir o PDF de ${dBR(d.entrega).slice(0, 5)}</button>` : `<button data-sobe="${d.entrega}">Subir de novo o PDF de ${dBR(d.entrega).slice(0, 5)}</button>`} <button data-disp="${i}">Não tem mapa…</button>` : ""}</td></tr>`;
+  const corpo = `<p class="cap" style="margin:0 0 10px">De <b>100% das cargas que saíram</b> desde ${dBR(P.desde)} (no DAI ou nas Entregas do dia), quantas estão num Mapa de Entregas. A conta fecha: <b>total = com mapa + sem mapa + dispensadas</b>. Toque no número da carga para ver os pedidos e clientes.</p>
+    <div class="kpis"><div class="kpi"><small>Cargas que saíram</small><b>${nf(P.total)}</b><em>100%</em></div><div class="kpi ok"><small>Com mapa</small><b>${nf(P.com_mapa)}</b><em>${fp(pct(P.com_mapa, P.total))}</em></div>
+      <div class="kpi bad"><small>Sem mapa</small><b>${nf(P.sem_mapa)}</b><em>${fp(pct(P.sem_mapa, P.total))} · ${nf(P.cargas_dias_sem_pdf)} em ${nf(P.dias_sem_pdf)} PDF(s) de dia faltando + ${nf(P.sem_mapa - P.cargas_dias_sem_pdf)} soltas</em></div>
+      <div class="kpi"><small>Dispensadas</small><b>${nf(P.dispensadas)}</b><em>sem mapa por motivo</em></div></div>
+    ${P.dias.length ? `<div class="scroll"><table><thead><tr><th>Dia</th><th>Situação</th><th class="n">Cargas</th><th>Quais</th><th></th></tr></thead><tbody>${P.dias.map(linha).join("")}</tbody></table></div>` : '<div class="ok-c" style="display:block;padding:7px 10px">✓ Todas as cargas que saíram estão num Mapa de Entregas.</div>'}
+    ${P.mapa_sem_saida.length ? `<details style="margin-top:10px"><summary>${nf(P.mapa_sem_saida.length)} carga(s) estão em mapa mas não aparecem no DAI nem nas Entregas do dia</summary><p style="font-size:12.5px">${P.mapa_sem_saida.map(cgLink).join(", ")}</p></details>` : ""}`;
+  return bloco("mapas", "1 · Mapas de Entregas", resumo, corpo, arquivos);
 }
 function blocoBaixas(pode) {
-  const f = FONTES.find((x) => x[0] === "rel"); if (!M) return "";
-  const cargas = [...M.porCarga.keys()], kin = cargas.filter((c) => M.relCargas.has(c)).length;
-  const man = cargas.filter((c) => !M.relCargas.has(c) && (M.porCarga.get(c) || []).some((e) => e.bc)).length;
-  const pend = [...M.pendCargas.values()]; const porDia = new Map(); for (const c of pend) { const a = porDia.get(c.data) || []; a.push(c.carga); porDia.set(c.data, a); }
+  const f = FONTES.find((x) => x[0] === "rel"); const arquivos = cardFonte(f[0], f[1], f[2], f[3], pode);
+  if (!M) return bloco("baixas", "2 · Baixas · Rel. Conf. Retorno Carga", '<span class="muted">carregando…</span>', "", arquivos);
+  /* cada carga cai em UMA situação: a conta fecha */
+  const cargas = [...M.porCarga.keys()], sit = { sem: [], auto: [], manual: [], fechada: [] };
+  for (const c of cargas) { if (M.pendCargas.has(c)) sit.sem.push(c); else if (M.relCargas.has(c)) sit.auto.push(c); else if ((M.porCarga.get(c) || []).some((e) => e.bc)) sit.manual.push(c); else sit.fechada.push(c); }
+  const pend = [...M.pendCargas.values()].filter((c) => M.porCarga.has(c.carga)); const porDia = new Map(); for (const c of pend) { const a = porDia.get(c.data) || []; a.push(c.carga); porDia.set(c.data, a); }
   const dias = [...porDia].sort((a, b) => a[0].localeCompare(b[0]));
-  return `<div class="card" style="margin-bottom:14px"><h2 style="margin:0 0 4px">2 · Baixas · Rel. Conf. Retorno Carga</h2>
-    <p class="cap" style="margin:0 0 10px">Achou a carga no Rel. Conf. Retorno Carga = <b>baixa automática</b> (quem está nele voltou, com o motivo; o resto da carga foi entregue). <b>Não achou = não teve baixa</b>: precisa da baixa manual. Período do topo: ${dBR(D.periodo.de)} a ${dBR(D.periodo.ate)}.</p>
-    <div class="kpis"><div class="kpi"><small>Cargas que saíram</small><b>${nf(cargas.length)}</b><em>100%</em></div><div class="kpi ok"><small>Baixa automática</small><b>${nf(kin)}</b><em>${fp(pct(kin, cargas.length))} · achou no relatório</em></div>
-      <div class="kpi"><small>Baixa manual</small><b>${nf(man)}</b><em>${fp(pct(man, cargas.length))}</em></div><div class="kpi bad" ${pend.length ? 'data-ir="retornos" style="cursor:pointer"' : ""}><small>Sem baixa</small><b>${nf(pend.length)}</b><em>${fp(pct(pend.length, cargas.length))} · baixa manual</em></div></div>
-    ${dias.length ? `<details><summary><b>Sem baixa, por dia de saída</b> (${dias.length} dias)</summary><div class="scroll"><table><thead><tr><th>Saiu</th><th class="n">Cargas sem baixa</th><th>Quais</th><th></th></tr></thead><tbody>
-      ${dias.map(([d, cs]) => `<tr><td><b>${dSem(d)} ${dBR(d)}</b></td><td class="n">${cs.length}</td><td style="font-size:12.5px">${cs.slice(0, 14).map(esc).join(", ")}${cs.length > 14 ? ` e mais ${cs.length - 14}` : ""}</td><td>${NIV("retornos") >= 2 ? `<button class="primary" data-bx="${d}">Dar baixa (esteira)</button>` : ""}</td></tr>`).join("")}</tbody></table></div></details>`
-      : '<div class="ok-c" style="display:block;padding:7px 10px">✓ Todas as cargas do período têm baixa.</div>'}
-    <h3 style="margin:16px 0 8px">Arquivo</h3><div class="imp-grid">${cardFonte(f[0], f[1], f[2], f[3], pode)}</div></div>`;
+  const resumo = sit.sem.length ? `<span class="pill p-bad">${nf(sit.sem.length)} cargas sem baixa</span> <span class="muted">de ${nf(cargas.length)} · ${dBR(D.periodo.de)} a ${dBR(D.periodo.ate)}</span>` : '<span class="pill p-ok">todas com baixa</span>';
+  const corpo = `<p class="cap" style="margin:0 0 10px">Achou a carga no Rel. Conf. Retorno Carga = <b>baixa automática</b> (quem está nele voltou, com o motivo; o resto da carga foi entregue). <b>Não achou = não teve baixa</b>: baixa manual. Período do topo: ${dBR(D.periodo.de)} a ${dBR(D.periodo.ate)}. A conta fecha: <b>total = automática + manual${sit.fechada.length ? " + fechada" : ""} + sem baixa</b>.</p>
+    <div class="kpis"><div class="kpi"><small>Cargas que saíram</small><b>${nf(cargas.length)}</b><em>100%</em></div><div class="kpi ok"><small>Baixa automática</small><b>${nf(sit.auto.length)}</b><em>${fp(pct(sit.auto.length, cargas.length))} · achou no relatório</em></div>
+      <div class="kpi"><small>Baixa manual</small><b>${nf(sit.manual.length)}</b><em>${fp(pct(sit.manual.length, cargas.length))}</em></div>${sit.fechada.length ? `<div class="kpi"><small>Fechada</small><b>${nf(sit.fechada.length)}</b><em>baixa da carga / Qualidade</em></div>` : ""}
+      <div class="kpi bad"><small>Sem baixa</small><b>${nf(sit.sem.length)}</b><em>${fp(pct(sit.sem.length, cargas.length))} · baixa manual</em></div></div>
+    ${dias.length ? `<div class="scroll"><table><thead><tr><th>Saiu</th><th class="n">Cargas sem baixa</th><th>Quais (toque para dar baixa)</th><th></th></tr></thead><tbody>
+      ${dias.map(([d, cs]) => `<tr><td><b>${dSem(d)} ${dBR(d)}</b></td><td class="n">${cs.length}</td><td style="font-size:12.5px">${cs.sort().map((c) => `<a href="#" data-pp="${esc(c)}">${esc(c)}</a>`).join(", ")}</td><td>${NIV("retornos") >= 2 ? `<button class="primary" data-bx="${d}">Dar baixa (esteira)</button>` : ""}</td></tr>`).join("")}</tbody></table></div>`
+      : '<div class="ok-c" style="display:block;padding:7px 10px">✓ Todas as cargas do período têm baixa.</div>'}`;
+  return bloco("baixas", "2 · Baixas · Rel. Conf. Retorno Carga", resumo, corpo, arquivos);
+}
+async function popCargaInfo(c) {
+  let r; try { r = await api("/api/retornos/carga/" + encodeURIComponent(c)); } catch (e) { return toast(e.message, true); }
+  const e = r.emb[0];
+  pop(`Carga ${r.carga}`, `${r.dai.length ? `${r.dai.length} pedido(s) no DAI · saiu ${dBR(r.dai[0].data)}` : "não está no DAI"}${e ? ` · Entregas do dia ${dBR(e.data)} · ${esc(e.transp || "")} · ${esc(e.local || "")}` : ""} · ${r.mapas.length ? "no mapa de " + r.mapas.map((m) => dBR(m.entrega)).join(", ") : "<b>sem Mapa de Entregas</b>"}`,
+    `${r.sem_mapa ? `<div class="wa-c" style="display:block;padding:7px 10px">Dispensada do mapa: ${esc(r.sem_mapa.motivo)} · ${esc(r.sem_mapa.por)} · ${dhBR(r.sem_mapa.em)}</div>` : ""}
+    <div class="card"><h3>Pedidos (DAI)</h3><div class="scroll"><table><thead><tr><th>Pedido</th><th>Cliente</th><th>Nome</th><th>CEP · bairro</th><th>Loja</th><th class="n">Valor</th></tr></thead><tbody>
+      ${r.dai.sort((a, b) => String(a.pedido).localeCompare(String(b.pedido))).map((x) => `<tr><td><b>${esc(x.pedido)}</b></td><td>${esc(x.cli)}</td><td>${esc(x.nome || "")}</td><td>${esc(x.cep || "")} · ${esc(x.bairro || "")}</td><td>${esc(x.loja || "")}</td><td class="n">${x.valor ? rs(x.valor) : "—"}</td></tr>`).join("") || '<tr><td class="muted">Nenhum pedido no DAI.</td></tr>'}</tbody></table></div></div>
+    ${r.mapas.map((m) => `<div class="card"><h3>Mapa de ${dBR(m.entrega)} <span class="muted" style="font-weight:400">${esc(m.arquivo || "")}</span></h3><div class="scroll"><table><thead><tr><th>Seq</th><th>PV</th><th>Cliente</th><th>Nome</th><th>Tipo</th></tr></thead><tbody>${m.paradas.map((p) => `<tr><td>${esc(p.seq)}</td><td>${esc(p.pv)}</td><td>${esc(p.cliente)}</td><td>${esc(p.nome || "")}</td><td>${esc(p.classe || "")}</td></tr>`).join("")}</tbody></table></div></div>`).join("")}`);
 }
 function fase1Html() {
   const f = RESUMO?.fase1; if (!f) return "";

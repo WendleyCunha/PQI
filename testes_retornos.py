@@ -235,11 +235,14 @@ ok(c["bloqueia"], "arquivo sem nenhuma data válida bloqueia")
 a = cli.get("/api/retornos/auditoria").json()
 ok("mapas" in a and a["n_mapas"] >= 1 and "dai" in a, "auditoria do que já está gravado")
 
-pm = cli.get("/api/retornos/resumo").json()["pend_mapa"]
+PM = cli.get("/api/retornos/resumo").json()["pend_mapa"]; pm = PM["dias"]
 alvo = [c["carga"] for d in pm for c in d["cargas"]]
 ok(alvo and all("entrega" in d and d["tipo"] in ("dia", "soltas") for d in pm), "mapas faltando: por dia de saída, com a entrega provável")
+ok(PM["total"] == PM["com_mapa"] + PM["sem_mapa"] + PM["dispensadas"] and PM["sem_mapa"] == len(alvo), "uma conta só: total = com mapa + sem mapa + dispensadas")
+cg = cli.get(f"/api/retornos/carga/{alvo[0]}").json()
+ok(cg["carga"] == alvo[0] and (cg["dai"] or cg["emb"]), "carga: pedidos e clientes")
 cli.put("/api/retornos/sem-mapa", json={"cargas": alvo[:1], "motivo": "loja"})
-pm2 = [c["carga"] for d in cli.get("/api/retornos/resumo").json()["pend_mapa"] for c in d["cargas"]]
+pm2 = [c["carga"] for d in cli.get("/api/retornos/resumo").json()["pend_mapa"]["dias"] for c in d["cargas"]]
 ok(alvo[0] not in pm2, "carga sem mapa dispensada sai da pendência")
 ok(cli.put("/api/retornos/sem-mapa", json={"cargas": alvo[:1]}).status_code == 400, "dispensar exige motivo")
 
