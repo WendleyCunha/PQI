@@ -697,12 +697,30 @@ function escolherItens(carga, x, motivo) {
       };
     });
 }
+/* carga fora do período do topo: busca no banco (DAI, mapa e Rel. Conf. Retorno Carga) para dar a baixa do mesmo jeito */
+const FORA = new Map();
+async function cargaForaDoPeriodo(carga) {
+  const r = await api("/api/retornos/carga/" + encodeURIComponent(carga)); const bcli = D.cad.baixas_cli || {}, relCli = new Set(r.rel.map((x) => String(x.cli).toUpperCase()));
+  const porCli = new Map();
+  for (const x of r.dai) porCli.set(x.cli, { cli: x.cli, nome: x.nome, pedido: x.pedido, cep: x.cep, bairro: x.bairro, mun: x.mun, valor: x.valor, e: null, pecas: [], data: x.data, placa: placaN(x.placa || "") });
+  for (const m of r.mapas) for (const p of m.paradas) { const x = porCli.get(p.cliente) || { cli: p.cliente, nome: p.nome, pedido: p.pv, valor: 0, e: null, pecas: [] }; x.seq = p.seq; x.classe = p.classe; porCli.set(p.cliente, x); }
+  const cl = [...porCli.values()].map((x) => { const bc = bcli[carga + "|" + x.cli]; const rl = r.rel.filter((y) => String(y.cli).toUpperCase() === String(x.cli).toUpperCase());
+    const st = rl.length ? (rl.every((y) => PREVISTO.has(codDe(y.motivo))) ? "entregue" : "retornou") : bc ? (bc.st === "retorno" ? "retornou" : "entregue") : r.rel.length ? "entregue" : "pendente";
+    return { ...x, bc, st, motivo: rl[0]?.motivo || bc?.motivo || "", baixa: rl.length ? "KINR051" : bc ? "manual · " + (bc.por || "") : r.rel.length ? "carga conferida no KINR051" : "" }; });
+  FORA.set(carga, { cl, data: r.dai[0]?.data || r.mapas[0]?.entrega || "", placa: placaN(r.dai[0]?.placa || r.emb[0]?.placa || "") });
+}
 function popPendente(carga) {
   const o = M.pendCargas.get(carga) || { carga, envTodos: M.envios.filter((e) => e.carga === carga) }; const pode = NIV("retornos") >= 2 || NIV("pendentes") >= 2;
-  const cl = clientesDaCarga(carga); const pend = cl.filter((x) => x.st === "pendente");
+  let cl = clientesDaCarga(carga);
+  if (!cl.length) { const f = FORA.get(carga);
+    if (!f) { pop(`Carga ${carga}`, "procurando no banco…", '<p class="muted">A carga não está no período do topo: buscando no DAI, nos mapas e no Rel. Conf. Retorno Carga…</p>');
+      cargaForaDoPeriodo(carga).then(() => popPendente(carga)).catch((e) => toast(e.message, true)); return; }
+    cl = f.cl.map((x) => { const bc = (D.cad.baixas_cli || {})[carga + "|" + x.cli]; return bc && !x.baixa.startsWith("KINR") ? { ...x, bc, st: bc.st === "retorno" ? "retornou" : "entregue", motivo: bc.motivo || "", baixa: "manual · " + (bc.por || "") } : x; });
+    o.data = f.data; o.placa = f.placa; o.motNome = M.nomeDe(f.placa); o.fora = true; }
+  const pend = cl.filter((x) => x.st === "pendente");
   const e0 = o.envTodos?.[0] || {};
   const pill = (x) => x.st === "pendente" ? '<span class="pill p-cinza">sem baixa</span>' : x.st === "entregue" ? `<span class="pill p-ok" title="${esc(x.baixa)}">entregue</span>` : `<span class="pill p-bad" title="${esc(x.baixa)}">${esc(x.motivo || "voltou")}</span>`;
-  pop(`Carga ${carga}`, `${dBR(o.data || e0.data)} ${dSem(o.data || e0.data)} · ${esc(o.placa || e0.placa || "")} ${esc(o.motNome || "")}${o.oms ? ` · <span class="pill p-amb">EM ABERTO no OMS</span> · ${esc(o.oms.pontos ?? "")} pontos` : ""}`, `
+  pop(`Carga ${carga}`, `${dBR(o.data || e0.data)} ${dSem(o.data || e0.data)} · ${esc(o.placa || e0.placa || "")} ${esc(o.motNome || "")}${o.oms ? ` · <span class="pill p-amb">EM ABERTO no OMS</span> · ${esc(o.oms.pontos ?? "")} pontos` : ""}${o.fora ? ' · <span class="pill p-amb">fora do período do topo</span>' : ""}`, `
     ${FILA.includes(carga) ? `<div class="cab" style="margin:0 0 10px"><span class="pill p-azul">Esteira · carga ${FILA.indexOf(carga) + 1} de ${FILA.length}</span><span>${FILA.indexOf(carga) > 0 ? '<button id="antFila">← Anterior</button> ' : ""}${proximaDaFila(carga) ? '<button id="proxFila">Pular para a próxima →</button>' : ""}</span></div>` : ""}
     <div class="kpis"><div class="kpi"><small>Clientes</small><b>${cl.length}</b></div><div class="kpi bad"><small>Sem baixa</small><b>${pend.length}</b></div><div class="kpi ok"><small>Entregues</small><b>${cl.filter((x) => x.st === "entregue").length}</b></div><div class="kpi"><small>Voltaram</small><b>${cl.filter((x) => x.ret || x.st === "retornou" || x.st === "parcial").length}</b></div></div>
     ${!cl.length ? `<div class="card">Nenhum cliente desta carga no DAI nem no Mapa de Entregas importados${o.oms ? ` (o OMS diz ${esc(o.oms.pontos ?? "?")} pontos)` : ""}. Importe o DAI / o mapa do dia ${dBR(o.data)}.</div>` : ""}

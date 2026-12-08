@@ -861,6 +861,10 @@ def r_carga(carga: str, request: Request):
                 out["mapas"].append({"entrega": l["dia"], "arquivo": l.get("arquivo"), "paradas": [{"seq": p.get("seq"), "pv": p.get("pv"), "cliente": p.get("cliente"), "nome": p.get("nome"), "classe": p.get("classe")}
                                                                                                    for p in b.get("paradas", []) if str(p.get("carga") or "").zfill(6) == c]})
     out["sem_mapa"] = (CAD.get("sem_mapa") or {}).get(c)
+    with TRAVA:
+        rel = [x for i, l in LOTES.items() if l.get("fonte") == "rel" for x in corpo(i).values() if str(x.get("carga") or "").zfill(6) == c] if any(
+            l.get("fonte") == "rel" for l in LOTES.values()) else []
+    out["rel"] = [{"cli": x.get("cli"), "motivo": x.get("motivo"), "desc": x.get("desc"), "q": x.get("q"), "data": x.get("data")} for x in rel]
     return out
 
 
