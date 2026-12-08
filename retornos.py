@@ -21,6 +21,7 @@ Firestore (economia do plano grátis: tudo em poucos documentos compactados, lid
 """
 import base64
 import gzip
+import zlib
 import json
 import re
 import threading
@@ -643,6 +644,45 @@ def dados(de: str, ate: str) -> dict:
     return out
 
 
+MAPA_FORA = ("fones", "endereco", "compl", "obs", "ref", "periodo")   # campos do mapa que a tela não usa: não trafegam
+
+
+def _ids_periodo(de: str, ate: str) -> list:
+    d0, d1 = date.fromisoformat(de), date.fromisoformat(ate)
+    jan = {"dai": (de, ate), "mapa": (de, ate), "emb": ((d0 - timedelta(days=3)).isoformat(), ate), "rel": (de, (d1 + timedelta(days=30)).isoformat()),
+           "sac": ((d0 - timedelta(days=120)).isoformat(), (d1 + timedelta(days=30)).isoformat())}
+    with TRAVA:
+        return sorted([i for i, l in LOTES.items() if l.get("fonte") in jan and jan[l["fonte"]][0] <= (l.get("dia") or "") <= jan[l["fonte"]][1]], key=lambda i: LOTES[i]["dia"] or "")
+
+
+def dados_gz(de: str, ate: str) -> bytes:
+    """O mesmo /dados, montado em partes: abre um lote por vez e já compacta. Assim o período 'Geral' (o ano
+    todo) não precisa caber inteiro na memória do servidor grátis."""
+    _carregar()
+    ids = _ids_periodo(de, ate)
+    z = zlib.compressobj(5, zlib.DEFLATED, 31)
+    partes = []
+    put = lambda b: partes.append(z.compress(b))
+    dump = lambda o: json.dumps(o, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    put(b"{")
+    for n, (chave, fonte) in enumerate((("dai", "dai"), ("rel", "rel"), ("sac", "sac"), ("emb", "emb"), ("mapas", "mapa"))):
+        put((',' if n else '') .encode() + dump(chave) + b":[")
+        primeiro = True
+        for i in ids:
+            if LOTES.get(i, {}).get("fonte") != fonte:
+                continue
+            c = corpo(i)
+            itens = [{**c, "paradas": [{k: v for k, v in p.items() if k not in MAPA_FORA} for p in c.get("paradas", [])]}] if fonte == "mapa" else list(c.values())
+            for x in itens:
+                put((b"" if primeiro else b",") + dump(x))
+                primeiro = False
+            del c, itens
+        put(b"]")
+    put(b',"periodo":' + dump({"de": de, "ate": ate}) + b"}")
+    partes.append(z.flush())
+    return b"".join(partes)
+
+
 def estado(de: str, ate: str) -> dict:
     """O leve, que muda a todo clique: nomes, baixas, conferências e o que vem da Qualidade."""
     _carregar()
@@ -681,8 +721,18 @@ def lotes_resumo() -> list:
 
 
 # ─── rotas ───────────────────────────────────────────────────────────────
+def inicio_base() -> str:
+    """O primeiro dia com envio no banco (DAI, mapa ou Entregas do dia): o começo do período 'Geral'."""
+    with TRAVA:
+        ds = [l["dia"] for l in LOTES.values() if l.get("fonte") in ("dai", "mapa", "emb") and l.get("dia")]
+    return min(ds) if ds else date.today().isoformat()
+
+
 def _periodo(de: Optional[str], ate: Optional[str]) -> tuple:
     hoje = date.today()
+    if de == "geral":
+        _carregar()
+        de = inicio_base()
     ate = ate if dia_ok(ate) else hoje.isoformat()
     de = de if dia_ok(de) else (date.fromisoformat(ate) - timedelta(days=90)).isoformat()
     if de > ate:
@@ -713,7 +763,7 @@ def r_dados(request: Request, de: Optional[str] = None, ate: Optional[str] = Non
     with TRAVA:
         gz = CACHE_DADOS.get(chave_c)
     if gz is None:
-        gz = gzip.compress(json.dumps(dados(de, ate), ensure_ascii=False, separators=(",", ":")).encode("utf-8"), 5)
+        gz = dados_gz(de, ate)
         with TRAVA:
             for k in [k for k in CACHE_DADOS if k[2] != VER["lotes"]] + list(CACHE_DADOS)[:-2]:
                 CACHE_DADOS.pop(k, None)

@@ -139,7 +139,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
     <div class="topo">
       <button type="button" class="menu" id="btMenu" title="Mostrar/ocultar o menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
       <b class="tit" id="titulo">Painel</b>
-      <div class="periodo"><div class="pre" id="pre"><button data-p="30">30 dias</button><button data-p="90">90 dias</button><button data-p="mes">Este mês</button><button data-p="ant">Mês passado</button></div>
+      <div class="periodo"><div class="pre" id="pre"><button data-p="geral">Geral</button><button data-p="30">30 dias</button><button data-p="90">90 dias</button><button data-p="mes">Este mês</button><button data-p="ant">Mês passado</button></div>
         <input type="date" id="de" aria-label="De"><span class="muted">até</span><input type="date" id="ate" aria-label="Até"></div>
     </div>
     <div class="palco" id="palco"><div class="wrap" id="root"><p class="cap">Carregando…</p></div></div>
@@ -304,8 +304,8 @@ function classificar(p) {
 let D = null, M = null, VISTA = "painel", ABERTOS = {};
 const EST = { escala: "semana", ordM: "w", ordC: "w", dimC: "cep3", filtroT: "troca", filtroA: "div", filtroR: "todos", busca: "" };
 try { const s = JSON.parse(sessionStorage.getItem("ret_nav") || "{}"); if (s.vista) VISTA = s.vista; Object.assign(EST, s.est || {}); } catch (_) {}
-const PER = { de: somaDias(hoje(), -90), ate: hoje(), pre: "90" };
-try { const p = JSON.parse(localStorage.getItem("ret_per") || "null"); if (p && p.pre) Object.assign(PER, p); } catch (_) {}
+/* período: abre SEMPRE no Geral (tudo do banco); a pessoa ajusta se quiser — não fica guardado */
+const PER = { de: "geral", ate: hoje(), pre: "geral" };
 let NIV = (id) => 4;
 const VISTAS = [
   ["Visão", "painel", "Painel", '<path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/>'],
@@ -1573,11 +1573,12 @@ function desenhar() {
   ligarDicas(root);
 }
 function periodo() {
-  $("#de").value = PER.de; $("#ate").value = PER.ate;
+  $("#de").value = PER.de === "geral" ? (D?.periodo?.de || "") : PER.de; $("#ate").value = PER.ate;
   $$("#pre button").forEach((b) => b.classList.toggle("on", b.dataset.p === PER.pre));
 }
 $$("#pre button").forEach((b) => b.onclick = () => { const h = hoje(), d = new Date(h + "T12:00:00");
-  if (b.dataset.p === "30" || b.dataset.p === "90") { PER.de = somaDias(h, -Number(b.dataset.p)); PER.ate = h; }
+  if (b.dataset.p === "geral") { PER.de = "geral"; PER.ate = h; }
+  else if (b.dataset.p === "30" || b.dataset.p === "90") { PER.de = somaDias(h, -Number(b.dataset.p)); PER.ate = h; }
   else if (b.dataset.p === "mes") { PER.de = h.slice(0, 8) + "01"; PER.ate = h; }
   else { const a = new Date(d.getFullYear(), d.getMonth() - 1, 1), z = new Date(d.getFullYear(), d.getMonth(), 0); PER.de = iso(a); PER.ate = iso(z); }
   PER.pre = b.dataset.p; periodo(); guardar(); carregar(); });
@@ -1593,7 +1594,7 @@ async function carregar() {
     if (n !== CARGA_N) return;                       // trocou de período no meio: vale o último
     D = Object.assign(bruto, est); D.cad.nomes = D.cad.nomes || {}; D.cad.baixas = D.cad.baixas || {}; D.cad.conferencias = D.cad.conferencias || {}; D.cad.baixas_cli = D.cad.baixas_cli || {};
     await new Promise((r) => setTimeout(r, 0));     // deixa a tela pintar antes do cálculo
-    montar();
+    montar(); if (PER.pre === "geral") periodo();
   }
   catch (e) { if (e.message !== "sessão expirada") $("#root").innerHTML = `<div class="vazio">Não consegui carregar: ${esc(e.message)}</div>`; return; }
   desenhar();

@@ -1,3 +1,4 @@
+import json
 """
 testes_retornos.py — Retornos (v8.5) SEM Firestore.
 
@@ -245,6 +246,9 @@ cli.put("/api/retornos/sem-mapa", json={"cargas": alvo[:1], "motivo": "loja"})
 pm2 = [c["carga"] for d in cli.get("/api/retornos/resumo").json()["pend_mapa"]["dias"] for c in d["cargas"]]
 ok(alvo[0] not in pm2, "carga sem mapa dispensada sai da pendência")
 ok(cli.put("/api/retornos/sem-mapa", json={"cargas": alvo[:1]}).status_code == 400, "dispensar exige motivo")
+
+g = cli.get("/api/retornos/dados?de=geral").json()
+ok(g["periodo"]["de"] <= "2026-12-04" and len(g["dai"]) >= 1 and "fones" not in json.dumps(g["mapas"][:1]), "período Geral: do primeiro dia do banco até hoje")
 
 print("Permissão")
 NIVEL["v"] = 1
