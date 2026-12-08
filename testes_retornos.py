@@ -256,6 +256,31 @@ ok(cli.get("/api/retornos/estado").json()["cad"]["baixas_cli"]["070500|BI1"]["fo
 cli.put("/api/retornos/bi-vistos", json={"itens": [{"k": "069663|ABC", "res": "pulado: FATURADO"}]})
 ok(cli.get("/api/retornos/estado").json()["bi"]["069663|ABC"]["res"] == "pulado: FATURADO", "BI: guarda quem já foi conferido")
 
+print("KSOMSR02")
+dai_bx = [{"carga": "071000", "pedido": "800001", "data": "2026-12-01", "cli": "AAA111", "valor": 10}, {"carga": "071000", "pedido": "800002", "data": "2026-12-01", "cli": "BBB222", "valor": 10},
+          {"carga": "071001", "pedido": "800003", "data": "2026-12-01", "cli": "CCC333", "valor": 10}]
+cli.post("/api/retornos/importar", json={"fonte": "dai", "arquivo": "d.xlsx", "linhas": dai_bx})
+bx = [{"carga": "071000", "seq": "10", "pedido": "800001", "data": "2026-12-02", "tipo": "01 - ENTREGA CONCLUIDA", "cli": "AAA111"},
+      {"carga": "071000", "seq": "20", "pedido": "899999", "data": "2026-12-02", "tipo": "01 - ENTREGA CONCLUIDA", "cli": "ZZZ999"},
+      {"carga": "071001", "seq": "10", "pedido": "800001", "data": "2026-12-03", "tipo": "04 - CLIENTE AUSENTE", "cli": "AAA111"},
+      {"carga": "071000", "seq": "30", "pedido": "899998", "data": "2026-12-02", "tipo": "13 - TROCA EFETUADA", "cli": "TTT"},
+      {"carga": "079999", "seq": "10", "pedido": "1", "data": "2026-12-02", "tipo": "01 - ENTREGA", "cli": "Q"}]
+c = _post("/api/retornos/conferir", json={"fonte": "bx", "linhas": bx}).json()
+t = " ".join(c["avisos"])
+ok("sem NF no DAI" in t and "899999" in t and "899998" not in t, "KSOMSR02: pedido fora do DAI = entrega sem NF (troca 13 não entra)")
+ok("outra" in t and "079999" in t, "KSOMSR02: re-entrega em outra carga e carga fora do DAI avisam")
+ok(_post("/api/retornos/importar", json={"fonte": "bx", "linhas": [{**x, "tipo": "ENTREGA"} for x in bx]}).status_code == 422, "KSOMSR02 sem código do tipo: bloqueia")
+r = cli.post("/api/retornos/importar", json={"fonte": "bx", "arquivo": "b.xlsx", "linhas": bx}).json()
+r2 = cli.post("/api/retornos/importar", json={"fonte": "bx", "arquivo": "b.xlsx", "linhas": bx}).json()
+ok(r["novas"] == 5 and r2["novas"] == 0 and r2["iguais"] == 5, "KSOMSR02: subir de novo não duplica")
+d = cli.get("/api/retornos/dados?de=2026-12-01&ate=2026-12-07").json()
+ok(len(d["bx"]) >= 4, "KSOMSR02 vem no /dados")
+s = cli.get("/api/retornos/sem-nf").json()
+ok([x["pedido"] for x in s["linhas"]] == ["899999"] and s["abertas"] == 1, "lista Sem NF")
+cli.put("/api/retornos/sem-nf", json={"itens": ["071000|899999"], "nota": "NF reemitida"})
+ok(cli.get("/api/retornos/sem-nf").json()["abertas"] == 0, "tratativa da entrega sem NF")
+ok(cli.get("/api/retornos/resumo").json()["bx"]["linhas"] == 5 and len(cli.get("/api/retornos/carga/071000").json()["bx"]) == 3, "resumo e carga com o KSOMSR02")
+
 print("Permissão")
 NIVEL["v"] = 1
 ok(cli.get("/api/retornos/dados").status_code == 200, "Visualizar: vê")

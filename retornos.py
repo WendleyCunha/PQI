@@ -36,9 +36,9 @@ import db_diario as db
 MODULO = "retornos"
 COL_LOTES = "ret_lotes"
 COL_CAD = "ret_cad"
-FONTES = ("dai", "rel", "sac", "emb")
-NOMES_FONTE = {"emb": "Entregas do dia (Carga Embarcada)", "dai": "DAI", "rel": "Rel. Conf. Retorno Carga (KINR051)", "sac": "Rel. Query - SAC", "mapa": "Mapa de Entregas"}
-CHAVES = {"dai": ("carga", "pedido"), "rel": ("carga", "seq", "nfRaw", "prod", "item", "dup"), "sac": ("prot", "item"), "emb": ("carga",)}
+FONTES = ("dai", "rel", "sac", "emb", "bx")
+NOMES_FONTE = {"emb": "Entregas do dia (Carga Embarcada)", "dai": "DAI", "rel": "Rel. Conf. Retorno Carga (KINR051)", "sac": "Rel. Query - SAC", "mapa": "Mapa de Entregas", "bx": "Rel. retorno de Cargas (KSOMSR02)"}
+CHAVES = {"dai": ("carga", "pedido"), "rel": ("carga", "seq", "nfRaw", "prod", "item", "dup"), "sac": ("prot", "item"), "emb": ("carga",), "bx": ("carga", "seq", "pedido")}
 
 router = APIRouter(prefix="/api/retornos")
 H: dict = {}
@@ -108,7 +108,7 @@ def _meta(fonte: str, corpo) -> dict:
                 pc.setdefault(pl, set()).add(c)
         cargas.update(str(k).zfill(6) for k in cs)
         return {"n": len(corpo.get("paradas", [])), "cargas": cargas, "pc": pc}
-    if fonte in ("dai", "emb"):
+    if fonte in ("dai", "emb", "bx"):
         for x in corpo.values():
             c = str(x.get("carga") or "")
             cargas.add(c)
@@ -164,7 +164,7 @@ def _carregar() -> None:
                 fs_del(COL_CAD, "status")
             except Exception:  # noqa: BLE001
                 pass
-        CAD.update({"nomes": cad.get("nomes") or {}, "baixas": cad.get("baixas") or {}, "conferencias": cad.get("conferencias") or {}, "baixas_cli": cad.get("baixas_cli") or {}, "ocultas": cad.get("ocultas") or {}, "sem_mapa": cad.get("sem_mapa") or {},
+        CAD.update({"nomes": cad.get("nomes") or {}, "baixas": cad.get("baixas") or {}, "conferencias": cad.get("conferencias") or {}, "baixas_cli": cad.get("baixas_cli") or {}, "ocultas": cad.get("ocultas") or {}, "sem_mapa": cad.get("sem_mapa") or {}, "sem_nf": cad.get("sem_nf") or {},
                     "custo_tentativa": float(cad.get("custo_tentativa") or 0), "dias_sem_retorno": int(cad.get("dias_sem_retorno") if cad.get("dias_sem_retorno") is not None else 1)})
         _ESTADO.update(carregado=True, boot=re.sub(r"\D", "", agora())[-8:])
 
@@ -557,6 +557,8 @@ def conferir(fonte: str, linhas=None, mapa=None, arquivo: str = "") -> dict:
                          if not PLACA_VAZIA.match(_placa(x.get("placa"))) and str(x.get("carga") or "").zfill(6) in dai and dai[str(x.get("carga")).zfill(6)]["placas"] and _placa(x.get("placa")) not in dai[str(x.get("carga")).zfill(6)]["placas"])
             if dif:
                 A.append(f"<b>{len(dif)}</b> carga(s) com placa diferente do DAI: {_lista(dif, 6)}.")
+    elif fonte == "bx":
+        _conferir_bx(L, dai, ped, B, A, I)
     elif fonte == "sac":
         sem_p = sum(1 for x in L if not str(x.get("prot") or "").strip())
         if sem_p:
@@ -567,6 +569,143 @@ def conferir(fonte: str, linhas=None, mapa=None, arquivo: str = "") -> dict:
             conhecidos |= o["clis"]
         I.append(f"{len(clis & conhecidos)} de {len(clis)} clientes do SAC aparecem no DAI.")
     return {"bloqueia": B, "avisos": A, "info": I}
+
+
+BX_ENTREGUE = {"01", "02", "03", "42", "13"}   # KSOMSR02: entregue (13 = troca efetuada)
+BX_PARCIAL = {"11", "39"}                        # parcial; o resto = voltou
+BX_TROCA = {"13", "16", "33"}                    # troca/retira: sai sem NF de venda, não aparece no DAI
+
+
+def _cod(t) -> str:
+    m = re.match(r"^\s*(\d{2})", str(t or ""))
+    return m.group(1) if m else ""
+
+
+def _rel_por_cli() -> dict:
+    """KINR051: carga|cliente → códigos de retorno (para achar a divergência com o KSOMSR02)."""
+    out = {}
+    with TRAVA:
+        for i, l in LOTES.items():
+            if l.get("fonte") == "rel":
+                for x in corpo(i).values():
+                    out.setdefault(str(x.get("carga") or "").zfill(6) + "|" + str(x.get("cli") or "").upper(), set()).add(_cod(x.get("motivo")))
+    return out
+
+
+def _conferir_bx(L, dai, ped, B, A, I) -> None:
+    """KSOMSR02 (Rel. retorno de Cargas): a baixa do sistema, pedido a pedido. Confere com o DAI e com o KINR051."""
+    C = lambda x: str(x.get("carga") or "").zfill(6)
+    P = lambda x: str(x.get("pedido") or "").strip()
+    sem_tipo = [x for x in L if not _cod(x.get("tipo"))]
+    if sem_tipo:
+        (B if len(sem_tipo) > len(L) * 0.05 else A).append(f"<b>{len(sem_tipo)}</b> linha(s) sem o código do tipo (ex.: 01 - ENTREGA CONCLUIDA): é mesmo o KSOMSR02?")
+    vazios = sum(1 for x in L if not C(x).strip("0") or not P(x).strip("0"))
+    if vazios:
+        A.append(f"<b>{vazios}</b> linha(s) sem carga ou sem pedido.")
+    cargas = {C(x) for x in L} - {"000000"}
+    fora = sorted(c for c in cargas if c not in dai)
+    dias_dai = _dias_com("dai")
+    validas = [str(x.get("data") or "")[:10] for x in L if dia_ok(str(x.get("data") or "")[:10])]
+    if fora:
+        (B if len(fora) == len(cargas) and dias_dai and validas and min(validas) >= min(dias_dai) else A).append(
+            f"<b>{len(fora)}</b> de {len(cargas)} carga(s) não estão no DAI (o DAI desse dia foi importado?): {_lista(fora, 10)}.")
+    else:
+        I.append(f"Todas as {len(cargas)} cargas estão no DAI.")
+    sem_nf, outra, troca_fora, cli_dif, antes = set(), set(), set(), set(), set()
+    for x in L:
+        c, p, cod = C(x), P(x), _cod(x.get("tipo"))
+        if c not in dai or not p.strip("0"):
+            continue
+        p6 = p.zfill(6)
+        if p6 in dai[c]["pedidos"]:
+            cli = str(x.get("cli") or "").upper()
+            if cli and dai[c]["clis"] and cli not in dai[c]["clis"]:
+                cli_dif.add(f"pedido {p6} ({cli}) na carga {c}")
+            d = str(x.get("data") or "")[:10]
+            if dia_ok(d) and all(dd and d < dd for dd in dai[c]["dias"]):
+                antes.add(f"{c} (baixa {_br(d)} · DAI {', '.join(_br(dd) for dd in sorted(dai[c]['dias']) if dd)})")
+        elif ped.get(p6):
+            outra.add(f"pedido {p6}: KSOMSR02 carga {c} · DAI carga {', '.join(sorted(ped[p6]))}")
+        elif cod in BX_TROCA:
+            troca_fora.add(p6)
+        else:
+            sem_nf.add(f"pedido {p6} na carga {c} ({str(x.get('tipo') or '')[:28]})")
+    if sem_nf:
+        A.append(f"<b>{len(sem_nf)}</b> entrega(s) <b>sem NF no DAI</b>: a carga está no DAI, mas o pedido não (NF cancelada?). Vão para a lista <b>Sem NF</b> em Retornos, para tratativa: {_lista(sem_nf, 6)}.")
+    if outra:
+        A.append(f"<b>{len(outra)}</b> pedido(s) baixados numa carga e faturados em <b>outra</b> no DAI (re-entrega?): {_lista(outra, 5)}.")
+    if troca_fora:
+        I.append(f"{len(troca_fora)} troca(s)/retira(s) (13/16/33) fora do DAI: normal, saem sem NF de venda.")
+    if cli_dif:
+        A.append(f"<b>{len(cli_dif)}</b> pedido(s) com <b>cliente diferente</b> do DAI: {_lista(cli_dif, 5)}.")
+    if antes:
+        A.append(f"<b>{len(antes)}</b> carga(s) com a baixa <b>antes</b> da data do DAI: {_lista(antes, 5)}.")
+    tipos = {}
+    for x in L:
+        tipos.setdefault(C(x) + "|" + P(x), set()).add(_cod(x.get("tipo")))
+    dois = sorted(k.replace("|", " · pedido ") for k, t in tipos.items() if len(t - {""}) > 1)
+    if dois:
+        A.append(f"<b>{len(dois)}</b> pedido(s) com <b>dois tipos diferentes</b> na mesma carga: {_lista(dois, 5)}.")
+    rel = _rel_por_cli()
+    conflito = sorted({f"{C(x)} · {str(x.get('cli') or '').upper()}" for x in L if _cod(x.get("tipo")) in BX_ENTREGUE - {"13"}
+                       and (rel.get(C(x) + "|" + str(x.get("cli") or "").upper()) or set()) - {"13", "33", ""}})
+    if conflito:
+        A.append(f"<b>{len(conflito)}</b> cliente(s) <b>entregues</b> no KSOMSR02 com peça voltando no KINR051 (o KINR051 manda nas peças; a baixa fica a do KSOMSR02): {_lista(conflito, 5)}.")
+    cont = {}
+    for x in L:
+        k = _cod(x.get("tipo")) or "?"
+        cont[k] = cont.get(k, 0) + 1
+    ent = sum(n for k, n in cont.items() if k in BX_ENTREGUE); par = sum(n for k, n in cont.items() if k in BX_PARCIAL)
+    I.append(f"Entregue: <b>{ent}</b> · parcial (11/39): <b>{par}</b> · voltou: <b>{len(L) - ent - par}</b> · por tipo: " + ", ".join(f"{k}: {n}" for k, n in sorted(cont.items(), key=lambda kv: -kv[1])))
+    with TRAVA:
+        ja = ONDE.get("bx") or {}
+        novos = sum(1 for x in L if chave("bx", x) not in ja)
+    I.append(f"{novos} linha(s) novas · {len(L) - novos} já estavam no banco (o que mudou é atualizado, nada duplica).")
+
+
+def sem_nf() -> dict:
+    """Entregas do KSOMSR02 sem NF no DAI: a carga está no DAI, o pedido não (fora troca/retira). Para tratativa."""
+    dai, ped = indice_dai()
+    out = []
+    with TRAVA:
+        ids = [i for i, l in LOTES.items() if l.get("fonte") == "bx"]
+    for i in ids:
+        for x in corpo(i).values():
+            c, p = str(x.get("carga") or "").zfill(6), str(x.get("pedido") or "").strip().zfill(6)
+            if c not in dai or not p.strip("0") or p in dai[c]["pedidos"] or ped.get(p) or _cod(x.get("tipo")) in BX_TROCA:
+                continue
+            k = c + "|" + p
+            out.append({"k": k, "carga": c, "pedido": p, "seq": x.get("seq"), "data": x.get("data"), "tipo": x.get("tipo"), "cli": x.get("cli"), "nome": x.get("nome"),
+                        "mot": x.get("motNome") or x.get("mot"), "emissao": x.get("emissao"), "obs": x.get("obs"), "trat": (CAD.get("sem_nf") or {}).get(k)})
+    out.sort(key=lambda x: (x["data"] or "", x["carga"]))
+    return {"linhas": out, "abertas": sum(1 for x in out if not x["trat"])}
+
+
+@router.get("/sem-nf")
+def r_sem_nf(request: Request):
+    exigir(request, TODAS, 1, "Ver entregas sem NF")
+    return sem_nf()
+
+
+@router.put("/sem-nf")
+async def r_sem_nf_trat(request: Request):
+    """Tratativa da entrega sem NF: anota o que foi feito (ou desfaz)."""
+    exigir(request, "retornos", 2, "Tratar entrega sem NF")
+    b = await request.json()
+    ks = [str(k)[:20] for k in (b.get("itens") or []) if re.match(r"^\d{6}\|\d{6}$", str(k))][:500]
+    nota = str(b.get("nota") or "").strip()[:200]
+    if not ks or (not nota and not b.get("desfazer")):
+        raise HTTPException(400, "Informe os pedidos e o que foi feito.")
+    _carregar()
+    q = quem(request)
+    with TRAVA:
+        for k in ks:
+            if b.get("desfazer"):
+                CAD["sem_nf"].pop(k, None)
+            else:
+                CAD["sem_nf"][k] = {"nota": nota, "por": q["nome"], "em": agora()}
+        _gravar_cad()
+    return {"ok": True, "n": len(ks)}
 
 
 def auditoria() -> dict:
@@ -585,7 +724,7 @@ def auditoria() -> dict:
         if c["bloqueia"] or c["avisos"]:
             mapas.append({"id": i, "dia": l["dia"], "arquivo": l.get("arquivo") or m.get("arquivo") or "", "emissao": m.get("emissao"), "por": l.get("por"), **c})
     out = {"mapas": sorted(mapas, key=lambda x: x["dia"]), "n_mapas": sum(1 for _, l in ids if l.get("fonte") == "mapa")}
-    for f in ("dai", "rel", "sac", "emb"):
+    for f in ("dai", "rel", "sac", "emb", "bx"):
         linhas = [r for i, l in ids if l.get("fonte") == f for r in corpo(i).values()]
         if linhas:
             c = conferir(f, linhas=linhas)
@@ -629,9 +768,9 @@ def dados(de: str, ate: str) -> dict:
     antes de sair); o retorno vem até 30 dias depois (a peça volta depois de sair)."""
     _carregar()
     d0, d1 = date.fromisoformat(de), date.fromisoformat(ate)
-    jan = {"dai": (de, ate), "mapa": (de, ate), "emb": ((d0 - timedelta(days=3)).isoformat(), ate), "rel": (de, (d1 + timedelta(days=30)).isoformat()),
+    jan = {"dai": (de, ate), "mapa": (de, ate), "emb": ((d0 - timedelta(days=3)).isoformat(), ate), "rel": (de, (d1 + timedelta(days=30)).isoformat()), "bx": (de, (d1 + timedelta(days=30)).isoformat()),
            "sac": ((d0 - timedelta(days=120)).isoformat(), (d1 + timedelta(days=30)).isoformat())}
-    out = {"dai": [], "rel": [], "sac": [], "emb": [], "mapas": []}
+    out = {"dai": [], "rel": [], "sac": [], "emb": [], "bx": [], "mapas": []}
     with TRAVA:
         ids = [i for i, l in LOTES.items() if l.get("fonte") in jan and jan[l["fonte"]][0] <= (l.get("dia") or "") <= jan[l["fonte"]][1]]
         for i in sorted(ids, key=lambda i: LOTES[i]["dia"] or ""):
@@ -649,7 +788,7 @@ MAPA_FORA = ("fones", "endereco", "compl", "obs", "ref", "periodo")   # campos d
 
 def _ids_periodo(de: str, ate: str) -> list:
     d0, d1 = date.fromisoformat(de), date.fromisoformat(ate)
-    jan = {"dai": (de, ate), "mapa": (de, ate), "emb": ((d0 - timedelta(days=3)).isoformat(), ate), "rel": (de, (d1 + timedelta(days=30)).isoformat()),
+    jan = {"dai": (de, ate), "mapa": (de, ate), "emb": ((d0 - timedelta(days=3)).isoformat(), ate), "rel": (de, (d1 + timedelta(days=30)).isoformat()), "bx": (de, (d1 + timedelta(days=30)).isoformat()),
            "sac": ((d0 - timedelta(days=120)).isoformat(), (d1 + timedelta(days=30)).isoformat())}
     with TRAVA:
         return sorted([i for i, l in LOTES.items() if l.get("fonte") in jan and jan[l["fonte"]][0] <= (l.get("dia") or "") <= jan[l["fonte"]][1]], key=lambda i: LOTES[i]["dia"] or "")
@@ -665,7 +804,7 @@ def dados_gz(de: str, ate: str) -> bytes:
     put = lambda b: partes.append(z.compress(b))
     dump = lambda o: json.dumps(o, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     put(b"{")
-    for n, (chave, fonte) in enumerate((("dai", "dai"), ("rel", "rel"), ("sac", "sac"), ("emb", "emb"), ("mapas", "mapa"))):
+    for n, (chave, fonte) in enumerate((("dai", "dai"), ("rel", "rel"), ("sac", "sac"), ("emb", "emb"), ("bx", "bx"), ("mapas", "mapa"))):
         put((',' if n else '') .encode() + dump(chave) + b":[")
         primeiro = True
         for i in ids:
@@ -808,7 +947,7 @@ async def r_importar(request: Request):
 def resumo() -> dict:
     """Por relatório: total, dias com dado, última atualização (quando e quem) e o que parece faltar."""
     _carregar()
-    out = {f: {"linhas": 0, "dias": {}, "atualizado_em": None, "por": None, "arquivo": None} for f in ("emb", "dai", "rel", "mapa", "sac")}
+    out = {f: {"linhas": 0, "dias": {}, "atualizado_em": None, "por": None, "arquivo": None} for f in ("emb", "dai", "rel", "mapa", "sac", "bx")}
     cargas_dai, cargas_mapa = {}, set()
     with TRAVA:
         for l in LOTES.values():
@@ -845,6 +984,7 @@ def resumo() -> dict:
     out["rel"]["dias_sem"] = [d for d in sorted(cargas_dai) if d > ult_rel][-60:]
     out["fase1"] = fase1()
     out["pend_mapa"] = pend_mapas()
+    out["sem_nf"] = sem_nf()["abertas"] if any(l.get("fonte") == "bx" for l in LOTES.values()) else 0
     return out
 
 
@@ -915,6 +1055,9 @@ def r_carga(carga: str, request: Request):
         rel = [x for i, l in LOTES.items() if l.get("fonte") == "rel" for x in corpo(i).values() if str(x.get("carga") or "").zfill(6) == c] if any(
             l.get("fonte") == "rel" for l in LOTES.values()) else []
     out["rel"] = [{"cli": x.get("cli"), "motivo": x.get("motivo"), "desc": x.get("desc"), "q": x.get("q"), "data": x.get("data")} for x in rel]
+    with TRAVA:
+        out["bx"] = [{k: x.get(k) for k in ("pedido", "cli", "tipo", "data", "seq", "motNome")} for i, l in LOTES.items() if l.get("fonte") == "bx" and c in (l.get("cargas") or ())
+                     for x in corpo(i).values() if str(x.get("carga") or "").zfill(6) == c]
     return out
 
 
@@ -1083,7 +1226,7 @@ def r_resumo(request: Request):
 @router.get("/base/{fonte}")
 def r_base(fonte: str, request: Request):
     exigir(request, ["importar", "cadastros"], 1, "Ver a base")
-    if fonte not in ("dai", "rel", "sac", "mapa", "emb"):
+    if fonte not in ("dai", "rel", "sac", "mapa", "emb", "bx"):
         raise HTTPException(404, "Relatório desconhecido.")
     return _gz_json(request, {"linhas": base(fonte)})
 
@@ -1091,7 +1234,7 @@ def r_base(fonte: str, request: Request):
 @router.delete("/periodo/{fonte}")
 def r_apagar_periodo(fonte: str, request: Request, de: str = "", ate: str = ""):
     exigir(request, "importar", 4, "Excluir dados importados")
-    if fonte not in ("dai", "rel", "sac", "mapa", "emb") or not dia_ok(de) or not dia_ok(ate) or de > ate:
+    if fonte not in ("dai", "rel", "sac", "mapa", "emb", "bx") or not dia_ok(de) or not dia_ok(ate) or de > ate:
         raise HTTPException(400, "Informe o relatório e o período (de / até).")
     return apagar_periodo(fonte, de, ate)
 

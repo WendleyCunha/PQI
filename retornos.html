@@ -145,7 +145,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
     <div class="palco" id="palco"><div class="wrap" id="root"><p class="cap">Carregando…</p></div></div>
   </div>
 </div>
-<input type="file" id="fMapa" accept="application/pdf" multiple hidden><input type="file" id="fEmb" accept="application/pdf" multiple hidden><input type="file" id="fRel" accept=".xlsx,.xls" multiple hidden>
+<input type="file" id="fMapa" accept="application/pdf" multiple hidden><input type="file" id="fEmb" accept="application/pdf" multiple hidden><input type="file" id="fRel" accept=".xlsx,.xls" multiple hidden><input type="file" id="fBx" accept=".xlsx,.xls" multiple hidden>
 <input type="file" id="fSac" accept=".xlsx,.xls" multiple hidden><input type="file" id="fDai" accept=".xlsx,.xls" multiple hidden>
 <div id="dica" role="tooltip" hidden></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
@@ -175,6 +175,9 @@ const wil = (r, n) => { if (!n) return 0; const z = 1.96, p = r / n; return 100 
 const ii = (t) => `<button type="button" class="i" data-i="${esc(t)}" aria-label="Ajuda">i</button>`;
 const codDe = (t) => String(t || "").split("-")[0].trim();
 const PREVISTO = new Set(["13", "33"]), PARCIAL = new Set(["11", "39"]);
+/* KSOMSR02 (a baixa do sistema, pedido a pedido): entregue 01 02 03 42 13 · parcial 11 39 · o resto voltou */
+const BX_ENT = new Set(["01", "02", "03", "42", "13"]);
+const stBx = (tipo) => { const c = codDe(tipo); return BX_ENT.has(c) ? "entregue" : PARCIAL.has(c) ? "parcial" : "retornou"; };
 
 /* Leitor do "Mapa de Entregas" (PDF do ERP). Recebe, por página, os textos com posição (x,y) do pdf.js. */
 const ROTULOS = ["Seq.:", "Tipo", "Pv Entrega", "Pv Retira", "N.Fisc.", "Nf.Troc", "Serie", "Fones", "Transportadora", "Cliente", "Nome",
@@ -355,20 +358,23 @@ document.addEventListener("click", (e) => { if (!e.target.closest(".i")) $("#dic
 // ══════════════════════════════════════════════════════════════════════
 /* Baixa de cada envio (o que muda quando se dá baixa, se importa o status ou se troca um nome): barato, roda sem refazer os cruzamentos. */
 function avaliar(e, ctx) {
-  const { bcli, baixadas, relCargas } = ctx; const rels = e.rels, cods = e.cods;
-  /* baixa do cliente: Rel. Conf. Retorno Carga (manda) → baixa manual → a carga foi conferida no KINR051 (o retorno dela foi feito:
-     quem não está no relatório foi entregue) → carga baixada aqui ou com o retorno concluído na Qualidade → senão, pendente */
-  let st, baixa = ""; const bc = bcli[e.carga + "|" + e.cli];
-  if (rels.length) { st = cods.every((c) => PREVISTO.has(c)) ? "entregue" : cods.some((c) => PARCIAL.has(c)) ? "parcial" : "retornou"; baixa = "KINR051"; }
+  const { bcli, baixadas, relCargas, bxPed, bxCargas } = ctx; const rels = e.rels, cods = e.cods;
+  /* baixa do pedido: KSOMSR02 (o sistema, manda) → Rel. Conf. Retorno Carga → baixa manual → a carga foi conferida no KINR051 (quem não está
+     no relatório foi entregue; não vale se a carga está no KSOMSR02: lá o pedido sem linha fica pendente) → carga fechada → senão, pendente */
+  let st, baixa = ""; const bc = bcli[e.carga + "|" + e.cli]; const bx = bxPed.get(e.carga + "|" + e.pedido);
+  e.bx = bx || null; e.divMan = !!(bx && bc && (bc.st === "entregue") !== (stBx(bx.tipo) === "entregue"));
+  e.divKin = !!(bx && stBx(bx.tipo) === "entregue" && codDe(bx.tipo) !== "13" && cods.some((c) => !PREVISTO.has(c)));
+  if (bx) { st = stBx(bx.tipo); baixa = "KSOMSR02 · " + bx.tipo + " · " + dBR(bx.data) + (e.divMan ? " (a baixa manual diverge: vale o sistema)" : "") + (e.divKin ? " · KINR051 tem peça voltando" : ""); }
+  else if (rels.length) { st = cods.every((c) => PREVISTO.has(c)) ? "entregue" : cods.some((c) => PARCIAL.has(c)) ? "parcial" : "retornou"; baixa = "KINR051"; }
   else if (bc) { st = bc.st === "retorno" ? (PARCIAL.has(codDe(bc.motivo)) ? "parcial" : "retornou") : "entregue"; baixa = (bc.fonte ? bc.fonte + " · " : "manual · ") + (bc.por || ""); }
-  else if (relCargas.has(e.carga)) { st = "entregue"; baixa = "carga conferida no KINR051 (cliente fora do relatório = entregue)"; }
+  else if (relCargas.has(e.carga) && !bxCargas.has(e.carga)) { st = "entregue"; baixa = "carga conferida no KINR051 (cliente fora do relatório = entregue)"; }
   else if (baixadas.has(e.carga)) { st = "entregue"; baixa = "carga fechada"; }
   else st = "pendente";
   e.st = st; e.baixa = baixa; e.bc = bc; e.ret = st === "retornou" || st === "parcial"; e.conf = st !== "pendente";
-  e.motivo = rels.find((r) => !PREVISTO.has(codDe(r.motivo)))?.motivo || rels[0]?.motivo || (bc?.st === "retorno" ? bc.motivo : "") || "";
+  e.motivo = (bx && st !== "entregue" ? bx.tipo : "") || rels.find((r) => !PREVISTO.has(codDe(r.motivo)))?.motivo || rels[0]?.motivo || (bc?.st === "retorno" ? bc.motivo : "") || "";
 }
 function contexto() {
-  return { bcli: D.cad.baixas_cli || {}, baixadas: new Set([...Object.keys(D.cad.baixas || {}), ...(D.baixadas_qualidade || []).map((c) => pad(c, 6))]), relCargas: M.relCargas || new Set() };
+  return { bcli: D.cad.baixas_cli || {}, baixadas: new Set([...Object.keys(D.cad.baixas || {}), ...(D.baixadas_qualidade || []).map((c) => pad(c, 6))]), relCargas: M.relCargas || new Set(), bxPed: M.bxPed || new Map(), bxCargas: M.bxCargas || new Set() };
 }
 /* cargas pendentes de baixa: tem cliente sem baixa (nem no Rel. Conf. Retorno Carga, nem manual) */
 function montarPend(ctx) {
@@ -475,7 +481,10 @@ function montar() {
     envios.push(e); (porCarga.get(e.carga) || porCarga.set(e.carga, []).get(e.carga)).push(e);
   }
   const embPorCarga = new Map(); for (const x of D.emb || []) embPorCarga.set(pad(x.carga, 6), x);
-  M = { base, envios, porCarga, relCargas, embPorCarga, grupos, porSeq, porPv, cargaMapa, prots, casos, nomeDe, relMax };
+  /* KSOMSR02: carga+pedido → a baixa (a mais recente, se houver duas linhas) */
+  const bxPed = new Map(), bxCargas = new Set();
+  for (const x of D.bx || []) { const k = pad(x.carga, 6) + "|" + pad(x.pedido, 6); const o = bxPed.get(k); if (!o || (x.data || "") >= (o.data || "")) bxPed.set(k, x); bxCargas.add(pad(x.carga, 6)); }
+  M = { base, envios, porCarga, relCargas, bxPed, bxCargas, embPorCarga, grupos, porSeq, porPv, cargaMapa, prots, casos, nomeDe, relMax };
   avaliarTudo();
   // casos SAC
   for (const c of casos.values()) {
@@ -646,12 +655,16 @@ function clientesDaCarga(carga) {
   const o = M.pendCargas.get(carga); const es = o ? o.envTodos : M.envios.filter((e) => e.carga === carga);
   const cm = M.cargaMapa.get(carga); const paradas = cm ? cm.m.paradas.filter((p) => pad(p.carga, 6) === carga) : [];
   const porCli = new Map();
-  for (const e of es) porCli.set(e.cli, { cli: e.cli, nome: e.nome, pedido: e.pedido, cep: e.cep, bairro: e.bairro, mun: e.mun, valor: e.valor, e, pecas: [] });
+  for (const e of es) { const x = porCli.get(e.cli); if (x) { x.es.push(e); x.pedido += " " + e.pedido; x.valor += e.valor || 0; } else porCli.set(e.cli, { cli: e.cli, nome: e.nome, pedido: e.pedido, cep: e.cep, bairro: e.bairro, mun: e.mun, valor: e.valor || 0, e, es: [e], pecas: [] }); }
   for (const p of paradas) { const x = porCli.get(p.cliente) || { cli: p.cliente, nome: p.nome, pedido: p.pv, cep: p.cep, bairro: p.bairro, mun: p.mun, valor: 0, e: null, pecas: [] };
     x.pecas.push(...p.itens.map((i) => `${i.q}× ${i.d}`), ...p.retirar.map((i) => `retirar ${i.q}× ${i.d}`)); x.itensMapa = (x.itensMapa || []).concat(p.itens || []); x.seq = p.seq; x.classe = p.classe; porCli.set(p.cliente, x); }
   const bcli = D.cad.baixas_cli || {};
-  return [...porCli.values()].map((x) => { const bc = bcli[carga + "|" + x.cli]; const st = x.e ? x.e.st : bc ? (bc.st === "retorno" ? "retornou" : "entregue") : M.relCargas.has(carga) ? "entregue" : "pendente";
-    return { ...x, bc, st, motivo: x.e?.motivo || bc?.motivo || "", baixa: x.e?.baixa || (bc ? "manual · " + (bc.por || "") : M.relCargas.has(carga) ? "carga conferida no KINR051" : "") }; }).sort((a, b) => String(a.seq || "").localeCompare(String(b.seq || "")) || String(a.nome).localeCompare(String(b.nome)));
+  const relConf = M.relCargas.has(carga) && !M.bxCargas?.has(carga);
+  return [...porCli.values()].map((x) => { const bc = bcli[carga + "|" + x.cli]; const es = x.es || [];
+    /* o cliente pode ter mais de um pedido: pendente se algum está sem baixa; senão voltou > parcial > entregue */
+    const st = es.length ? (["pendente", "retornou", "parcial"].find((s) => es.some((e) => e.st === s)) || "entregue") : bc ? (bc.st === "retorno" ? "retornou" : "entregue") : relConf ? "entregue" : "pendente";
+    const baixa = es.length ? [...new Set(es.map((e) => e.baixa).filter(Boolean))].join(" / ") : bc ? "manual · " + (bc.por || "") : relConf ? "carga conferida no KINR051" : "";
+    return { ...x, bc, st, motivo: es.map((e) => e.motivo).find(Boolean) || bc?.motivo || "", baixa, trava: es.length > 0 && es.every((e) => e.bx || e.rels.length) }; }).sort((a, b) => String(a.seq || "").localeCompare(String(b.seq || "")) || String(a.nome).localeCompare(String(b.nome)));
 }
 const CODIGOS = ["04-CLIENTE AUSENTE", "07-CLIENTE NAO AGENDOU A ENTREGA", "08-ENDERECO NAO LOCALIZADO", "09-ENDERECO E NUMERO ERRADO", "10-NAO CONFORMIDADE COM O PEDIDO", "11-ENTREGA PARCIAL DO CLIENTE",
   "12-PRODUTO NAO PASSOU NA ESCADA", "13-TROCA EFETUADA", "16-TROCA NAO EFETUADA", "19-CLIENTE AGENDARA NOVA DATA", "21-CLIENTE CANCELOU O PEDIDO", "28-CEP CAD. ERRADO - FORA DE ROTA",
@@ -702,11 +715,17 @@ const FORA = new Map();
 async function cargaForaDoPeriodo(carga) {
   const r = await api("/api/retornos/carga/" + encodeURIComponent(carga)); const bcli = D.cad.baixas_cli || {}, relCli = new Set(r.rel.map((x) => String(x.cli).toUpperCase()));
   const porCli = new Map();
-  for (const x of r.dai) porCli.set(x.cli, { cli: x.cli, nome: x.nome, pedido: x.pedido, cep: x.cep, bairro: x.bairro, mun: x.mun, valor: x.valor, e: null, pecas: [], data: x.data, placa: placaN(x.placa || "") });
+  for (const x of r.dai) { const o = porCli.get(x.cli); if (o) { o.peds.push(pad(x.pedido, 6)); o.pedido += " " + x.pedido; o.valor += x.valor || 0; continue; }
+    porCli.set(x.cli, { cli: x.cli, nome: x.nome, pedido: x.pedido, peds: [pad(x.pedido, 6)], cep: x.cep, bairro: x.bairro, mun: x.mun, valor: x.valor || 0, e: null, pecas: [], data: x.data, placa: placaN(x.placa || "") }); }
+  const bxs = r.bx || [];
   for (const m of r.mapas) for (const p of m.paradas) { const x = porCli.get(p.cliente) || { cli: p.cliente, nome: p.nome, pedido: p.pv, valor: 0, e: null, pecas: [] }; x.seq = p.seq; x.classe = p.classe; porCli.set(p.cliente, x); }
   const cl = [...porCli.values()].map((x) => { const bc = bcli[carga + "|" + x.cli]; const rl = r.rel.filter((y) => String(y.cli).toUpperCase() === String(x.cli).toUpperCase());
-    const st = rl.length ? (rl.every((y) => PREVISTO.has(codDe(y.motivo))) ? "entregue" : "retornou") : bc ? (bc.st === "retorno" ? "retornou" : "entregue") : r.rel.length ? "entregue" : "pendente";
-    return { ...x, bc, st, motivo: rl[0]?.motivo || bc?.motivo || "", baixa: rl.length ? "KINR051" : bc ? "manual · " + (bc.por || "") : r.rel.length ? "carga conferida no KINR051" : "" }; });
+    const peds = x.peds || [pad(x.pedido, 6)]; const bxC = bxs.filter((y) => peds.includes(pad(y.pedido, 6))); const todosBx = bxC.length && peds.every((p) => bxC.some((y) => pad(y.pedido, 6) === p));
+    if (todosBx) { const sts = bxC.map((y) => stBx(y.tipo)); const st = ["retornou", "parcial"].find((s) => sts.includes(s)) || "entregue";
+      return { ...x, bc, st, motivo: bxC.find((y) => stBx(y.tipo) !== "entregue")?.tipo || "", baixa: "KSOMSR02 · " + [...new Set(bxC.map((y) => y.tipo))].join(" / ") + " · " + dBR(bxC[0].data), trava: true }; }
+    const relConf = r.rel.length && !bxs.length;
+    const st = rl.length ? (rl.every((y) => PREVISTO.has(codDe(y.motivo))) ? "entregue" : "retornou") : bc ? (bc.st === "retorno" ? "retornou" : "entregue") : relConf ? "entregue" : "pendente";
+    return { ...x, bc, st, motivo: rl[0]?.motivo || bc?.motivo || "", baixa: rl.length ? "KINR051" : bc ? "manual · " + (bc.por || "") : relConf ? "carga conferida no KINR051" : "", trava: !!rl.length }; });
   FORA.set(carga, { cl, data: r.dai[0]?.data || r.mapas[0]?.entrega || "", placa: placaN(r.dai[0]?.placa || r.emb[0]?.placa || "") });
 }
 function popPendente(carga) {
@@ -715,7 +734,7 @@ function popPendente(carga) {
   if (!cl.length) { const f = FORA.get(carga);
     if (!f) { pop(`Carga ${carga}`, "procurando no banco…", '<p class="muted">A carga não está no período do topo: buscando no DAI, nos mapas e no Rel. Conf. Retorno Carga…</p>');
       cargaForaDoPeriodo(carga).then(() => popPendente(carga)).catch((e) => toast(e.message, true)); return; }
-    cl = f.cl.map((x) => { const bc = (D.cad.baixas_cli || {})[carga + "|" + x.cli]; return bc && !x.baixa.startsWith("KINR") ? { ...x, bc, st: bc.st === "retorno" ? "retornou" : "entregue", motivo: bc.motivo || "", baixa: "manual · " + (bc.por || "") } : x; });
+    cl = f.cl.map((x) => { const bc = (D.cad.baixas_cli || {})[carga + "|" + x.cli]; return bc && !x.trava ? { ...x, bc, st: bc.st === "retorno" ? "retornou" : "entregue", motivo: bc.motivo || "", baixa: "manual · " + (bc.por || "") } : x; });
     o.data = f.data; o.placa = f.placa; o.motNome = M.nomeDe(f.placa); o.fora = true; }
   const pend = cl.filter((x) => x.st === "pendente");
   const e0 = o.envTodos?.[0] || {};
@@ -728,7 +747,7 @@ function popPendente(carga) {
     <div class="card"><div class="scroll"><table><thead><tr><th>Seq</th><th>Cliente</th><th>Pedido</th><th>CEP · bairro</th><th>Peças (mapa)</th><th>Baixa</th>${pode ? "<th></th>" : ""}</tr></thead><tbody>
       ${cl.map((x, i) => `<tr><td>${esc(String(x.seq || "").replace(/^0+/, ""))}</td><td><b>${esc(x.nome)}</b><div class="muted">${esc(x.cli)}${x.classe && x.classe !== "Entrega" ? " · " + x.classe : ""}</div></td><td>${esc(x.pedido)}</td><td>${esc(x.cep)} · ${esc(x.bairro)}</td>
         <td style="font-size:12.5px">${x.pecas.length ? x.pecas.map(esc).join("<br>") : '<span class="muted">mapa não importado</span>'}</td><td>${pill(x)}<div class="muted" style="font-size:12px">${esc(x.baixa)}</div>${x.bc?.itens?.length ? `<div style="font-size:12px">voltou: ${x.bc.itens.map((i) => `${i.q}× ${esc(i.desc)}${i.avaria ? ' <span class="no-c">avariado</span>' : ""}`).join("<br>")}</div>` : ""}</td>
-        ${pode ? `<td style="white-space:nowrap">${x.baixa.startsWith("KINR051") ? "" : `<button class="peq" data-ent="${i}">Entregue</button> <select data-vol="${i}" style="max-width:170px"><option value="">Voltou…</option>${CODIGOS.map((c) => `<option>${esc(c)}</option>`).join("")}</select>${x.bc ? ` <button class="peq" data-des="${i}" title="Desfazer a baixa manual">↺</button>` : ""}`}</td>` : ""}</tr>`).join("")}</tbody></table></div></div>`,
+        ${pode ? `<td style="white-space:nowrap">${x.trava ? "" : `<button class="peq" data-ent="${i}">Entregue</button> <select data-vol="${i}" style="max-width:170px"><option value="">Voltou…</option>${CODIGOS.map((c) => `<option>${esc(c)}</option>`).join("")}</select>${x.bc ? ` <button class="peq" data-des="${i}" title="Desfazer a baixa manual">↺</button>` : ""}`}</td>` : ""}</tr>`).join("")}</tbody></table></div></div>`,
     (el) => { const feito = (itens, msg) => aposBaixa(carga, itens, msg);
       $$("[data-ent]", el).forEach((b) => b.onclick = () => feito([{ carga, cli: cl[+b.dataset.ent].cli, st: "entregue" }], "Baixa: entregue."));
       $$("[data-vol]", el).forEach((s) => s.onchange = () => s.value && escolherItens(carga, cl[+s.dataset.vol], s.value));
@@ -896,7 +915,8 @@ function telaRetornos(root) {
   const pendE = L.flatMap((c) => c.envTodos.filter((e) => e.st === "pendente"));
   const nSem = new Set(pendE.map((e) => e.carga + "|" + e.cli)).size, nPed = new Set(pendE.map((e) => e.carga + "|" + e.pedido)).size;
   const BX = Object.entries(D.cad.baixas_cli || {});
-  const SECS = { pend: `Cargas pendentes (${nf(L.length)})`, voltou: `O que voltou · KINR051 (${nf(gs.length)})`, manuais: `Baixas feitas (${nf(BX.length)})` };
+  const SECS = { pend: `Cargas pendentes (${nf(L.length)})`, voltou: `O que voltou · KINR051 (${nf(gs.length)})`, manuais: `Baixas feitas (${nf(BX.length)})`, semnf: `Sem NF · KSOMSR02 × DAI${SEMNF ? ` (${nf(SEMNF.abertas)})` : ""}` };
+  if (!SEMNF && !SEMNF_PEDIDO) { SEMNF_PEDIDO = true; api("/api/retornos/sem-nf").then((r) => { SEMNF = r; if (VISTA === "retornos") telaRetornos(root); }).catch(() => {}).finally(() => { SEMNF_PEDIDO = false; }); }
   const k = (cls, t, v, e, attr = "") => `<div class="kpi ${cls}" ${attr}><small>${t}</small><b>${v}</b>${e ? `<em>${e}</em>` : ""}</div>`;
   let kpis;
   if (SEC_R === "voltou") { const c = (s) => gs.filter((g) => sitR(g) === s).length;
@@ -904,9 +924,11 @@ function telaRetornos(root) {
   else if (SEC_R === "manuais") { const t = (f) => BX.filter(([, b]) => f(b)).length;
     kpis = k("", "Baixas feitas", nf(BX.length), "100% · clientes") + k("ok", "Entregue", nf(t((b) => b.st === "entregue")), fp(pct(t((b) => b.st === "entregue"), BX.length))) +
       k("bad", "Voltou / parcial", nf(t((b) => b.st === "retorno")), fp(pct(t((b) => b.st === "retorno"), BX.length))) + k("", "Pelo BI", nf(t((b) => /^BI/.test(b.fonte || ""))), "conferidas no monitorg2") + k("", "À mão", nf(t((b) => !/^BI/.test(b.fonte || ""))), "pela tela"); }
+  else if (SEC_R === "semnf") { const T = SEMNF?.linhas || [];
+    kpis = k("", "Entregas sem NF", nf(T.length), "100% · KSOMSR02 com pedido fora do DAI") + k("bad", "Em aberto", nf(T.filter((x) => !x.trat).length), "para tratativa") + k("ok", "Tratadas", nf(T.filter((x) => x.trat).length)); }
   else kpis = k("bad", "Cargas pendentes", nf(L.length), "toque: por motorista", 'data-s="pend" style="cursor:pointer"') + k("bad", "Pedidos pendentes", nf(nPed), `${nf(nSem)} clientes sem baixa`) +
       k("", "Valor em aberto", rs(L.reduce((a, c) => a + c.valor, 0))) + k("", "Mais antiga", L[0]?.data ? difDias(L[0].data, hoje()) + " dias" : "—", L[0] ? "carga " + L[0].carga : "");
-  root.innerHTML = `<div class="cab"><div><h1>Retornos</h1><p class="cap">Toda carga que saiu precisa de baixa, cliente a cliente. A baixa vem do <b>Rel. Conf. Retorno Carga</b> (KINR051): quem está nele voltou, com o motivo; os outros clientes da mesma carga foram entregues. A carga que não aparece nele fica <b>pendente</b> até a baixa manual (aqui ou pelo BI).</p></div></div>
+  root.innerHTML = `<div class="cab"><div><h1>Retornos</h1><p class="cap">Toda carga que saiu precisa de baixa, cliente a cliente. A baixa vem primeiro do <b>KSOMSR02</b> (o sistema, pedido a pedido: 01 02 03 42 13 entregue · 11 39 parcial · o resto voltou); depois do <b>Rel. Conf. Retorno Carga</b> (KINR051), que também manda nas peças. Pedido do DAI sem baixa fica <b>pendente</b> até a baixa manual (aqui ou pelo BI).</p></div></div>
     <div class="seg" id="secs" style="margin:0 0 12px">${Object.entries(SECS).map(([kk, v]) => `<button data-sec="${kk}" class="${kk === SEC_R ? "on" : ""}">${v}</button>`).join("")}</div>
     <div class="kpis">${kpis}</div>
     <div class="card"><div class="cab" style="margin:0"><div><h3 style="margin:0">Baixa manual</h3><p class="cap" style="margin:2px 0 0">Abra a carga e dê a baixa de cada cliente — ou confira no BI as cargas sem baixa.</p></div>
@@ -919,7 +941,34 @@ function telaRetornos(root) {
   $("#bxCarga").onkeydown = (e) => { if (e.key === "Enter") $("#bxAbrir").click(); };
   $("#biBtn").onclick = () => popBI();
   const box = $("#secR", root);
-  if (SEC_R === "pend") secPendentes(box, root); else if (SEC_R === "manuais") secManuais(box); else secVoltou(box, root, gs);
+  if (SEC_R === "pend") secPendentes(box, root); else if (SEC_R === "manuais") secManuais(box); else if (SEC_R === "semnf") secSemNF(box, root); else secVoltou(box, root, gs);
+}
+/* SEM NF: o KSOMSR02 deu baixa num pedido que não está no DAI (a carga está). NF cancelada? Entrega sem nota: precisa de tratativa. */
+let SEMNF = null, SEMNF_PEDIDO = false, FILTRO_NF = "abertas";
+function secSemNF(box, root) {
+  if (!SEMNF) { box.innerHTML = '<div class="card"><p class="muted">Carregando…</p></div>'; return; }
+  const T = SEMNF.linhas, pode = NIV("retornos") >= 2;
+  const F = { abertas: ["Em aberto", (x) => !x.trat], tratadas: ["Tratadas", (x) => !!x.trat], todas: ["Todas", () => true] };
+  const L = T.filter(F[FILTRO_NF][1]);
+  box.innerHTML = `<div class="card"><p class="cap" style="margin:0 0 10px">O <b>KSOMSR02</b> deu baixa nestes pedidos, a <b>carga está no DAI</b>, mas o <b>pedido não</b>: a entrega aconteceu sem NF válida (NF cancelada?). Troca/retira (13/16/33) não entram — saem sem NF de venda. Marque o que foi feito para tirar da lista.</p>
+    <div class="cab" style="margin:0 0 10px"><div class="chips" id="fnf">${Object.entries(F).map(([k, v]) => `<button data-f="${k}" class="${k === FILTRO_NF ? "on" : ""}">${v[0]} (${nf(T.filter(v[1]).length)})</button>`).join("")}</div><button id="xnf">Exportar Excel</button></div>
+    ${pode && FILTRO_NF !== "tratadas" && L.length ? `<p><input id="notaNF" placeholder="O que foi feito (ex.: NF reemitida, cobrado do motorista…)" style="width:min(420px,100%)"> <button class="primary" id="okNF">Marcar os selecionados como tratados</button> <span class="muted" id="msgNF"></span></p>` : ""}
+    <div class="scroll"><table><thead><tr>${pode && FILTRO_NF !== "tratadas" ? '<th><input type="checkbox" id="tdNF"></th>' : ""}<th>Baixa</th><th>Carga</th><th>Pedido</th><th>Cliente</th><th>Tipo</th><th>Motorista</th><th>Emissão</th><th>Tratativa</th></tr></thead><tbody>
+    ${L.slice(0, 500).map((x, i) => `<tr>${pode && FILTRO_NF !== "tratadas" ? `<td>${x.trat ? "" : `<input type="checkbox" data-nf="${esc(x.k)}">`}</td>` : ""}<td>${dBR(x.data)}</td><td><a href="#" data-cgi="${esc(x.carga)}">${esc(x.carga)}</a></td><td><b>${esc(x.pedido)}</b></td>
+      <td>${esc(x.nome || "")}<div class="muted">${esc(x.cli || "")}</div></td><td style="font-size:12.5px">${esc(x.tipo || "")}</td><td style="font-size:12.5px">${esc(x.mot || "")}</td><td>${dBR(x.emissao)}</td>
+      <td style="font-size:12.5px">${x.trat ? `<span class="pill p-ok">tratada</span> ${esc(x.trat.nota)}<div class="muted">${esc(x.trat.por)} · ${dhBR(x.trat.em)}</div>${pode ? `<button class="peq" data-dnf="${esc(x.k)}" title="Desfazer">↺</button>` : ""}` : '<span class="pill p-bad">em aberto</span>'}</td></tr>`).join("") || `<tr><td class="muted" colspan="9">${T.length ? "Nada neste filtro." : "Nenhuma entrega sem NF: todo pedido baixado no KSOMSR02 está no DAI."}</td></tr>`}</tbody></table></div>
+    ${L.length > 500 ? `<p class="cap">Mostrando 500 de ${nf(L.length)} · o Excel leva todas.</p>` : ""}</div>`;
+  const recarrega = async () => { SEMNF = await api("/api/retornos/sem-nf"); telaRetornos(root); };
+  $$("#fnf button", box).forEach((b) => b.onclick = () => { FILTRO_NF = b.dataset.f; secSemNF(box, root); });
+  $$("[data-cgi]", box).forEach((a) => a.onclick = (e) => { e.preventDefault(); popCargaInfo(a.dataset.cgi); });
+  const td = $("#tdNF", box); if (td) td.onchange = () => $$("[data-nf]", box).forEach((c) => c.checked = td.checked);
+  const okb = $("#okNF", box); if (okb) okb.onclick = async () => { const itens = $$("[data-nf]", box).filter((c) => c.checked).map((c) => c.dataset.nf), nota = $("#notaNF", box).value.trim();
+    if (!itens.length) { $("#msgNF", box).textContent = "Selecione os pedidos."; return; } if (!nota) { $("#msgNF", box).textContent = "Escreva o que foi feito."; return; }
+    try { await api("/api/retornos/sem-nf", { method: "PUT", body: { itens, nota } }); toast(`${itens.length} entrega(s) sem NF tratada(s).`); await recarrega(); } catch (e) { $("#msgNF", box).textContent = e.message; } };
+  $$("[data-dnf]", box).forEach((b) => b.onclick = async () => { try { await api("/api/retornos/sem-nf", { method: "PUT", body: { itens: [b.dataset.dnf], desfazer: true } }); await recarrega(); } catch (e) { toast(e.message, true); } });
+  $("#xnf", box).onclick = () => { if (!window.XLSX) return toast("O leitor de planilhas não carregou.", true);
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(L.map((x) => ({ Baixa: x.data, Carga: x.carga, Pedido: x.pedido, Cliente: x.cli, Nome: x.nome, Tipo: x.tipo, Motorista: x.mot, "Data emissão": x.emissao, Observação: x.obs || "", Tratativa: x.trat?.nota || "", "Tratado por": x.trat?.por || "", "Tratado em": x.trat?.em || "" }))), "Sem NF");
+    XLSX.writeFile(wb, `entregas_sem_nf_${hoje()}.xlsx`); };
 }
 let FILTRO_BX = "todas", BUSCA_BX = "";
 function secManuais(box) {
@@ -1353,6 +1402,7 @@ const FONTES = [
   ["emb", "Entregas do dia (Carga Embarcada)", "fEmb", "O PDF <b>RELATORIO DE CARGA EMBARCADA</b> (SIGA /KSOMSR04): a lista de cargas do dia, com placa, motorista e transportadora. É conferido com o Mapa de Entregas: as cargas precisam estar nos dois e com a mesma placa."],
   ["dai", "DAI", "fDai", "100% das NF emitidas: tudo que saiu para entrega (carga, pedido, cliente, CEP, rota, caminhão, valor). É a base dos 100%."],
   ["rel", "Rel. Conf. Retorno Carga", "fRel", "Em <b>Entregas</b> › “Selecione a rotina de cadastro na lista abaixo” › <b>Rel. Conf. Retorno Carga</b>. Rotina <b>KINR051</b> · Módulo <b>OMS - Gestão de Distribuição</b>. Cada peça que voltou, com o Cod. Retorno e o armazém (01 sem avaria · AS análise)."],
+  ["bx", "Rel. retorno de Cargas (KSOMSR02)", "fBx", "Rotina <b>KSOMSR02</b>. A <b>baixa do sistema, pedido a pedido</b>: carga, sequência, tipo (01 ENTREGA CONCLUIDA, 04 CLIENTE AUSENTE…), cliente, motorista, pedido e a data da baixa. É a primeira fonte da baixa: 01 02 03 42 13 = entregue · 11 39 = parcial · o resto = voltou. Pedido do DAI sem linha aqui fica pendente."],
   ["mapa", "Mapa de Entregas (PDF)", "fMapa", "O PDF da carga como saiu: sequência, NF, itens e as trocas com o protocolo. O PDF só traz o dia da <b>impressão</b>: o <b>dia da entrega</b> você informa ao importar."],
   ["sac", "Rel. Query - SAC Atendimento Geral", "fSac", "Aba <b>1-Aba - Principal</b>. Onde a troca nasce: protocolo, análise do fabricante (SOLICITAR ANALISE TECNICA) e geração da troca (GERAR TROCA…/REAGENDAR)."]];
 let RESUMO = null, ABERTA = null, BASE = {}; const RESULT = {};
@@ -1377,6 +1427,7 @@ function telaImportar(root) {
   $$("[data-pp]", root).forEach((x) => x.onclick = (e) => { e.preventDefault(); FILA = []; popPendente(x.dataset.pp); });
   $$("[data-sobe]", root).forEach((b) => b.onclick = () => { MAPA_DIA = b.dataset.sobe; $("#fMapa").click(); });
   $("#biBtn2", root) && ($("#biBtn2", root).onclick = () => popBI());
+  $("#irNF", root) && ($("#irNF", root).onclick = (e) => { e.preventDefault(); SEC_R = "semnf"; SEMNF = null; ir("retornos"); });
   $$("[data-bx]", root).forEach((b) => b.onclick = () => { const cs = [...M.pendCargas.values()].filter((c) => c.data === b.dataset.bx).map((c) => c.carga).sort(); abrirNaFila(cs, cs[0]); });
   $$("[data-disp]", root).forEach((b) => b.onclick = () => { const d = RESUMO.pend_mapa.dias[+b.dataset.disp];
     pop("Cargas sem Mapa de Entregas", `saíram em ${dBR(d.saida)} e não estão em nenhum mapa`, `<div class="card"><p class="cap">Use só quando a carga <b>não tem mapa mesmo</b> (ex.: loja, retira no balcão). Ela sai da pendência com o motivo; dá para desfazer em Cadastros › base.</p>
@@ -1429,23 +1480,25 @@ function blocoMapas(pode) {
   return bloco("mapas", "1 · Mapas de Entregas", resumo, corpo, arquivos);
 }
 function blocoBaixas(pode) {
-  const f = FONTES.find((x) => x[0] === "rel"); const arquivos = cardFonte(f[0], f[1], f[2], f[3], pode);
-  if (!M) return bloco("baixas", "2 · Baixas · Rel. Conf. Retorno Carga", '<span class="muted">carregando…</span>', "", arquivos);
+  const arquivos = ["bx", "rel"].map((id) => { const f = FONTES.find((x) => x[0] === id); return cardFonte(f[0], f[1], f[2], f[3], pode); }).join("");
+  if (!M) return bloco("baixas", "2 · Baixas · KSOMSR02 e Rel. Conf. Retorno Carga", '<span class="muted">carregando…</span>', "", arquivos);
   /* cada carga cai em UMA situação: a conta fecha */
-  const cargas = [...M.porCarga.keys()], sit = { sem: [], auto: [], manual: [], fechada: [] };
-  for (const c of cargas) { if (M.pendCargas.has(c)) sit.sem.push(c); else if (M.relCargas.has(c)) sit.auto.push(c); else if ((M.porCarga.get(c) || []).some((e) => e.bc)) sit.manual.push(c); else sit.fechada.push(c); }
+  const cargas = [...M.porCarga.keys()], sit = { sem: [], ksom: [], auto: [], manual: [], fechada: [] };
+  for (const c of cargas) { if (M.pendCargas.has(c)) sit.sem.push(c); else if ((M.porCarga.get(c) || []).some((e) => e.bx)) sit.ksom.push(c); else if (M.relCargas.has(c)) sit.auto.push(c); else if ((M.porCarga.get(c) || []).some((e) => e.bc)) sit.manual.push(c); else sit.fechada.push(c); }
   const pend = [...M.pendCargas.values()].filter((c) => M.porCarga.has(c.carga)); const porDia = new Map(); for (const c of pend) { const a = porDia.get(c.data) || []; a.push(c.carga); porDia.set(c.data, a); }
   const dias = [...porDia].sort((a, b) => a[0].localeCompare(b[0]));
   const resumo = sit.sem.length ? `<span class="pill p-bad">${nf(sit.sem.length)} cargas sem baixa</span> <span class="muted">de ${nf(cargas.length)} · ${dBR(D.periodo.de)} a ${dBR(D.periodo.ate)}</span>` : '<span class="pill p-ok">todas com baixa</span>';
-  const corpo = `<p class="cap" style="margin:0 0 10px">Achou a carga no Rel. Conf. Retorno Carga = <b>baixa automática</b> (quem está nele voltou, com o motivo; o resto da carga foi entregue). <b>Não achou = não teve baixa</b>: baixa manual. Período do topo: ${dBR(D.periodo.de)} a ${dBR(D.periodo.ate)}. A conta fecha: <b>total = automática + manual${sit.fechada.length ? " + fechada" : ""} + sem baixa</b>.</p>
-    <div class="kpis"><div class="kpi"><small>Cargas que saíram</small><b>${nf(cargas.length)}</b><em>100%</em></div><div class="kpi ok"><small>Baixa automática</small><b>${nf(sit.auto.length)}</b><em>${fp(pct(sit.auto.length, cargas.length))} · achou no relatório</em></div>
+  const nNF = RESUMO?.sem_nf || 0;
+  const corpo = `<p class="cap" style="margin:0 0 10px">Primeiro o <b>KSOMSR02</b>: a baixa do sistema, <b>pedido a pedido</b> — pedido do DAI sem linha nele fica sem baixa. Depois o Rel. Conf. Retorno Carga (KINR051): quem está nele voltou; nas cargas que <b>não</b> estão no KSOMSR02, o resto da carga foi entregue. <b>Não achou = não teve baixa</b>: baixa manual. Período do topo: ${dBR(D.periodo.de)} a ${dBR(D.periodo.ate)}. A conta fecha: <b>total = KSOMSR02 + KINR051 + manual${sit.fechada.length ? " + fechada" : ""} + sem baixa</b>.</p>
+    ${nNF ? `<div class="no-c" style="display:block;white-space:normal;padding:7px 10px;margin:0 0 10px">✗ <b>${nf(nNF)}</b> entrega(s) baixadas no KSOMSR02 com o <b>pedido fora do DAI</b> (entrega sem NF?) aguardando tratativa. <a href="#" id="irNF">Abrir a lista Sem NF →</a></div>` : ""}
+    <div class="kpis"><div class="kpi"><small>Cargas que saíram</small><b>${nf(cargas.length)}</b><em>100%</em></div><div class="kpi ok"><small>Baixa KSOMSR02</small><b>${nf(sit.ksom.length)}</b><em>${fp(pct(sit.ksom.length, cargas.length))} · o sistema</em></div><div class="kpi ok"><small>Baixa KINR051</small><b>${nf(sit.auto.length)}</b><em>${fp(pct(sit.auto.length, cargas.length))} · achou no relatório</em></div>
       <div class="kpi"><small>Baixa manual</small><b>${nf(sit.manual.length)}</b><em>${fp(pct(sit.manual.length, cargas.length))}</em></div>${sit.fechada.length ? `<div class="kpi"><small>Fechada</small><b>${nf(sit.fechada.length)}</b><em>baixa da carga / Qualidade</em></div>` : ""}
       <div class="kpi bad"><small>Sem baixa</small><b>${nf(sit.sem.length)}</b><em>${fp(pct(sit.sem.length, cargas.length))} · baixa manual</em></div></div>
     ${dias.length ? `<div class="scroll"><table><thead><tr><th>Saiu</th><th class="n">Cargas sem baixa</th><th>Quais (toque para dar baixa)</th><th></th></tr></thead><tbody>
       ${dias.map(([d, cs]) => `<tr><td><b>${dSem(d)} ${dBR(d)}</b></td><td class="n">${cs.length}</td><td style="font-size:12.5px">${cs.sort().map((c) => `<a href="#" data-pp="${esc(c)}">${esc(c)}</a>`).join(", ")}</td><td>${NIV("retornos") >= 2 ? `<button class="primary" data-bx="${d}">Dar baixa (esteira)</button>` : ""}</td></tr>`).join("")}</tbody></table></div>`
       : '<div class="ok-c" style="display:block;padding:7px 10px">✓ Todas as cargas do período têm baixa.</div>'}
     ${sit.sem.length && NIV("retornos") >= 2 ? '<p style="margin-top:10px"><button id="biBtn2">Conferir no BI (monitorg2): baixa automática do que já está ENTREGUE</button></p>' : ""}`;
-  return bloco("baixas", "2 · Baixas · Rel. Conf. Retorno Carga", resumo, corpo, arquivos);
+  return bloco("baixas", "2 · Baixas · KSOMSR02 e Rel. Conf. Retorno Carga", resumo, corpo, arquivos);
 }
 /* situação da baixa da carga (mesma regra do bloco 2) */
 function baixaHtml(c) {
@@ -1453,7 +1506,7 @@ function baixaHtml(c) {
   if (!es) return `<div class="card" style="padding:10px 14px"><b>Baixa:</b> <span class="muted">a carga não está no período do topo (${dBR(D.periodo.de)} a ${dBR(D.periodo.ate)})</span></div>`;
   const sem = es.filter((e) => e.st === "pendente").length;
   const sit = M.pendCargas.has(c) ? `<span class="pill p-bad">sem baixa</span> ${sem} de ${es.length} cliente(s) sem baixa — não achou no Rel. Conf. Retorno Carga`
-    : M.relCargas.has(c) ? '<span class="pill p-ok">baixa automática</span> achou no Rel. Conf. Retorno Carga' : es.some((e) => e.bc) ? '<span class="pill p-ok">baixa manual</span>' : '<span class="pill p-ok">fechada</span>';
+    : es.some((e) => e.bx) ? '<span class="pill p-ok">baixa KSOMSR02</span> o sistema' : M.relCargas.has(c) ? '<span class="pill p-ok">baixa automática</span> achou no Rel. Conf. Retorno Carga' : es.some((e) => e.bc) ? '<span class="pill p-ok">baixa manual</span>' : '<span class="pill p-ok">fechada</span>';
   return `<div class="card" style="padding:10px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b>Baixa:</b> ${sit} ${NIV("retornos") >= 2 ? `<button class="primary" data-abre="${esc(c)}">${M.pendCargas.has(c) ? "Dar baixa" : "Abrir a baixa"}</button>` : ""}</div>`;
 }
 async function popCargaInfo(c) {
@@ -1497,7 +1550,7 @@ function cardFonte(id, nome, inp, info, pode) {
     <button class="primary" data-f="${inp}" ${pode ? "" : "disabled"}>Importar ${id === "mapa" || id === "emb" ? "PDF" : "planilha"}</button>
     <span class="muted" style="font-size:12px">${ABERTA === id ? "▲ base aberta abaixo" : "▼ toque para ver a base"}</span></div>`;
 }
-const NOME_F = { emb: "Entregas do dia (Carga Embarcada)", dai: "DAI", rel: "Rel. Conf. Retorno Carga", mapa: "Mapa de Entregas", sac: "Rel. Query - SAC" };
+const NOME_F = { bx: "Rel. retorno de Cargas (KSOMSR02)", emb: "Entregas do dia (Carga Embarcada)", dai: "DAI", rel: "Rel. Conf. Retorno Carga", mapa: "Mapa de Entregas", sac: "Rel. Query - SAC" };
 const plano = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v && typeof v === "object" ? Object.entries(v).map(([a, b]) => `${a}:${b}`).join(" ") : v]));
 async function mostrarBase(id) {
   let box = $("#base"); if (!box) return;
@@ -1533,7 +1586,7 @@ const progressoOk = (t, erro) => { LAST_OK = { t, erro }; const b = barra(); cle
   b.innerHTML = `<div style="display:flex;gap:10px;align-items:center"><span style="display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:${erro ? "#c0392b" : "#1f9d55"};color:#fff;font-weight:700">${erro ? "!" : "✓"}</span><span>${t}</span></div>`;
   OK_T = setTimeout(() => { b.style.display = "none"; }, 5000); };
 (() => { const st = document.createElement("style"); st.textContent = "@keyframes upvai{from{margin-left:0}to{margin-left:65%}}"; document.head.appendChild(st); })();
-["fMapa", "fRel", "fSac", "fDai", "fEmb"].forEach((id) => { $("#" + id).onchange = (e) => { const f = [...e.target.files]; e.target.value = ""; importarArquivos(f); }; });
+["fMapa", "fRel", "fSac", "fDai", "fEmb", "fBx"].forEach((id) => { $("#" + id).onchange = (e) => { const f = [...e.target.files]; e.target.value = ""; importarArquivos(f); }; });
 const FEITO = {};
 async function auditarBase() {
   pop("Conferência do que já está gravado", "carregando: confere cada mapa e cada relatório inteiro…", '<p class="muted">Conferindo…</p>');
@@ -1545,12 +1598,12 @@ async function auditarBase() {
   pop("Conferência do que já está gravado", `${a.n_mapas} mapas: <b>${ruins.length}</b> com erro, ${avis.length} com aviso, ${a.n_mapas - a.mapas.length} conferem`, `
     ${ruins.length ? `<h3>Mapas com erro (✗)</h3><p class="cap">Exclua e importe de novo com o dia certo — a importação nova já confere tudo.</p>${ruins.map(bloco).join("")}` : '<div class="ok-c" style="display:block;padding:7px 10px">✓ Nenhum mapa com erro: dia, nome do arquivo, DAI e cargas repetidas conferem.</div>'}
     ${avis.length ? `<details><summary><b>${avis.length}</b> mapa(s) com aviso (⚠)</summary>${avis.map(bloco).join("")}</details>` : ""}
-    ${["dai", "rel", "sac", "emb"].filter((f) => a[f]).map((f) => `<div class="card"><h3>${esc(NOME_F[f])}</h3>${htmlConf(a[f])}</div>`).join("")}`,
+    ${["dai", "bx", "rel", "sac", "emb"].filter((f) => a[f]).map((f) => `<div class="card"><h3>${esc(NOME_F[f])}</h3>${htmlConf(a[f])}</div>`).join("")}`,
     (el) => $$("[data-xm]", el).forEach((b) => b.onclick = async () => { if (b.dataset.c !== "1") { b.dataset.c = "1"; b.textContent = "Toque de novo para excluir"; return; }
       try { await api("/api/retornos/lotes/" + encodeURIComponent(b.dataset.xm), { method: "DELETE" }); b.closest("[data-m]").remove(); toast("Mapa excluído. Importe de novo com o dia certo."); RESUMO = null; carregar(); } catch (e) { toast(e.message, true); } }));
 }
 /* VALIDAÇÃO: todo arquivo passa pela conferência do servidor antes de entrar no banco */
-const PROJ = { dai: ["carga", "pedido", "cli", "data", "placa"], rel: ["carga", "cli", "data", "motivo"], sac: ["prot", "cli", "data"], emb: ["carga", "data", "placa"] };
+const PROJ = { bx: ["carga", "seq", "pedido", "cli", "data", "tipo"], dai: ["carga", "pedido", "cli", "data", "placa"], rel: ["carga", "cli", "data", "motivo"], sac: ["prot", "cli", "data"], emb: ["carga", "data", "placa"] };
 function htmlConf(r) {
   return `${(r.bloqueia || []).map((t) => `<div class="no-c" style="display:block;white-space:normal;padding:7px 10px;margin:4px 0">✗ ${t}</div>`).join("")}
     ${(r.avisos || []).map((t) => `<div class="wa-c" style="display:block;white-space:normal;padding:7px 10px;margin:4px 0">⚠ ${t}</div>`).join("")}
@@ -1595,7 +1648,7 @@ async function importarArquivos(files) {
       const a = FEITO[fonte] || { novas: 0, atualizadas: 0, iguais: 0 }; ["novas", "atualizadas", "iguais"].forEach((k) => a[k] += tot[k]); FEITO[fonte] = a;
     } catch (e) { progressoOk(`${esc(f.name)}: ${esc(e.message)}`, true); }
   }
-  const fim = LAST_OK; if (fim && !fim.erro) progresso(fim.t + " · atualizando as pendências…", 0.98); await carregar(); const antes = RESUMO; RESUMO = null; await carregarResumo();
+  const fim = LAST_OK; if (fim && !fim.erro) progresso(fim.t + " · atualizando as pendências…", 0.98); SEMNF = null; await carregar(); const antes = RESUMO; RESUMO = null; await carregarResumo();
   for (const [f, r] of Object.entries(FEITO)) RESULT[f] = { ...r, antes: antes?.[f]?.linhas || 0, depois: RESUMO?.[f]?.linhas || 0 }; for (const k in FEITO) { delete BASE[k]; delete FEITO[k]; }
   if (VISTA === "importar") { telaImportar($("#root")); ligarDicas($("#root")); }
   if (fim) progressoOk(fim.t + (fim.erro ? "" : " · ✓ pendências atualizadas"), fim.erro);
@@ -1605,9 +1658,20 @@ function reconhecer(wb) {
     const rows = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null }); const cab = (rows[0] || []).map(norm);
     if (cab[0] === "PROTOCOLO" && cab.includes("OCORRENCIA")) return ["sac", lerSac(rows)];
     if (cab.includes("COD. RETORNO") && cab.includes("SEQUENCIA")) return ["rel", lerRel(rows)];
+    if (cab.includes("TIPO") && cab.includes("PEDIDO") && cab.includes("SEQUENCIA") && cab.includes("DATA EMISSAO")) return ["bx", lerBx(rows)];
     if (cab[0] === "CARGA" && cab.some((h) => h.startsWith("PEDIDO")) && cab.some((h) => h.includes("CLIENTE"))) return ["dai", lerDai(rows)];
   }
-  throw new Error("não reconheci a planilha (DAI, Rel. Conf. Retorno Carga ou Rel. Query - SAC)");
+  throw new Error("não reconheci a planilha (DAI, KSOMSR02, Rel. Conf. Retorno Carga ou Rel. Query - SAC)");
+}
+/* KSOMSR02 · Rel. retorno de Cargas: Data | Carga | Sequência | Tipo | Cliente | Nome | Motorista | Nome | Pedido | Data Emissão | Observação */
+function lerBx(rows) {
+  const cab = rows[0].map((h) => norm(h)); const col = (n, k = 1) => { let c = 0; for (let i = 0; i < cab.length; i++) if (cab[i] === n && ++c === k) return i; return -1; };
+  const C = { data: col("DATA"), carga: col("CARGA"), seq: col("SEQUENCIA"), tipo: col("TIPO"), cli: col("CLIENTE"), nome: col("NOME"), mot: col("MOTORISTA"), motNome: col("NOME", 2), ped: col("PEDIDO"), emis: col("DATA EMISSAO"), obs: col("OBSERVACAO") };
+  const falta = ["data", "carga", "seq", "tipo", "cli", "ped"].filter((k) => C[k] < 0);
+  if (falta.length) throw new Error("KSOMSR02 sem a(s) coluna(s): " + falta.join(", "));
+  const t = (r, i) => i < 0 ? "" : String(r[i] ?? "").replace(/\s+/g, " ").trim();
+  return rows.slice(1).filter((r) => t(r, C.carga)).map((r) => ({ data: isoDe(r[C.data]), carga: pad(t(r, C.carga), 6), seq: pad(t(r, C.seq), 6), tipo: t(r, C.tipo), cli: t(r, C.cli).split(/[\/-]/)[0].trim().toUpperCase(),
+    nome: t(r, C.nome), mot: t(r, C.mot), motNome: t(r, C.motNome), pedido: t(r, C.ped) ? pad(t(r, C.ped), 6) : "", emissao: isoDe(r[C.emis]), obs: t(r, C.obs).slice(0, 200) }));
 }
 function lerRel(rows) {
   const cab = rows[0].map((h) => norm(h)); const col = (n) => cab.indexOf(n);
