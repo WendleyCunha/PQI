@@ -1221,6 +1221,7 @@ const FASES = [
   [3, "Por quê", "Rel. Query - SAC: o motivo do SAC confere com o do mapa (troca/retira) e com o da devolução? A comparação aparece em cada caso da Assistência.", ["sac"]],
   [4, "Para onde foi", "Triagem AT · Retornos do CD: o destino de cada peça devolvida (01, RF, troca). O que a triagem não cobrir, a Assistência destina à mão.", ["triagem"]]];
 let MAPA_DIA = "";
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-abre]"); if (b) { e.preventDefault(); FILA = []; popPendente(b.dataset.abre); } });
 const ABERTO = {};   /* blocos abertos (padrão: fechado) */
 const bloco = (id, titulo, resumo, corpo, arquivos) => `<div class="card" style="margin-bottom:14px"><details data-bl="${id}" ${ABERTO[id] ? "open" : ""}><summary style="cursor:pointer;list-style:revert">
     <h2 style="display:inline;margin:0">${titulo}</h2> <span style="margin-left:8px">${resumo}</span></summary><div style="margin-top:10px">${corpo}</div></details>
@@ -1261,11 +1262,20 @@ function blocoBaixas(pode) {
       : '<div class="ok-c" style="display:block;padding:7px 10px">✓ Todas as cargas do período têm baixa.</div>'}`;
   return bloco("baixas", "2 · Baixas · Rel. Conf. Retorno Carga", resumo, corpo, arquivos);
 }
+/* situação da baixa da carga (mesma regra do bloco 2) */
+function baixaHtml(c) {
+  if (!M) return ""; const es = M.porCarga.get(c);
+  if (!es) return `<div class="card" style="padding:10px 14px"><b>Baixa:</b> <span class="muted">a carga não está no período do topo (${dBR(D.periodo.de)} a ${dBR(D.periodo.ate)})</span></div>`;
+  const sem = es.filter((e) => e.st === "pendente").length;
+  const sit = M.pendCargas.has(c) ? `<span class="pill p-bad">sem baixa</span> ${sem} de ${es.length} cliente(s) sem baixa — não achou no Rel. Conf. Retorno Carga`
+    : M.relCargas.has(c) ? '<span class="pill p-ok">baixa automática</span> achou no Rel. Conf. Retorno Carga' : es.some((e) => e.bc) ? '<span class="pill p-ok">baixa manual</span>' : '<span class="pill p-ok">fechada</span>';
+  return `<div class="card" style="padding:10px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b>Baixa:</b> ${sit} ${NIV("retornos") >= 2 ? `<button class="primary" data-abre="${esc(c)}">${M.pendCargas.has(c) ? "Dar baixa" : "Abrir a baixa"}</button>` : ""}</div>`;
+}
 async function popCargaInfo(c) {
   let r; try { r = await api("/api/retornos/carga/" + encodeURIComponent(c)); } catch (e) { return toast(e.message, true); }
   const e = r.emb[0];
   pop(`Carga ${r.carga}`, `${r.dai.length ? `${r.dai.length} pedido(s) no DAI · saiu ${dBR(r.dai[0].data)}` : "não está no DAI"}${e ? ` · Entregas do dia ${dBR(e.data)} · ${esc(e.transp || "")} · ${esc(e.local || "")}` : ""} · ${r.mapas.length ? "no mapa de " + r.mapas.map((m) => dBR(m.entrega)).join(", ") : "<b>sem Mapa de Entregas</b>"}`,
-    `${r.sem_mapa ? `<div class="wa-c" style="display:block;padding:7px 10px">Dispensada do mapa: ${esc(r.sem_mapa.motivo)} · ${esc(r.sem_mapa.por)} · ${dhBR(r.sem_mapa.em)}</div>` : ""}
+    `${baixaHtml(r.carga)}${r.sem_mapa ? `<div class="wa-c" style="display:block;padding:7px 10px">Dispensada do mapa: ${esc(r.sem_mapa.motivo)} · ${esc(r.sem_mapa.por)} · ${dhBR(r.sem_mapa.em)}</div>` : ""}
     <div class="card"><h3>Pedidos (DAI)</h3><div class="scroll"><table><thead><tr><th>Pedido</th><th>Cliente</th><th>Nome</th><th>CEP · bairro</th><th>Loja</th><th class="n">Valor</th></tr></thead><tbody>
       ${r.dai.sort((a, b) => String(a.pedido).localeCompare(String(b.pedido))).map((x) => `<tr><td><b>${esc(x.pedido)}</b></td><td>${esc(x.cli)}</td><td>${esc(x.nome || "")}</td><td>${esc(x.cep || "")} · ${esc(x.bairro || "")}</td><td>${esc(x.loja || "")}</td><td class="n">${x.valor ? rs(x.valor) : "—"}</td></tr>`).join("") || '<tr><td class="muted">Nenhum pedido no DAI.</td></tr>'}</tbody></table></div></div>
     ${r.mapas.map((m) => `<div class="card"><h3>Mapa de ${dBR(m.entrega)} <span class="muted" style="font-weight:400">${esc(m.arquivo || "")}</span></h3><div class="scroll"><table><thead><tr><th>Seq</th><th>PV</th><th>Cliente</th><th>Nome</th><th>Tipo</th></tr></thead><tbody>${m.paradas.map((p) => `<tr><td>${esc(p.seq)}</td><td>${esc(p.pv)}</td><td>${esc(p.cliente)}</td><td>${esc(p.nome || "")}</td><td>${esc(p.classe || "")}</td></tr>`).join("")}</tbody></table></div></div>`).join("")}`);
