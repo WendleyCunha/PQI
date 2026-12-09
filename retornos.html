@@ -90,7 +90,9 @@ input,select{font:inherit;font-size:14px;color:var(--ink);background:var(--sheet
 .scroll{overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-size:14px}
 th{font-weight:600;color:var(--ink-3);text-align:left;font-size:12.5px;border-bottom:1px solid var(--rule);padding:8px 8px;white-space:nowrap;cursor:pointer;user-select:none}
-th.on{color:var(--ink)} th.on::after{content:" ↓"}
+th.on{color:var(--ink)} th.on:not(.az):not(.za)::after{content:" ↓"}
+th.az,th.za{color:var(--ink)} th.az::after{content:" ▲ A-Z";font-size:10px;opacity:.75} th.za::after{content:" ▼ Z-A";font-size:10px;opacity:.75}
+th:not(.az):not(.za):not(.on):hover::after{content:" ↕";opacity:.45}
 td{border-bottom:1px solid var(--rule-2);padding:9px 8px;vertical-align:middle}
 tr[data-pop]{cursor:pointer}tr[data-pop]:hover td{background:color-mix(in srgb,var(--ink) 3%,transparent)}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -544,7 +546,7 @@ function tabela(linhas, rot, ord, extra = {}) {
   </tbody></table></div>`;
 }
 function ligarTabela(el, linhas, onOrd, onPop) {
-  $$("th[data-o]", el).forEach((t) => t.onclick = () => onOrd(t.dataset.o));
+  /* ordenar: o clique no título da coluna é tratado pelo A-Z / Z-A geral (ordenarTabelas) */
   $$("tr[data-pop]", el).forEach((tr) => tr.onclick = (e) => { if (e.target.closest(".nome-ed")) return; onPop(linhas[+tr.dataset.pop]); });
 }
 
@@ -1156,7 +1158,7 @@ function assistMotoristas(root) {
       <div class="scroll"><table><thead><tr><th>Placa · motorista</th><th class="n">Entregas (100%)</th><th class="n">Com devolução</th>${th("tx", "%")}<th style="width:16%"></th>${th("pecas", "Peças")}<th class="n">Avariadas</th>${th("rf", "RF")}${th("valor", "R$ devolvido")}${th("valRF", "R$ em RF")}</tr></thead><tbody>
       ${L.map((o, i) => `<tr data-a="${i}" style="cursor:pointer"><td><b>${esc(o.pl)}</b> ${esc(M.nomeDe(o.pl))}</td><td class="n">${nf(o.env)}</td><td class="n">${nf(o.cli)}</td><td class="n"><b>${fp(o.tx)}</b></td><td><div class="bar"><i style="width:${(o.tx / maxT) * 100}%"></i></div></td>
         <td class="n"><b>${nf(o.pecas)}</b></td><td class="n">${nf(o.avar)}</td><td class="n">${o.rf ? `<b class="no-c">${nf(o.rf)}</b>` : "0"}</td><td class="n">${rs(o.valor)}</td><td class="n">${o.valRF ? rs(o.valRF) : "—"}</td></tr>`).join("") || '<tr><td class="muted">Nenhuma peça devolvida no período.</td></tr>'}</tbody></table></div></div>`;
-  $$("th[data-o]", root).forEach((t) => t.onclick = () => { ORD_A = t.dataset.o; telaAssist(root); });
+  /* ordenar: o clique no título da coluna é tratado pelo A-Z / Z-A geral (ordenarTabelas) */
   $$("tr[data-a]", root).forEach((tr) => tr.onclick = () => { const o = L[+tr.dataset.a]; pop(`${o.pl} · ${M.nomeDe(o.pl) || "sem nome"}`, `${nf(o.pecas)} peças devolvidas · ${nf(o.rf)} em RF · ${rs(o.valor)} estimado`, `<p><button id="xo">Exportar Excel</button></p><div class="card">${tabelaPecas(o.P, 2000)}</div>`, (el) => $("#xo", el).onclick = () => xlsPecas(o.P, "pecas_" + o.pl)); });
   $("#xlsAs", root) && ($("#xlsAs", root).onclick = () => xlsPecas(P, "assistencia_pecas"));
 }
@@ -1844,6 +1846,54 @@ async function carregar() {
 $("#btMenu").onclick = () => { if (innerWidth <= 820) $("#app").classList.toggle("aberta-m"); else $("#app").classList.toggle("recolhida"); };
 $("#btTema").onclick = () => { const r = document.documentElement; const escuro = r.dataset.theme ? r.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches; r.dataset.theme = escuro ? "light" : "dark"; try { localStorage.setItem("ret_tema", r.dataset.theme); } catch (_) {} };
 try { const t = localStorage.getItem("ret_tema"); if (t) document.documentElement.dataset.theme = t; } catch (_) {}
+/* ─── A-Z / Z-A em TODAS as tabelas: clique no título da coluna; clicar de novo inverte.
+   Vale para todas as abas e popups; a escolha fica guardada por tabela e é reaplicada quando a tela redesenha. ─── */
+(function ordenarTabelas() {
+  const ESCOLHA = new Map();                                  // assinatura da tabela → { c: coluna, d: 1 (A-Z) | -1 (Z-A) }
+  const cabec = (tb) => { const tr = (tb.tHead && tb.tHead.rows[0]) || [...tb.rows].find((r) => r.querySelector("th")); return tr ? [...tr.cells] : []; };
+  const assin = (tb) => cabec(tb).map((th) => th.textContent.replace(/[▲▼↕↓]|A-Z|Z-A/g, "").trim()).join("|");
+  const corpo = (tb) => { const h = tb.tHead ? null : [...tb.rows].find((r) => r.querySelector("th"));
+    return (tb.tBodies[0] ? [...tb.tBodies[0].rows] : [...tb.rows]).filter((r) => r !== h && !r.querySelector("th")); };
+  const MESES = { jan: 1, fev: 2, mar: 3, abr: 4, mai: 5, jun: 6, jul: 7, ago: 8, set: 9, out: 10, nov: 11, dez: 12 };
+  function valor(td) {
+    if (!td) return [2, ""];
+    const t = (td.dataset.v != null ? td.dataset.v : td.textContent).replace(/\s+/g, " ").trim();
+    if (!t || t === "—" || t === "-") return [2, ""];                                  // vazio sempre no fim
+    let m = t.match(/^(?:[A-Za-zçÇ]{3}\s+)?(\d{2})\/(\d{2})(?:\/(\d{2,4}))?(?:\s+(\d{2}):(\d{2}))?/);   // datas dd/mm(/aaaa)( hh:mm)
+    if (m) { const a = m[3] ? (m[3].length === 2 ? 2000 + +m[3] : +m[3]) : new Date().getFullYear(); return [0, a * 1e8 + +m[2] * 1e6 + +m[1] * 1e4 + (+m[4] || 0) * 100 + (+m[5] || 0)]; }
+    m = t.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return [0, +m[1] * 1e8 + +m[2] * 1e6 + +m[3] * 1e4];
+    const n = t.replace(/^R\$\s*/, "").replace(/\s*(%|pç|peças?|dias?|d|h|min)\b.*$/i, "");
+    if (/^[+-]?\d{1,3}(\.\d{3})*(,\d+)?$|^[+-]?\d+(,\d+)?$/.test(n)) return [0, +n.replace(/\./g, "").replace(",", ".")];
+    return [1, t.toLocaleLowerCase("pt-BR")];
+  }
+  const cmp = (a, b) => (a[0] - b[0]) || (a[0] === 1 ? a[1].localeCompare(b[1], "pt-BR", { numeric: true }) : a[1] - b[1]);
+  function aplicar(tb, e) {
+    const ths = cabec(tb), th = ths[e.c]; if (!th) return;
+    const linhas = corpo(tb); if (linhas.length < 2) return;
+    const fixas = linhas.filter((r) => [...r.cells].some((c) => c.colSpan > 1));      // totais / linhas de detalhe ficam no fim
+    const mov = linhas.filter((r) => !fixas.includes(r));
+    const idx = (r) => { let k = 0; for (const c of r.cells) { if (k === e.c) return c; k += c.colSpan || 1; } return null; };
+    mov.map((r, i) => [r, valor(idx(r)), i]).sort((x, y) => (x[1][0] === 2) - (y[1][0] === 2) || cmp(x[1], y[1]) * e.d || x[2] - y[2])
+      .forEach(([r]) => r.parentNode.appendChild(r));
+    fixas.forEach((r) => r.parentNode.appendChild(r));
+    ths.forEach((x, i) => { x.classList.toggle("az", i === e.c && e.d === 1); x.classList.toggle("za", i === e.c && e.d === -1); });
+    tb.dataset.ordOk = assin(tb) + "#" + e.c + e.d + "#" + linhas.length;
+  }
+  document.addEventListener("click", (ev) => {
+    const th = ev.target.closest("th"); if (!th || ev.target.closest("input,button,select,a,label")) return;
+    const tb = th.closest("table"); if (!tb || tb.dataset.semOrdem != null) return;
+    const ths = cabec(tb), c = ths.indexOf(th); if (c < 0 || !th.textContent.trim()) return;
+    ev.stopPropagation(); ev.preventDefault();
+    const k = assin(tb), at = ESCOLHA.get(k), e = { c, d: at && at.c === c ? -at.d : 1 };
+    ESCOLHA.set(k, e); aplicar(tb, e);
+  }, true);
+  let fila = 0;
+  new MutationObserver(() => { if (fila) return; fila = requestAnimationFrame(() => { fila = 0;
+    document.querySelectorAll("table").forEach((tb) => { const e = ESCOLHA.get(assin(tb)); if (!e) return;
+      if (tb.dataset.ordOk !== assin(tb) + "#" + e.c + e.d + "#" + corpo(tb).length) aplicar(tb, e); }); }); })
+    .observe(document.body, { childList: true, subtree: true });
+})();
+
 (async () => {
   periodo();
   try { const a = window.PQI_ACESSO && (await PQI_ACESSO.pronto); if (a && a.carregado) { NIV = (id) => a.nivelAba(id); $("#quemSou").textContent = a.email || ""; } } catch (_) {}
