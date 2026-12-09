@@ -1188,16 +1188,26 @@ function assistMotoristas(root) {
   $$("tr[data-a]", root).forEach((tr) => tr.onclick = () => { const o = L[+tr.dataset.a]; pop(`${o.pl} · ${M.nomeDe(o.pl) || "sem nome"}`, `${nf(o.pecas)} peças devolvidas · ${nf(o.rf)} em RF · ${rs(o.valor)} estimado`, `<p><button id="xo">Exportar Excel</button></p><div class="card">${tabelaPecas(o.P, 2000)}</div>`, (el) => $("#xo", el).onclick = () => xlsPecas(o.P, "pecas_" + o.pl)); });
   $("#xlsAs", root) && ($("#xlsAs", root).onclick = () => xlsPecas(P, "assistencia_pecas"));
 }
+async function enviarTriagem(texto) {
+  const r = await api("/api/retornos/triagem", { method: "POST", body: { texto } });
+  const e = await api(`/api/retornos/estado?de=${D.periodo.de}&ate=${D.periodo.ate}`); D.triagem = e.triagem; montarPecas(); desenhar();
+  toast(`Triagem AT (${r.formato === "csv" ? "CSV" : "colagem"}): ${r.lidas} lidos · ${r.novas} novos · ${r.atualizadas} atualizados · ${r.total} no total · ${r.pedidos_no_dai} de ${r.pedidos} pedidos estão no DAI${r.ignorados?.length ? ` · ${r.ignorados.length} linha(s) sem AT ignorada(s)` : ""}`, !!r.ignorados?.length);
+  return r;
+}
 function ligarTriagem() {
+  $("#csvTri") && ($("#csvTri").onclick = (e) => { e.stopPropagation(); $("#fTri").click(); });
+  $("#fTri") && ($("#fTri").onchange = async (e) => { const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+    try { const buf = await f.arrayBuffer(); let txt = new TextDecoder("utf-8").decode(buf);
+      if (txt.includes("\uFFFD")) txt = new TextDecoder("windows-1252").decode(buf);   // CSV salvo pelo Excel em ANSI
+      if (!/^\uFEFF?\s*"?protocolo"?;/i.test(txt)) { toast("Esse arquivo não parece a exportação da Triagem AT (a 1ª coluna deve ser Protocolo, separado por ;).", true); return; }
+      toast("Lendo a Triagem AT…"); await enviarTriagem(txt); } catch (er) { toast(er.message, true); } });
   $("#triSem") && ($("#triSem").onclick = (e) => { e.preventDefault(); const S = M.triSemPeca;
     pop("Triagem AT sem peça de retorno", `${nf(S.length)} registros que não casaram com nenhuma peça do período (sem pedido, pedido fora do período ou avaria no estoque)`, `<div class="scroll"><table><thead><tr><th>Dia</th><th>AT</th><th>Produto</th><th class="n">Qtd</th><th>Tipo</th><th>Pedido · cliente</th><th>Defeito</th><th>Destino</th></tr></thead><tbody>
       ${S.map((t) => `<tr><td>${dBR(t.data)}</td><td>${esc(t.at)}</td><td>${esc(t.desc)}<div class="muted">${esc(t.cod)}${t.catalogo ? "" : " · fora do catálogo"}</div></td><td class="n">${t.q}</td><td>${esc(t.tipo)}</td><td>${esc(t.pedido || "—")} ${esc(t.cli)}<div class="muted">${esc(t.nome)}</div></td><td>${esc(t.defeito)}</td><td>${destPill({ destino: destinoDe(t.arm) })}</td></tr>`).join("")}</tbody></table></div>`); });
   $("#colaTri") && ($("#colaTri").onclick = () => pop("Colar Triagem AT · Retornos do CD", "na tela 'Registros mais recentes', selecione tudo (Ctrl+A), copie (Ctrl+C) e cole aqui", `
     <div class="card"><textarea id="txTri" rows="18" style="width:100%;font:13px ui-monospace,monospace;border:1px solid var(--rule);border-radius:9px;padding:8px;background:var(--sheet);color:var(--ink)" placeholder="BUP138X188X38… BAU AF VELUDO…&#10;Troca Direta&#10;AT-2612-00020&#10;Pedido 750820&#10;…"></textarea>
     <p><button class="primary" id="envTri">Ler e salvar</button> <span class="muted" id="msgTri">Colar de novo não duplica: cada AT entra uma vez e é atualizado se mudar.</span></p></div>`,
-    (el) => $("#envTri", el).onclick = async () => { try { const r = await api("/api/retornos/triagem", { method: "POST", body: { texto: $("#txTri", el).value } });
-      const e = await api(`/api/retornos/estado?de=${D.periodo.de}&ate=${D.periodo.ate}`); D.triagem = e.triagem; montarPecas(); fecharPop(); desenhar();
-      toast(`Triagem AT: ${r.lidas} lidos · ${r.novas} novos · ${r.atualizadas} atualizados · ${r.total} no total · ${r.pedidos_no_dai} de ${r.pedidos} pedidos estão no DAI${r.ignorados?.length ? ` · ${r.ignorados.length} bloco(s) sem AT ignorado(s)` : ""}`, !!r.ignorados?.length); } catch (er) { $("#msgTri", el).textContent = er.message; } }));
+    (el) => $("#envTri", el).onclick = async () => { try { await enviarTriagem($("#txTri", el).value); fecharPop(); } catch (er) { $("#msgTri", el).textContent = er.message; } }));
 }
 
 /* ─── ASSISTÊNCIA: a mesa de trabalho dos devolvidos (100% das devoluções, totais e parciais) ─── */
@@ -1618,10 +1628,11 @@ function fase2Html() {
 }
 function cardTriagem(pode) {
   const T = (D && D.triagem) || []; const ult = T.reduce((m, t) => (t.colado_em || "") > m ? t.colado_em : m, "");
-  return `<div class="imp"><b>Triagem AT · Retornos do CD</b><p>colagem</p>
+  return `<div class="imp"><b>Triagem AT · Retornos do CD</b><p>.csv (exportação da Triagem AT) ou colagem</p>
     <p><b style="font:600 20px 'IBM Plex Sans Condensed',sans-serif;color:var(--ink)">${nf(T.length)}</b> registros${T.length ? ` · ${nf(T.length - (M?.triSemPeca || []).length)} ligados a peças` : ""}</p>
     <p>${ult ? `Última colagem <b>${dhBR(ult)}</b>` : "Nunca colado."}</p>
-    <button class="primary" id="colaTri" ${pode && NIV("assistencia") >= 2 ? "" : "disabled"}>Colar a Triagem AT</button>${T.length ? ' <a href="#" id="triSem" style="font-size:12px">ver as sem peça</a>' : ""}</div>`;
+    <input type="file" id="fTri" accept=".csv,text/csv" hidden>
+    <button class="primary" id="csvTri" ${pode && NIV("assistencia") >= 2 ? "" : "disabled"}>Importar o CSV</button> <button id="colaTri" ${pode && NIV("assistencia") >= 2 ? "" : "disabled"}>Colar</button>${T.length ? ' <a href="#" id="triSem" style="font-size:12px">ver as sem peça</a>' : ""}</div>`;
 }
 function cardFonte(id, nome, inp, info, pode) {
   const r = RESUMO?.[id] || {}; const ok = RESULT[id]; const f = RESUMO ? faltas(id) : [];
