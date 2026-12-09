@@ -1113,6 +1113,136 @@ def fase1() -> dict:
     return {"ok": True, "de": ini, "ate": fim, "conferidas": len(mapa.keys() & emb.keys()), "so_mapa": so_mapa[-300:], "so_emb": so_emb[-300:], "placa": placa[-300:]}
 
 
+# ─── AMARRAÇÃO · FASE 1: Programação de cargas × Mapa × DAI (NF) × Baixa ─────────────────────────────
+_AMR = {"ver": None}
+
+
+def _amarracao_base() -> dict:
+    """O pesado da amarração (muda só quando se importa): em que relatório cada carga aparece, em que dia, e os pedidos
+    de entrega de cada Mapa de Entregas. Olha a base INTEIRA (não o período), para não acusar falta na virada do período."""
+    _carregar()
+    with TRAVA:
+        if _AMR["ver"] == VER["lotes"]:
+            return _AMR
+        itens = list(LOTES.items())
+    fonte_c = {"emb": {}, "mapa": {}, "dai": {}, "bx": {}, "rel": {}}
+    dias = {f: set() for f in fonte_c}
+    emb_info, mapa_ped = {}, []
+    for i, l in itens:
+        f = l.get("fonte")
+        if f not in fonte_c:
+            continue
+        dia = l.get("dia") or ""
+        dias[f].add(dia)
+        cs = l.get("cargas") or ()
+        if f in ("rel", "emb", "mapa"):   # o KINR051 não guarda as cargas no lote; a embarcada e o mapa precisam do corpo
+            b = corpo(i)
+            if f == "rel":
+                cs = {str(x.get("carga") or "").zfill(6) for x in b.values()}
+            elif f == "emb":
+                for x in b.values():
+                    c = str(x.get("carga") or "").zfill(6)
+                    emb_info[c] = {"tipo": x.get("tipo") or "", "local": x.get("local") or "", "pontos": x.get("pontos"), "transp": x.get("transp") or x.get("motorista") or "",
+                                   "placa": "" if PLACA_VAZIA.match(_placa(x.get("placa"))) else _placa(x.get("placa"))}
+            else:
+                for pp in b.get("paradas", []):
+                    mapa_ped.append({"carga": str(pp.get("carga") or "").zfill(6), "pv": str(pp.get("pv") or "").strip().zfill(6), "nf": pp.get("nf") or "",
+                                     "classe": pp.get("classe") or "", "cli": pp.get("cliente") or "", "nome": pp.get("nome") or "", "seq": pp.get("seq"), "entrega": dia})
+        for c in cs:
+            c = str(c).zfill(6)
+            if c.strip("0"):
+                d = fonte_c[f].get(c)
+                fonte_c[f][c] = min(d, dia) if d else dia
+    with TRAVA:
+        _AMR.update(ver=VER["lotes"], c=fonte_c, dias=dias, emb=emb_info, mapa_ped=mapa_ped)
+        return _AMR
+
+
+def _perto(dia: str, dias: set, antes: int, depois: int) -> bool:
+    """Há relatório importado perto deste dia? (se não há, a falta é de importação, não erro da operação)"""
+    if not dia_ok(dia):
+        return False
+    d = date.fromisoformat(dia)
+    return any((d + timedelta(days=k)).isoformat() in dias for k in range(-antes, depois + 1))
+
+
+AMR_SIT = {   # P = programação (Carga Embarcada) · M = mapa · D = DAI (NF) · B = baixa
+    "ok": ("ok", "Completa", "Programada, com mapa, com NF e com baixa."),
+    "sem_baixa": ("amb", "Sem baixa", "Saiu certinha (programação, mapa e NF), mas ainda não tem baixa."),
+    "mapa_sem_nf": ("bad", "Mapa sem NF", "Está no Mapa de Entregas (o PDF que a operação usa para conferir e entregar), mas a carga não está no DAI: saiu sem nota ou a nota foi cancelada."),
+    "prog_sem_mapa_nf": ("bad", "Programada sem mapa e sem NF", "Está na programação de cargas (transportadora), mas não tem mapa nem NF: carga que não existe sendo paga?"),
+    "prog_sem_mapa": ("bad", "Programada e faturada sem mapa", "Tem NF e está na programação, mas não há Mapa de Entregas: a operação saiu sem o PDF?"),
+    "mapa_sem_prog": ("amb", "Mapa sem programação", "Está no mapa (e no DAI), mas não na programação de cargas: a transportadora não recebeu esta carga?"),
+    "nf_sem_saida": ("amb", "Faturada sem programação e sem mapa", "Tem NF no DAI, mas não aparece na programação nem em mapa: não saiu?"),
+    "baixa_sem_nf": ("bad", "Baixa sem NF", "Tem baixa (KSOMSR02/KINR051/manual), mas a carga não está no DAI: entrega sem nota?"),
+    "falta_importar": ("cinza", "Falta importar", "Algum relatório do dia desta carga não foi importado: importe antes de concluir."),
+}
+
+
+def amarracao(de: str, ate: str) -> dict:
+    """Cada carga do período cai em UMA situação (a conta fecha) e leva as marcas P/M/D/B. Mais os pedidos do mapa sem NF."""
+    A = _amarracao_base()
+    C, dias, emb = A["c"], A["dias"], A["emb"]
+    dai, ped = indice_dai()
+    baixas_cli = {k.split("|")[0] for k in (CAD.get("baixas_cli") or {})}
+    fechadas = set(CAD.get("baixas") or {}) | {str(c).zfill(6) for c in _baixadas_qualidade(de, ate)}
+    dispensa = CAD.get("sem_mapa") or {}
+    todas = set().union(*[set(x) for x in C.values()])
+    out, cont = [], {k: 0 for k in AMR_SIT}
+    for c in todas:
+        dP, dM, dD = C["emb"].get(c), C["mapa"].get(c), C["dai"].get(c)
+        saida = min([d for d in (dP, dD) if d] or [""]) or (dM and (date.fromisoformat(dM) - timedelta(days=1)).isoformat()) or C["bx"].get(c) or C["rel"].get(c) or ""
+        if not (de <= saida <= ate):
+            continue
+        P, Mp, D = bool(dP), bool(dM) or c in dispensa, bool(dD)
+        fontes_b = [n for n, ok in (("KSOMSR02", c in C["bx"]), ("KINR051", c in C["rel"]), ("manual", c in baixas_cli), ("fechada", c in fechadas)) if ok]
+        B = bool(fontes_b)
+        # falta de importação: o relatório do dia (embarque = saída; mapa = entrega, 1–3 dias depois; DAI ±2 dias) não está no banco
+        faltaP = not P and not _perto(saida, dias["emb"], 1, 1)
+        faltaM = not Mp and not _perto(saida, dias["mapa"], 0, 4)
+        faltaD = not D and not _perto(saida, dias["dai"], 2, 2)
+        if (not P and faltaP) or (not Mp and faltaM) or (not D and faltaD):
+            sit = "falta_importar"
+        elif P and Mp and D:
+            sit = "ok" if B else "sem_baixa"
+        elif Mp and not D:
+            sit = "mapa_sem_nf"
+        elif P and not Mp and not D:
+            sit = "baixa_sem_nf" if B else "prog_sem_mapa_nf"
+        elif P and not Mp and D:
+            sit = "prog_sem_mapa"
+        elif not P and Mp and D:
+            sit = "mapa_sem_prog"
+        elif not P and not Mp and D:
+            sit = "nf_sem_saida"
+        else:
+            sit = "baixa_sem_nf"
+        cont[sit] += 1
+        e = emb.get(c) or {}
+        out.append({"carga": c, "saida": saida, "sit": sit, "P": P, "M": bool(dM), "disp": c in dispensa, "D": D, "B": B, "baixa": fontes_b,
+                    "tipo": e.get("tipo", ""), "local": e.get("local", ""), "pontos": e.get("pontos"), "transp": e.get("transp", ""), "placa": e.get("placa", ""),
+                    "falta": [n for n, f in (("Programação", faltaP), ("Mapa", faltaM), ("DAI", faltaD)) if f]})
+    out.sort(key=lambda x: (x["saida"], x["carga"]))
+    # pedidos de ENTREGA do mapa sem NF no DAI (a carga pode estar no DAI e o pedido não): o erro mais grave
+    ped_sem = []
+    for x in A["mapa_ped"]:
+        if x["classe"] not in ("", "Entrega") or not x["pv"].strip("0") or x["pv"] in ped:
+            continue
+        sa = (date.fromisoformat(x["entrega"]) - timedelta(days=1)).isoformat() if dia_ok(x["entrega"]) else ""
+        if not (de <= sa <= ate) or not _perto(sa, dias["dai"], 2, 2):
+            continue
+        ped_sem.append({**x, "saida": sa, "carga_no_dai": x["carga"] in dai, "trat": (CAD.get("sem_nf") or {}).get(x["carga"] + "|" + x["pv"])})
+    ped_sem.sort(key=lambda x: (x["saida"], x["carga"], str(x["seq"] or "")))
+    return {"de": de, "ate": ate, "total": len(out), "cont": cont, "sit": {k: list(v) for k, v in AMR_SIT.items()}, "cargas": out, "mapa_sem_nf": ped_sem}
+
+
+@router.get("/amarracao")
+def r_amarracao(request: Request, de: Optional[str] = None, ate: Optional[str] = None):
+    exigir(request, TODAS, 1, "Ver a amarração")
+    de, ate = _periodo(de, ate)
+    return _gz_json(request, amarracao(de, ate))
+
+
 def base(fonte: str) -> list:
     """A base completa de um relatório (para ver e exportar)."""
     _carregar()
