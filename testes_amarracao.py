@@ -78,4 +78,17 @@ imp({"fonte": "emb", "arquivo": "emb2.pdf", "linhas": [{"carga": "100009", "data
 r = cli.get("/api/retornos/amarracao?de=2026-11-16&ate=2026-11-19").json()
 ok(r["cargas"][0]["sit"] == "falta_importar" and "DAI" in r["cargas"][0]["falta"], "dia sem DAI/mapa importado = falta importar, não erro")
 
+print("Triagem AT · CSV")
+cab = 'Protocolo;Lançamento;Chegada;"Início da triagem";"Minutos de triagem (início → registro)";Transportadora;Carga;Motorista;Pedido;"Filial pedido";"Código do cliente";Loja;"Nome do cliente";"Código do produto";Produto;"Grupo do produto";Modelo;Medida;Tamanho;"Fora do catálogo";"Categoria do motivo";Motivo;Origem;Qtd;Embalagem;Status;Condição;"Ocorrência TQUAL04";Recuperado;Destino;"Armazém Protheus";"Troca autorizada";Observação;"Obs. triagem";"Registrado em";"Registrado por";"Triado em";"Triado por";"Horas até triagem";"Editado em";"Editado por";"Código piloto"'
+l1 = 'AT-2610-00006;5;"14/10/2026 13:43";;;"KYODAI TRANSPORTES LDTA";067622;Cristofer;732677;01;83MKED;99;"CAMILA AGUIAR";BXP079;"BOX SUEDE CINZA";Box;Suede;079x198x25;;Não;Troca;"Troca por adaptação";Cliente;2;Danificada;Triado;Avariada;"17 - Rasgado";Sim;ARM01;01;Não;;;"14/10/2026 13:48";"Roger";"14/10/2026 13:48";"Roger";0,1;;;'
+l2 = 'AT-2610-00007;6;"14/10/2026 14:00";;;"KYODAI";;Cesar;;01;;;"";CMP;"COLCHAO";Colchão;;;;Sim;Estoque;"Avaria no estoque";Estoque;1;Íntegra;Triado;Avariada;"20 - Sujo";Não;ARMRF;RF;Sim;"obs";;"14/10/2026 14:05";"Ana";"14/10/2026 14:05";"Ana";0,2;;;'
+r = cli.post("/api/retornos/triagem", json={"texto": "\ufeff" + "\n".join([cab, l1, l2])}).json()
+ok(r["formato"] == "csv" and r["lidas"] == 2 and r["novas"] == 2, "CSV da Triagem AT: lê as linhas")
+T = R.EXTRA["triagem"]
+a6, a7 = T["AT-2610-00006"], T["AT-2610-00007"]
+ok(a6["carga"] == "067622" and a6["pedido"] == "732677" and a6["cli"] == "83MKED" and a6["q"] == 2 and a6["arm"] == "01" and a6["data"] == "2026-10-14" and a6["hora"] == "13:43", "CSV: carga, pedido, cliente, qtd, armazém e chegada")
+ok(a7["arm"] == "RF" and a7["catalogo"] is False and a7["troca_aut"] is True and a7["pedido"] == "" and a7["horas"] == 0.2, "CSV: RF, fora do catálogo, troca autorizada e horas")
+r = cli.post("/api/retornos/triagem", json={"texto": "\n".join([cab, l1, l2])}).json()
+ok(r["novas"] == 0 and r["atualizadas"] == 0, "subir o mesmo CSV de novo não duplica")
+
 print(f"\n{OK} verificações OK")

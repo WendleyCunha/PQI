@@ -267,11 +267,83 @@ def ler_triagem(texto: str) -> list:
     return out
 
 
+def _dt_br(v: str) -> tuple:
+    """'14/10/2026 13:43' → ('2026-10-14', '13:43')"""
+    m = re.match(r"^\s*(\d{2})/(\d{2})/(\d{4})(?:\s+(\d{2}:\d{2}))?", str(v or ""))
+    return (f"{m.group(3)}-{m.group(2)}-{m.group(1)}", m.group(4) or "") if m else ("", "")
+
+
+def ler_triagem_csv(texto: str) -> list:
+    """Exportação da Triagem AT em CSV (separado por ';', uma linha por peça, cabeçalho 'Protocolo;Lançamento;Chegada;…').
+    Devolve os mesmos campos da colagem (o resto do PQI não muda) e mais os que o CSV traz: carga, chegada, triagem, destino…"""
+    import csv
+    import io
+    linhas = list(csv.reader(io.StringIO(str(texto or "").lstrip("\ufeff")), delimiter=";"))
+    if not linhas:
+        return []
+    cab = [re.sub(r"\s+", " ", h).strip().lower() for h in linhas[0]]
+
+    def col(*nomes):
+        for n in nomes:
+            if n in cab:
+                return cab.index(n)
+        return None
+    I = {k: col(*v) for k, v in {
+        "at": ("protocolo",), "chegada": ("chegada",), "inicio": ("início da triagem",), "transp": ("transportadora",), "carga": ("carga",),
+        "motorista": ("motorista",), "pedido": ("pedido",), "filial": ("filial pedido",), "cli": ("código do cliente",), "loja": ("loja",),
+        "nome": ("nome do cliente",), "cod": ("código do produto",), "desc": ("produto",), "grupo": ("grupo do produto",), "modelo": ("modelo",),
+        "medida": ("medida",), "fora": ("fora do catálogo",), "categoria": ("categoria do motivo",), "tipo": ("motivo",), "origem": ("origem",),
+        "q": ("qtd",), "embalagem": ("embalagem",), "status": ("status",), "condicao": ("condição",), "defeito": ("ocorrência tqual04",),
+        "recuperado": ("recuperado",), "destino": ("destino",), "arm": ("armazém protheus",), "troca_aut": ("troca autorizada",),
+        "obs": ("observação",), "obs_tri": ("obs. triagem",), "registrado": ("registrado em",), "por": ("registrado por",),
+        "triado_em": ("triado em",), "triado_por": ("triado por",), "horas": ("horas até triagem",)}.items()}
+    if I["at"] is None:
+        return []
+    g = lambda ln, k: (ln[I[k]].strip() if I[k] is not None and I[k] < len(ln) else "")
+    out = []
+    for ln in linhas[1:]:
+        at = g(ln, "at")
+        if not AT_RE.match(at):
+            if any(x.strip() for x in ln):
+                IGNORADOS.append(";".join(ln)[:60])
+            continue
+        ped = re.sub(r"\D", "", g(ln, "pedido"))
+        cli = re.sub(r"[^A-Z0-9]", "", g(ln, "cli").upper())
+        carga = re.sub(r"\D", "", g(ln, "carga"))
+        dch, hch = _dt_br(g(ln, "chegada"))
+        try:
+            q = int(float(g(ln, "q").replace(",", ".") or 1))
+        except ValueError:
+            q = 1
+        try:
+            horas = float(g(ln, "horas").replace(",", ".")) if g(ln, "horas") else None
+        except ValueError:
+            horas = None
+        arm = g(ln, "arm") or re.sub(r"^ARM", "", g(ln, "destino"))
+        out.append({"at": at, "cod": g(ln, "cod"), "desc": g(ln, "desc")[:120], "q": q, "tipo": g(ln, "tipo")[:60],
+                    "catalogo": g(ln, "fora").lower() not in ("sim", "s", "true", "1"),
+                    "pedido": "" if not ped.strip("0") else ped.zfill(6), "cli": "" if not cli.strip("0") else cli, "nome": g(ln, "nome")[:80],
+                    "defeito": g(ln, "defeito")[:60], "transp": g(ln, "transp")[:60], "por": g(ln, "por")[:60], "arm": arm[:4],
+                    "data": dch, "hora": hch,
+                    # o que só o CSV traz
+                    "carga": "" if not carga.strip("0") else carga.zfill(6), "motorista": g(ln, "motorista")[:60], "loja": g(ln, "loja")[:4],
+                    "filial": g(ln, "filial")[:4], "grupo": g(ln, "grupo")[:40], "modelo": g(ln, "modelo")[:60], "medida": g(ln, "medida")[:20],
+                    "categoria": g(ln, "categoria")[:40], "origem": g(ln, "origem")[:20], "embalagem": g(ln, "embalagem")[:30],
+                    "status": g(ln, "status")[:20], "condicao": g(ln, "condicao")[:30], "recuperado": g(ln, "recuperado")[:5],
+                    "destino": g(ln, "destino")[:8], "troca_aut": g(ln, "troca_aut").lower() in ("sim", "s", "true", "1"),
+                    "obs": g(ln, "obs")[:200], "obs_tri": g(ln, "obs_tri")[:200], "inicio": " ".join(_dt_br(g(ln, "inicio"))).strip(),
+                    "registrado": " ".join(_dt_br(g(ln, "registrado"))).strip(), "triado_em": " ".join(_dt_br(g(ln, "triado_em"))).strip(),
+                    "triado_por": g(ln, "triado_por")[:60], "horas": horas, "fonte": "csv"})
+    return out
+
+
 def importar_triagem(texto: str, por: str) -> dict:
     IGNORADOS.clear()
-    regs = ler_triagem(texto)
+    t0 = str(texto or "").lstrip("\ufeff").lstrip()
+    csv_ = t0[:200].lower().startswith(("protocolo;", '"protocolo";'))
+    regs = ler_triagem_csv(t0) if csv_ else ler_triagem(texto)
     if not regs:
-        raise HTTPException(400, "Não achei nenhum registro (AT-…) na colagem.")
+        raise HTTPException(400, "Não achei nenhum registro (AT-…) no arquivo." if csv_ else "Não achei nenhum registro (AT-…) na colagem.")
     _carregar()
     novas = mudou = 0
     with TRAVA:
@@ -291,7 +363,7 @@ def importar_triagem(texto: str, por: str) -> dict:
     for o in dai.values():
         peds |= o["pedidos"]
     com_ped = [r for r in regs if r["pedido"]]
-    return {"lidas": len(regs), "novas": novas, "atualizadas": mudou, "total": len(EXTRA["triagem"]), "ignorados": list(IGNORADOS)[:20],
+    return {"lidas": len(regs), "novas": novas, "atualizadas": mudou, "total": len(EXTRA["triagem"]), "ignorados": list(IGNORADOS)[:20], "formato": "csv" if csv_ else "colagem",
             "pedidos": len(com_ped), "pedidos_no_dai": sum(1 for r in com_ped if r["pedido"] in peds)}
 
 
@@ -1558,7 +1630,7 @@ async def r_bi_vistos(request: Request):
 async def r_triagem(request: Request):
     exigir(request, "assistencia", 2, "Colar a Triagem AT")
     b = await request.json()
-    return importar_triagem(str(b.get("texto") or "")[:3_000_000], quem(request)["nome"])
+    return importar_triagem(str(b.get("texto") or "")[:8_000_000], quem(request)["nome"])
 
 
 @router.put("/baixa-cliente")
