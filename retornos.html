@@ -1442,7 +1442,7 @@ function telaImportar(root) {
   root.innerHTML = `<div class="cab"><div><h1>Importar relatórios</h1><p class="cap">Pode subir o mesmo período mais de uma vez: o que já existe é <b>atualizado</b>, só o que é novo entra. Não precisa filtrar a planilha antes. Toque num card para ver a base completa, exportar em Excel ou apagar um período.</p></div></div>
     ${pode ? "" : '<div class="card">Seu acesso aqui é só de consulta.</div>'}
     <p><button id="auditar">Conferir o que já está gravado</button> <span class="muted" style="font-size:12.5px">passa a mesma validação da importação em todos os mapas e relatórios do banco</span></p>
-    ${blocoMapas(pode)}${blocoBaixas(pode)}
+    ${blocoAmarracao()}${blocoMapas(pode)}${blocoBaixas(pode)}
     ${bloco("outros", "3 · Outros relatórios", '<span class="muted">SAC e Triagem AT · para a Assistência</span>', '<p class="cap" style="margin:0">Para a Assistência (próxima etapa): o SAC diz por que a troca nasceu; a Triagem AT diz para onde a peça foi.</p>', ["sac"].map((id) => { const f = FONTES.find((x) => x[0] === id); return cardFonte(f[0], f[1], f[2], f[3], pode); }).join("") + cardTriagem(pode))}
     <div class="solta" id="solta">ou arraste os arquivos aqui (o tipo é reconhecido pelo conteúdo)</div>
     <div id="progresso"></div><div id="base"></div>`;
@@ -1466,8 +1466,54 @@ function telaImportar(root) {
       <p><input id="motD" placeholder="Motivo (ex.: carga de loja)" style="width:min(380px,100%)"> <button class="primary" id="okD">Tirar da pendência</button> <span class="muted" id="msgD"></span></p></div>`,
       (el) => $("#okD", el).onclick = async () => { const cargas = $$("[data-cg]", el).filter((x) => x.checked).map((x) => x.dataset.cg), motivo = $("#motD", el).value.trim();
         if (!motivo) { $("#msgD", el).textContent = "Escreva o motivo."; return; }
-        try { await api("/api/retornos/sem-mapa", { method: "PUT", body: { cargas, motivo } }); fecharPop(); RESUMO = null; carregarResumo(); toast(`${cargas.length} carga(s) fora da pendência de mapa.`); } catch (e) { $("#msgD", el).textContent = e.message; } }); });
+        try { await api("/api/retornos/sem-mapa", { method: "PUT", body: { cargas, motivo } }); fecharPop(); RESUMO = null; AMR = null; carregarResumo(); toast(`${cargas.length} carga(s) fora da pendência de mapa.`); } catch (e) { $("#msgD", el).textContent = e.message; } }); });
+  ligarAmarracao(root);
   if (!RESUMO) carregarResumo(); else if (ABERTA) mostrarBase(ABERTA);
+  if (!AMR || AMR.de !== (D?.periodo?.de || AMR.de) || AMR.ate !== (D?.periodo?.ate || AMR.ate)) carregarAmarracao();
+}
+/* ─── AMARRAÇÃO · FASE 1: Programação de cargas × Mapa × DAI (NF) × Baixa — cada carga em UMA situação, a conta fecha ─── */
+let AMR = null, AMR_SEL = null, AMR_PEND = false;
+async function carregarAmarracao() {
+  if (AMR_PEND) return; AMR_PEND = true;
+  try { const de = D?.periodo?.de || PER.de, ate = D?.periodo?.ate || PER.ate; AMR = await api(`/api/retornos/amarracao?de=${de}&ate=${ate}`);
+    if (VISTA === "importar") { telaImportar($("#root")); ligarDicas($("#root")); } }
+  catch (e) { toast(e.message, true); } finally { AMR_PEND = false; }
+}
+const AMR_ORDEM = ["mapa_sem_nf", "prog_sem_mapa_nf", "baixa_sem_nf", "prog_sem_mapa", "mapa_sem_prog", "nf_sem_saida", "sem_baixa", "falta_importar", "ok"];
+function blocoAmarracao() {
+  if (!AMR) return bloco("amarr", "0 · Amarração · Programação × Mapa × DAI × Baixa", '<span class="muted">carregando…</span>', "", "");
+  const T = AMR.total, S = AMR.sit, n = (k) => AMR.cont[k] || 0;
+  const graves = ["mapa_sem_nf", "prog_sem_mapa_nf", "baixa_sem_nf", "prog_sem_mapa"].reduce((a, k) => a + n(k), 0);
+  const resumo = (graves ? `<span class="pill p-bad">${nf(graves)} carga(s) com erro</span> ` : '<span class="pill p-ok">sem erro grave</span> ')
+    + (AMR.mapa_sem_nf.length ? `<span class="pill p-bad">${nf(AMR.mapa_sem_nf.length)} pedido(s) do mapa sem NF</span> ` : "")
+    + `<span class="muted">de ${nf(T)} cargas · ${dBR(AMR.de)} a ${dBR(AMR.ate)}</span>`;
+  const mk = (v, t) => v ? `<span class="pill p-ok" title="${t}">✓</span>` : `<span class="pill p-bad" title="${t}">✗</span>`;
+  const sel = AMR_SEL && n(AMR_SEL) ? AMR_SEL : AMR_ORDEM.find((k) => n(k) && k !== "ok") || null;
+  const L = sel ? AMR.cargas.filter((x) => x.sit === sel) : [];
+  const kpi = (k) => { const [cor, rot] = S[k]; return `<div class="kpi ${cor === "bad" ? "bad" : cor === "ok" ? "ok" : ""}" data-amr="${k}" style="cursor:pointer${sel === k ? ";outline:2px solid var(--ink)" : ""}" title="${esc(S[k][2])}"><small>${esc(rot)}</small><b>${nf(n(k))}</b><em>${fp(pct(n(k), T))}</em></div>`; };
+  const corpo = `<p class="cap" style="margin:0 0 10px">Toda carga do período cruzada nos quatro relatórios: <b>P</b> = programação de cargas (Carga Embarcada, a transportadora) · <b>M</b> = Mapa de Entregas (o PDF que a operação usa) · <b>D</b> = DAI (tem NF) · <b>B</b> = baixa (KSOMSR02, KINR051, manual ou carga fechada). Cada carga cai em <b>uma</b> situação: a conta fecha em <b>${nf(T)}</b>. Os relatórios são olhados na base inteira (não só no período), e dia sem relatório importado vira "Falta importar", não erro.</p>
+    <div class="kpis"><div class="kpi"><small>Cargas do período</small><b>${nf(T)}</b><em>100%</em></div>${AMR_ORDEM.map(kpi).join("")}</div>
+    ${sel ? `<div class="card" style="margin-top:10px"><div class="cab" style="margin:0 0 6px"><div><h3 style="margin:0">${esc(S[sel][1])} · ${nf(L.length)}</h3><p class="cap" style="margin:2px 0 0">${esc(S[sel][2])}</p></div><button id="amrXls">Exportar Excel (todas as situações)</button></div>
+      <div class="scroll"><table><thead><tr><th>Carga</th><th>Saída</th><th>P</th><th>M</th><th>D</th><th>B</th><th>Tipo</th><th>Rota / local</th><th class="n">Pontos</th><th>Placa · transportadora</th><th>Baixa</th>${sel === "falta_importar" ? "<th>Falta importar</th>" : ""}</tr></thead><tbody>
+      ${L.slice(0, 500).map((x) => `<tr><td><a href="#" data-cgi="${esc(x.carga)}"><b>${esc(x.carga)}</b></a></td><td>${dSem(x.saida)} ${dBR(x.saida)}</td><td>${mk(x.P, "programação")}</td><td>${x.disp && !x.M ? '<span class="pill p-cinza" title="dispensada do mapa">disp.</span>' : mk(x.M, "mapa")}</td><td>${mk(x.D, "DAI / NF")}</td><td>${mk(x.B, "baixa")}</td>
+        <td>${esc(x.tipo)}</td><td>${esc(x.local)}</td><td class="n">${x.pontos ?? ""}</td><td>${esc(x.placa || (x.P ? "veículo não definido" : ""))} ${esc(x.placa ? M?.nomeDe?.(x.placa) || "" : "")}<div class="muted">${esc(String(x.transp || "").replace(/^\d+\s*-\s*/, ""))}</div></td><td>${esc(x.baixa.join(" + "))}</td>${sel === "falta_importar" ? `<td>${esc(x.falta.join(", "))}</td>` : ""}</tr>`).join("")}</tbody></table></div>
+      ${L.length > 500 ? `<p class="cap">Mostrando 500 de ${nf(L.length)} · o Excel leva todas.</p>` : ""}</div>` : ""}
+    <div class="card" style="margin-top:10px"><h3 style="margin:0 0 4px">Pedidos de entrega no mapa sem NF no DAI · ${nf(AMR.mapa_sem_nf.length)}</h3>
+      <p class="cap" style="margin:0 0 6px">O pedido está no Mapa de Entregas (o motorista recebeu para entregar), mas não aparece em nenhuma NF do DAI: saiu sem nota ou a nota foi cancelada depois. Trocas e retiradas não contam.</p>
+      ${AMR.mapa_sem_nf.length ? `<div class="scroll"><table><thead><tr><th>Saída</th><th>Carga</th><th>Seq</th><th>Cliente</th><th>Pedido</th><th>NF no mapa</th><th>Carga no DAI?</th></tr></thead><tbody>
+        ${AMR.mapa_sem_nf.slice(0, 500).map((x) => `<tr><td>${dSem(x.saida)} ${dBR(x.saida)}</td><td><a href="#" data-cgi="${esc(x.carga)}">${esc(x.carga)}</a></td><td>${esc(String(x.seq || "").replace(/^0+/, ""))}</td><td><b>${esc(x.nome)}</b><div class="muted">${esc(x.cli)}</div></td><td>${esc(x.pv)}</td><td>${esc(x.nf || "—")}</td><td>${x.carga_no_dai ? '<span class="pill p-amb">sim · o pedido não</span>' : '<span class="pill p-bad">não</span>'}</td></tr>`).join("")}</tbody></table></div>`
+        : '<div class="ok-c" style="display:block;padding:7px 10px">✓ Todo pedido de entrega dos mapas do período tem NF no DAI.</div>'}</div>`;
+  return bloco("amarr", "0 · Amarração · Programação × Mapa × DAI × Baixa", resumo, corpo, "");
+}
+function ligarAmarracao(root) {
+  $$("[data-amr]", root).forEach((k) => k.onclick = (e) => { e.preventDefault(); AMR_SEL = k.dataset.amr; ABERTO.amarr = true; telaImportar(root); ligarDicas(root); });
+  const x = $("#amrXls", root); if (x) x.onclick = () => { if (!window.XLSX) return toast("O leitor de planilhas não carregou.", true);
+    const S = AMR.sit, sn = (v) => v ? "sim" : "não";
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(AMR.cargas.map((c) => ({ Carga: c.carga, Saída: dBR(c.saida), Situação: S[c.sit][1], "Programação (P)": sn(c.P), "Mapa (M)": c.disp && !c.M ? "dispensada" : sn(c.M), "DAI/NF (D)": sn(c.D), "Baixa (B)": sn(c.B),
+      "Fonte da baixa": c.baixa.join(" + "), Tipo: c.tipo, "Rota/local": c.local, Pontos: c.pontos ?? "", Placa: c.placa, Transportadora: c.transp, "Falta importar": c.falta.join(", ") }))), "Cargas");
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(AMR.mapa_sem_nf.map((p) => ({ Saída: dBR(p.saida), Carga: p.carga, Seq: p.seq, Cliente: p.cli, Nome: p.nome, Pedido: p.pv, "NF no mapa": p.nf, "Carga no DAI": sn(p.carga_no_dai) }))), "Mapa sem NF");
+    XLSX.writeFile(wb, `amarracao_fase1_${AMR.de}_${AMR.ate}.xlsx`); };
 }
 async function carregarResumo() { try { RESUMO = await api("/api/retornos/resumo"); if (VISTA === "importar") telaImportar($("#root")), ligarDicas($("#root")); } catch (e) { toast(e.message, true); } }
 const dhBR = (s) => s ? new Date(s).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
@@ -1488,7 +1534,7 @@ const FASES = [
   [4, "Para onde foi", "Triagem AT · Retornos do CD: o destino de cada peça devolvida (01, RF, troca). O que a triagem não cobrir, a Assistência destina à mão.", ["triagem"]]];
 let MAPA_DIA = "";
 document.addEventListener("click", (e) => { const b = e.target.closest("[data-abre]"); if (b) { e.preventDefault(); FILA = []; popPendente(b.dataset.abre); } });
-const ABERTO = {};   /* blocos abertos (padrão: fechado) */
+const ABERTO = { amarr: true };   /* blocos abertos (padrão: fechado; a amarração abre) */
 const bloco = (id, titulo, resumo, corpo, arquivos) => `<div class="card" style="margin-bottom:14px"><details data-bl="${id}" ${ABERTO[id] ? "open" : ""}><summary style="cursor:pointer;list-style:revert">
     <h2 style="display:inline;margin:0">${titulo}</h2> <span style="margin-left:8px">${resumo}</span></summary><div style="margin-top:10px">${corpo}</div></details>
     ${arquivos ? `<h3 style="margin:14px 0 8px">Arquivos</h3><div class="imp-grid">${arquivos}</div>` : ""}</div>`;
@@ -1514,9 +1560,14 @@ function blocoBaixas(pode) {
   const arquivos = ["bx", "rel"].map((id) => { const f = FONTES.find((x) => x[0] === id); return cardFonte(f[0], f[1], f[2], f[3], pode); }).join("");
   if (!M) return bloco("baixas", "2 · Baixas · KSOMSR02 e Rel. Conf. Retorno Carga", '<span class="muted">carregando…</span>', "", arquivos);
   /* cada carga cai em UMA situação: a conta fecha */
-  const cargas = [...M.porCarga.keys()], sit = { sem: [], ksom: [], auto: [], manual: [], fechada: [] };
-  for (const c of cargas) { if (M.pendCargas.has(c)) sit.sem.push(c); else if ((M.porCarga.get(c) || []).some((e) => e.bx)) sit.ksom.push(c); else if (M.relCargas.has(c)) sit.auto.push(c); else if ((M.porCarga.get(c) || []).some((e) => e.bc)) sit.manual.push(c); else sit.fechada.push(c); }
-  const pend = [...M.pendCargas.values()].filter((c) => M.porCarga.has(c.carga)); const porDia = new Map(); for (const c of pend) { const a = porDia.get(c.data) || []; a.push(c.carga); porDia.set(c.data, a); }
+  /* universo = o mesmo das Cargas pendentes: o que está no DAI + o que saiu na programação (Carga Embarcada) do período sem DAI */
+  const per = D.periodo || {}, uni = new Set(M.porCarga.keys());
+  for (const [c, x] of M.embPorCarga || []) if ((!per.de || (x.data || "") >= per.de) && (!per.ate || (x.data || "") <= per.ate)) uni.add(c);
+  for (const c of M.pendCargas.keys()) uni.add(c);
+  const cargas = [...uni], sit = { sem: [], ksom: [], auto: [], manual: [], fechada: [] };
+  for (const c of cargas) { const es = M.porCarga.get(c) || [];
+    if (M.pendCargas.has(c)) sit.sem.push(c); else if (es.some((e) => e.bx) || (!es.length && M.bxCargas.has(c))) sit.ksom.push(c); else if (M.relCargas.has(c)) sit.auto.push(c); else if (es.some((e) => e.bc)) sit.manual.push(c); else sit.fechada.push(c); }
+  const pend = [...M.pendCargas.values()]; const porDia = new Map(); for (const c of pend) { const a = porDia.get(c.data) || []; a.push(c.carga); porDia.set(c.data, a); }
   const dias = [...porDia].sort((a, b) => a[0].localeCompare(b[0]));
   const resumo = sit.sem.length ? `<span class="pill p-bad">${nf(sit.sem.length)} cargas sem baixa</span> <span class="muted">de ${nf(cargas.length)} · ${dBR(D.periodo.de)} a ${dBR(D.periodo.ate)}</span>` : '<span class="pill p-ok">todas com baixa</span>';
   const nNF = RESUMO?.sem_nf || 0;
@@ -1603,7 +1654,7 @@ async function mostrarBase(id) {
     ["apDe", "apAte"].forEach((i) => $("#" + i, box).onchange = () => { ap.dataset.c = ""; ap.textContent = "Apagar este período"; const [d, n] = conta(); $("#apMsg", box).textContent = `${d} dia(s) · ${nf(n)} linhas`; }); $("#apDe", box).onchange();
     ap.onclick = async () => { const de = $("#apDe", box).value, ate = $("#apAte", box).value; if (!de || !ate || de > ate) return toast("Informe o período.", true); const [d, n] = conta();
       if (ap.dataset.c !== "1") { ap.dataset.c = "1"; ap.textContent = `Confirmar: apagar ${nf(n)} linhas de ${d} dia(s) para sempre`; return; }
-      try { const x = await api(`/api/retornos/periodo/${id}?de=${de}&ate=${ate}`, { method: "DELETE" }); toast(`Apagado do banco: ${nf(x.linhas)} linhas de ${x.dias} dia(s).`); delete BASE[id]; RESUMO = null; await carregar(); await carregarResumo(); } catch (e) { toast(e.message, true); } }; }
+      try { const x = await api(`/api/retornos/periodo/${id}?de=${de}&ate=${ate}`, { method: "DELETE" }); toast(`Apagado do banco: ${nf(x.linhas)} linhas de ${x.dias} dia(s).`); delete BASE[id]; RESUMO = null; AMR = null; await carregar(); await carregarResumo(); } catch (e) { toast(e.message, true); } }; }
   ligarDicas(box); if (!mostrarBase.rolou || mostrarBase.rolou !== id) { mostrarBase.rolou = id; box.scrollIntoView({ behavior: "smooth", block: "start" }); }
 }
 /* barra de envio: fica fixa no alto da tela; verde enchendo enquanto sobe, ✓ ao terminar */
@@ -1681,7 +1732,7 @@ async function importarArquivos(files) {
       const a = FEITO[fonte] || { novas: 0, atualizadas: 0, iguais: 0 }; ["novas", "atualizadas", "iguais"].forEach((k) => a[k] += tot[k]); FEITO[fonte] = a;
     } catch (e) { progressoOk(`${esc(f.name)}: ${esc(e.message)}`, true); }
   }
-  const fim = LAST_OK; if (fim && !fim.erro) progresso(fim.t + " · atualizando as pendências…", 0.98); SEMNF = null; await carregar(); const antes = RESUMO; RESUMO = null; await carregarResumo();
+  const fim = LAST_OK; if (fim && !fim.erro) progresso(fim.t + " · atualizando as pendências…", 0.98); SEMNF = null; AMR = null; await carregar(); const antes = RESUMO; RESUMO = null; await carregarResumo();
   for (const [f, r] of Object.entries(FEITO)) RESULT[f] = { ...r, antes: antes?.[f]?.linhas || 0, depois: RESUMO?.[f]?.linhas || 0 }; for (const k in FEITO) { delete BASE[k]; delete FEITO[k]; }
   if (VISTA === "importar") { telaImportar($("#root")); ligarDicas($("#root")); }
   if (fim) progressoOk(fim.t + (fim.erro ? "" : " · ✓ pendências atualizadas"), fim.erro);
