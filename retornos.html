@@ -386,6 +386,15 @@ function montarPend(ctx) {
   const pendCargas = new Map();
   for (const e of M.envios) if (e.st === "pendente") { let o = pendCargas.get(e.carga); if (!o) { o = { carga: e.carga, data: e.data, placa: e.placa, motNome: e.motNome, envios: [], valor: 0 }; pendCargas.set(e.carga, o); } o.envios.push(e); o.valor += e.valor || 0; if (e.data < o.data) o.data = e.data; }
   for (const o of pendCargas.values()) o.envTodos = M.porCarga.get(o.carga) || [];
+  /* 100% das pendências: a carga que saiu (Entregas do dia / Carga Embarcada) e não tem DAI nem mapa não gera envio,
+     mas continua sem baixa — entra na lista como "sem DAI" até ter baixa (KSOMSR02, KINR051 ou a carga inteira baixada) */
+  const per = D.periodo || {};
+  for (const [c, x] of M.embPorCarga || []) {
+    if (M.porCarga.has(c) || pendCargas.has(c) || ctx.baixadas.has(c) || ctx.bxCargas.has(c) || ctx.relCargas.has(c)) continue;
+    if (per.de && (x.data || "") < per.de) continue; if (per.ate && (x.data || "") > per.ate) continue;
+    const placa = /^0+10$/.test(placaN(x.placa)) ? "" : placaN(x.placa);
+    pendCargas.set(c, { carga: c, data: x.data || "", placa, motNome: placa ? M.nomeDe(placa) : "veículo não definido", envios: [], envTodos: [], valor: 0, semDai: true, emb: x });
+  }
   M.pendCargas = pendCargas; M.baixadas = ctx.baixadas;
 }
 function avaliarTudo() { const ctx = contexto(); for (const e of M.envios) avaliar(e, ctx); montarPend(ctx); montarPecas(); }
@@ -447,6 +456,12 @@ function montarPecas() {
 }
 /* depois de mudar um nome: só o nome ao lado da placa */
 function renomear() { for (const e of M.envios) e.motNome = M.nomeDe(e.placa); for (const o of M.pendCargas.values()) if (o.placa) o.motNome = M.nomeDe(o.placa); }
+/* baixa da carga inteira (carga sem DAI/mapa: não há cliente para baixar um a um) */
+async function baixarCargaInteira(carga, obs) {
+  await api("/api/retornos/baixa", { method: "PUT", body: { carga, obs } });
+  (D.cad.baixas ||= {})[carga] = { por: "você", em: new Date().toISOString(), obs };
+  M.pendCargas.delete(carga); toast(`Carga ${carga} baixada (carga inteira).`); fecharPop(); desenhar();
+}
 
 function montar() {
   const nomeDe = (pl) => (D.cad.nomes || {})[placaN(pl)] || (D.nomes_qualidade || {})[placaN(pl)] || "";
@@ -736,6 +751,17 @@ async function cargaForaDoPeriodo(carga) {
 function popPendente(carga) {
   const o = M.pendCargas.get(carga) || { carga, envTodos: M.envios.filter((e) => e.carga === carga) }; const pode = NIV("retornos") >= 2 || NIV("pendentes") >= 2;
   let cl = clientesDaCarga(carga);
+  if (!cl.length && o.semDai) {
+    const x = o.emb || {};
+    pop(`Carga ${carga}`, `${dBR(o.data)} ${dSem(o.data)} · ${esc(o.placa || "veículo não definido")} · <span class="pill p-bad">sem baixa</span> <span class="pill p-amb">sem DAI e sem mapa</span>`, `
+      <div class="card"><p style="margin:0 0 6px">A carga <b>${esc(carga)}</b> saiu nas <b>Entregas do dia (Carga Embarcada)</b>${x.tipo ? ` · tipo <b>${esc(x.tipo)}</b>` : ""}${x.local ? ` · ${esc(x.local)}` : ""}${x.pontos != null ? ` · <b>${esc(x.pontos)}</b> ponto(s)` : ""}${x.transp ? ` · ${esc(x.transp)}` : ""},
+        mas <b>não está no DAI nem no Mapa de Entregas</b> importados — por isso não há clientes para baixar um a um.</p>
+        <p class="muted" style="margin:0">Para resolver: importe o DAI / o mapa que tenham esta carga, ou, se ela já foi conferida (ex.: transferência para loja), baixe a carga inteira.</p></div>
+      ${pode ? `<div class="card"><label style="display:block;margin-bottom:6px">Observação da baixa <input id="obsBx" placeholder="Ex.: transferência para loja conferida · NF …" style="width:100%"></label>
+        <button class="primary" id="bxInteira">Baixar a carga inteira (sem retorno)</button></div>` : ""}`,
+      (el) => { const b = $("#bxInteira", el); if (b) b.onclick = () => baixarCargaInteira(carga, ($("#obsBx", el).value || "").trim() || "carga sem DAI/mapa baixada inteira").catch((e) => toast(e.message, true)); });
+    return;
+  }
   if (!cl.length) { const f = FORA.get(carga);
     if (!f) { pop(`Carga ${carga}`, "procurando no banco…", '<p class="muted">A carga não está no período do topo: buscando no DAI, nos mapas e no Rel. Conf. Retorno Carga…</p>');
       cargaForaDoPeriodo(carga).then(() => popPendente(carga)).catch((e) => toast(e.message, true)); return; }
@@ -1508,6 +1534,8 @@ function blocoBaixas(pode) {
 /* situação da baixa da carga (mesma regra do bloco 2) */
 function baixaHtml(c) {
   if (!M) return ""; const es = M.porCarga.get(c);
+  if (!es && M.pendCargas.get(c)?.semDai) return `<div class="card" style="padding:10px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b>Baixa:</b> <span class="pill p-bad">sem baixa</span> saiu na Carga Embarcada, mas não está no DAI nem no mapa importados ${NIV("retornos") >= 2 ? `<button class="primary" data-abre="${esc(c)}">Dar baixa</button>` : ""}</div>`;
+  if (!es && M.embPorCarga?.has(c)) return `<div class="card" style="padding:10px 14px"><b>Baixa:</b> <span class="pill p-ok">baixada</span> <span class="muted">carga sem DAI/mapa · ${esc(D.cad.baixas?.[c] ? "carga inteira baixada por " + D.cad.baixas[c].por : "baixa no sistema")}</span></div>`;
   if (!es) return `<div class="card" style="padding:10px 14px"><b>Baixa:</b> <span class="muted">a carga não está no período do topo (${dBR(D.periodo.de)} a ${dBR(D.periodo.ate)})</span></div>`;
   const sem = es.filter((e) => e.st === "pendente").length;
   const sit = M.pendCargas.has(c) ? `<span class="pill p-bad">sem baixa</span> ${sem} de ${es.length} cliente(s) sem baixa — não achou no Rel. Conf. Retorno Carga`
