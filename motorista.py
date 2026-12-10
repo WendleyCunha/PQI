@@ -485,6 +485,19 @@ def motoristas_da_placa(pl: str) -> list:
                    if m.get("ativo", True) and pl in (m.get("placas") or [])], key=lambda x: x["nome"])
 
 
+def nome_motorista(c: dict) -> str:
+    """[v8.17] Quem dirige a carga: quem saiu pelo app → o informado na carga → o cadastrado para a placa (Configurações)."""
+    r = c.get("rua") or {}
+    nome = (r.get("saida") or {}).get("nome") or c.get("motorista") or ""
+    if nome:
+        return nome
+    pl = norm_placa(c.get("placa"))
+    if not pl:
+        return ""
+    ms = motoristas_da_placa(pl)
+    return ms[0]["nome"] if ms else ((qld.placas().get(pl) or {}).get("motorista") or "")
+
+
 def palavra_ligada(mid: Optional[str]) -> bool:
     return bool(mid and (app_cfg()["motoristas"].get(mid) or {}).get("palavra"))
 
@@ -1332,7 +1345,7 @@ def _carga_viva(c: dict, com_palavra: bool) -> dict:
     pos_pub = posicao_atual(c)   # [v6.6] GPS → rede → estimada pelo último cliente atendido
     peds = [{**_ev_pub(c, p, com_palavra), **_distancia_pedido(c, p, pos_pub)} for p in c.get("pedidos") or []]
     simpli = com_simpli(c, peds)
-    mot = (r.get("saida") or {}).get("nome") or c.get("motorista") or ""
+    mot = nome_motorista(c)
     mid = (r.get("saida") or {}).get("mid")
     fase = "chegou" if r.get("chegada") else ("rua" if r.get("saida") or simpli else "aguardando")
     return {"numero": c["numero"], "data_iso": c.get("data_iso"), "placa": c.get("placa"), "transportadora": c.get("transportadora"),
@@ -1625,7 +1638,7 @@ def _dados_cliente(c: dict, p: dict) -> dict:
     """Tudo do cliente para a frota: endereço, nota, peças, retirada, observações do Mapa e o que aconteceu na rua."""
     r = rua(c)
     k = chave_pv(p.get("pv"))
-    return {"carga": c["numero"], "placa": c.get("placa"), "motorista": ((r.get("saida") or {}).get("nome") or c.get("motorista") or ""),
+    return {"carga": c["numero"], "placa": c.get("placa"), "motorista": nome_motorista(c),
             "transportadora": c.get("transportadora"), "palavra": palavra_efetiva(c, k),
             "palavra_original": r["palavras"].get(k, ""), "vizinho": (r["pedidos"].get(k) or {}).get("vizinho"), "link": link_do_pedido(c, p),
             **{x: p.get(x) for x in ("seq", "tipo", "pv", "nf", "serie", "cliente", "nome", "telefone", "endereco", "compl", "bairro", "cidade", "cep",
@@ -1917,7 +1930,7 @@ def rota_desfecho_pqi(numero: str, pv: str, payload: DesfechoPQI, request: Reque
                  + (f" · {payload.motivo}" if payload.motivo else ""))
         rk_gravar(c)
         carga_info = {"carga": c["numero"], "transportadora": transp if pend is not None else "", "placa": c.get("placa"),
-                      "motorista": (rua(c).get("saida") or {}).get("nome") or c.get("motorista") or "",
+                      "motorista": nome_motorista(c),
                       "pedido": p.get("pv"), "cliente": p.get("nome"), "telefone": p.get("telefone"), "bairro": p.get("bairro")}
     oc = None
     if pend is not None:   # [v8.13] a correção pode (ou não) virar pendência no portal da transportadora — fora da trava das cargas
@@ -2046,7 +2059,7 @@ def rota_historico(request: Request, de: str = "", ate: str = "", busca: str = "
                 continue
             tem.add(_n(c.get("numero")))
             r = c.get("rua") or {}
-            mot = (r.get("saida") or {}).get("nome") or c.get("motorista") or ""
+            mot = nome_motorista(c)
             for p in c.get("pedidos") or []:
                 if termo and termo not in norm(" ".join(str(x or "") for x in (c["numero"], c.get("placa"), mot, p.get("pv"), p.get("nome"),
                                                                                  p.get("cliente"), p.get("nf"), p.get("bairro"), p.get("cidade")))):
