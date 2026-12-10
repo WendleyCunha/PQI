@@ -672,7 +672,14 @@ def teste_link_cliente():
     ok(cli.get(f"/api/entrega/{t1}").json()["km_cor"] == "vermelho", "menos de 2 km: vermelho")
     p3 = next(p for p in pq.get("/api/routerking/ao-vivo").json()["cargas"][0]["pedidos"] if p["pv"] == "900003")
     ok(p3["km_cor"] == "vermelho" and p3["km"] < 2, "o Ao vivo mostra o mesmo km com a cor")
-    ok("lat" not in str(cli.get(f"/api/entrega/{t1}").json()), "o cliente vê só o km, não a posição do caminhão")
+    # [v8.21] como no WROUTER: perto (faixa laranja/vermelha) o cliente vê o mapa; com a regra desligada, só o km
+    ok(cli.get(f"/api/entrega/{t1}").json()["mapa"]["motorista"]["lat"] is not None, "perto: o cliente vê o mapa com o motorista")
+    pq.put("/api/routerking/cfg", json={"cliente_mapa": False})
+    ok("lat" not in str(cli.get(f"/api/entrega/{t1}").json()), "regra 'cliente vê o mapa' desligada: só o km")
+    pq.put("/api/routerking/cfg", json={"cliente_mapa": True})
+    mot.post("/api/motorista/gps", json={"lat": -23.550000 - 0.090, "lng": -46.630000, "prec": 10})   # ~10 km
+    ok("lat" not in str(cli.get(f"/api/entrega/{t1}").json()), "longe: o cliente vê só o km, não a posição do caminhão")
+    mot.post("/api/motorista/gps", json={"lat": -23.550000 - 0.012, "lng": -46.630000, "prec": 10})   # volta para ~1,3 km
     mot.post("/api/motorista/gps", json={"lat": -23.560000, "lng": -46.630000, "prec": 900, "fonte": "rede"})
     g = pq.get("/api/routerking/ao-vivo").json()["cargas"][0]
     ok(g["pos"]["fonte"] == "rede" and g["pos"]["aprox"], "GPS desligado: posição pela rede, marcada como aproximada")
