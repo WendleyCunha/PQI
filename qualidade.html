@@ -793,6 +793,7 @@ html.rk .wa-chamar label.f select{flex:1;max-width:460px;padding:7px 10px}
 html.rk .wa-chamar>.cap{font-size:12px;margin:0}
 html.rk .wa-chamar .wa-comp{padding:2px 0 0}
 html.rk .wa-chamar+.rk-tools,html.rk .wa-chamar .rk-tools{padding:2px 0 0}
+.rk-seg-p{padding:3px;margin-right:6px} .rk-seg-p button{padding:6px 14px}
 </style>
 </head>
 <body>
@@ -2858,18 +2859,21 @@ function dataOc(o) {
   if (a.status === "combinada") return `<b>${dataBR(o.data_combinada)}</b><span class="sub" title="Lida do ticket do Concierge">✓ ${esc(a.origem)}</span>`;
   return `<b>${dataBR(o.data_combinada) || "—"}</b>${o.data_sugerida ? '<span class="sub" title="Data do aviso; o cliente ainda não respondeu">sugerida · sem resposta do cliente</span>' : ""}`;
 }
-const CONV = { sel: null, filtro: "abertas", busca: "", timer: null, ch: null, d: null };
+const CONV = { sel: null, filtro: "abertas", busca: "", timer: null, ch: null, d: null, dia: "geral" };   // [v8.16] Geral é o padrão
+const urlConv = () => `${API_RUA}/ao-vivo?data=${CONV.dia === "geral" ? "geral" : CONV.dia}`;
 function pararConversas() { clearInterval(CONV.timer); CONV.timer = null; if (CONV.ch) { CONV.ch.parar(); CONV.ch = null; } }
 function abrirConversa(num, pv) { CONV.sel = `${num}|${pv}`; if (secao === "conversas") selConversa(num, pv); else ir("conversas"); }
 async function rConversas(c) {
   pararConversas();
-  const d = await api(`${API_RUA}/ao-vivo?data=${AV.data}`); CONV.d = d;
+  const d = await api(urlConv()); CONV.d = d;
   c.innerHTML = sec("Conversas com os motoristas", "Motoristas à esquerda, a conversa à direita. Mais de uma pessoa pode entrar na mesma conversa: quem já está tratando aparece em destaque (cor lilás).",
-    `<input type="date" id="cvData" value="${d.data}" style="width:auto;padding:5px 8px">`,
+    `<span class="rk-seg rk-seg-p"><button type="button" id="cvGeral" class="${CONV.dia === "geral" ? "on" : ""}" title="Hoje + toda carga com conversa nos últimos ${7} dias">Geral</button></span>
+     <input type="date" id="cvData" value="${CONV.dia === "geral" ? "" : CONV.dia}" style="width:auto;padding:5px 8px" title="Só um dia">`,
     `<div class="wa${CONV.sel ? " aberta" : ""}" id="wa"><div class="wa-lado"><div class="wa-busca"><input type="search" id="cvB" value="${esc(CONV.busca)}" placeholder="🔎 Motorista, cliente, PV, placa, carga" aria-label="Buscar conversa">
       <div class="wa-chips">${[["abertas", "Abertas"], ["todas", "Com conversa"], ["clientes", "Todos os clientes"]].map(([k, t]) => `<button type="button" class="wa-chip${CONV.filtro === k ? " on" : ""}" data-cvf="${k}">${t}</button>`).join("")}</div></div>
       <div class="wa-lista" id="cvL"></div></div><div class="wa-host" id="cvC"></div></div>`);
-  $("#cvData", c).onchange = e => { AV.data = e.target.value || HOJE; rConversas(c); };
+  $("#cvData", c).onchange = e => { CONV.dia = e.target.value || "geral"; rConversas(c); };
+  $("#cvGeral", c).onclick = () => { CONV.dia = "geral"; rConversas(c); };
   const b = $("#cvB", c); let tb = null; b.oninput = () => { clearTimeout(tb); tb = setTimeout(() => { CONV.busca = b.value; listaConversas(); }, 150); };
   c.querySelectorAll("[data-cvf]").forEach(x => x.onclick = () => { CONV.filtro = x.dataset.cvf; c.querySelectorAll("[data-cvf]").forEach(y => y.classList.toggle("on", y === x)); listaConversas(); });
   listaConversas();
@@ -2878,7 +2882,7 @@ async function rConversas(c) {
   else $("#cvC", c).innerHTML = '<div class="wa-conv"><div class="wa-vazio"><b>💬 Conversas com os motoristas</b>Escolha uma conversa à esquerda. Em “Todos os clientes” você chama o motorista sobre qualquer cliente da carga.</div></div>';
   CONV.timer = setInterval(async () => {
     if (secao !== "conversas" || document.visibilityState !== "visible") return;
-    try { CONV.d = await api(`${API_RUA}/ao-vivo?data=${AV.data}`); listaConversas(); } catch (_) {}
+    try { CONV.d = await api(urlConv()); listaConversas(); } catch (_) {}
   }, 8000);
 }
 // [v8.12] o quadro vai até o fim da tela (a lista e a conversa rolam por dentro; a página não rola)
@@ -2917,7 +2921,7 @@ function selConversa(num, pv) {
   document.querySelectorAll("[data-cv]").forEach(x => x.classList.toggle("sel", x.dataset.cv === CONV.sel));
   if (CONV.ch) CONV.ch.parar();
   CONV.ch = conversaWA($("#cvC"), num, pv, { voltar: () => { if (CONV.ch) CONV.ch.parar(); CONV.ch = null; CONV.sel = null; w.classList.remove("aberta"); listaConversas(); },
-    aoEnviar: async () => { try { CONV.d = await api(`${API_RUA}/ao-vivo?data=${AV.data}`); listaConversas(); } catch (_) {} } });
+    aoEnviar: async () => { try { CONV.d = await api(urlConv()); listaConversas(); } catch (_) {} } });
 }
 
 // ═══ [v6.5] TRANSPORTADORA — placas, motoristas e cargas de cada transportadora; editar a placa e chamar o motorista ═══
