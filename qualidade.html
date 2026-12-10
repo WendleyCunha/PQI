@@ -536,15 +536,15 @@ dialog .q-dlg h3{font-size:22px}
 :root.rk,:root.rk[data-theme="dark"]{
   --paper:#070A12; --sheet:rgba(17,22,36,.72); --ink:#EEF1F8; --ink-2:#B9C1D3; --ink-3:#8790A6;
   --rule:rgba(148,163,184,.16); --rule-2:rgba(148,163,184,.09); --steel:#A5B4FC; --steel-soft:rgba(129,140,248,.14);
-  --amber:#FBBF24; --amber-soft:rgba(251,191,36,.13); --ok:#34D399; --ok-soft:rgba(52,211,153,.13); --bad:#FB7185; --bad-soft:rgba(251,113,133,.13);
+  --amber:#FBBF24; --amber-soft:rgba(251,191,36,.13); --ok:#34D399; --ok-soft:rgba(52,211,153,.13); --bad:#EF4444; --bad-soft:rgba(239,68,68,.13);
   --prog:#22D3EE; --prog-soft:rgba(34,211,238,.13); --block:#C4B5FD; --block-soft:rgba(196,181,253,.13); --idle:#64748B; --idle-soft:rgba(100,116,139,.18);
   --rk-vidro:linear-gradient(145deg,rgba(23,29,47,.82),rgba(12,16,28,.78)); --rk-borda:rgba(148,163,184,.14); --rk-brilho:0 18px 50px -24px rgba(0,0,0,.8);
-  --rk-ouro:linear-gradient(135deg,#F5D06F,#E8B33D 55%,#C98A0B); --rk-neon:linear-gradient(135deg,#22D3EE,#818CF8 60%,#C084FC);
+  --rk-ouro:linear-gradient(135deg,#F5D06F,#E8B33D 55%,#C98A0B); --rk-neon:linear-gradient(135deg,#22D3EE,#818CF8 60%,#8B5CF6);
   color-scheme:dark;
 }
 :root.rk[data-theme="light"]{
   --paper:#EEF1F8; --sheet:rgba(255,255,255,.86); --ink:#111827; --ink-2:#374151; --ink-3:#6B7280; --rule:rgba(15,23,42,.10); --rule-2:rgba(15,23,42,.06);
-  --steel:#4F46E5; --steel-soft:rgba(79,70,229,.10); --ok:#059669; --bad:#E11D48; --amber:#B45309; --prog:#0891B2;
+  --steel:#4F46E5; --steel-soft:rgba(79,70,229,.10); --ok:#059669; --bad:#DC2626; --amber:#B45309; --prog:#0891B2;
   --rk-vidro:linear-gradient(145deg,rgba(255,255,255,.92),rgba(248,250,255,.86)); --rk-borda:rgba(15,23,42,.08); --rk-brilho:0 18px 40px -26px rgba(15,23,42,.35); color-scheme:light;
 }
 html.rk body{font:14.5px/1.55 "Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--paper);min-height:100vh;
@@ -559,7 +559,7 @@ html.rk .side-btn{border-radius:14px;color:var(--ink-3);font-size:11.5px;transit
 html.rk .side-btn:hover{background:rgba(148,163,184,.08);color:var(--ink)}
 html.rk .side-btn.ativo{background:linear-gradient(145deg,rgba(129,140,248,.28),rgba(34,211,238,.16));color:#fff;border-color:rgba(165,180,252,.45);box-shadow:0 0 24px -6px rgba(129,140,248,.7)}
 html.rk[data-theme="light"] .side-btn.ativo{color:#312E81}
-html.rk .side-btn .n{background:#FB7185;box-shadow:0 0 10px #FB7185}
+html.rk .side-btn .n{background:#EF4444;box-shadow:0 0 10px #EF4444}
 html.rk section{background:var(--rk-vidro);border:1px solid var(--rk-borda);border-radius:24px;padding:20px 22px;box-shadow:var(--rk-brilho);backdrop-filter:blur(14px)}
 html.rk section>header h2{font-size:24px;margin:0}
 html.rk .box{background:var(--rk-vidro);border:1px solid var(--rk-borda);border-radius:18px;box-shadow:var(--rk-brilho)}
@@ -623,7 +623,7 @@ html.rk .toasts>*{border-radius:14px!important;backdrop-filter:blur(12px)}
 .rk-barra i{display:block;height:100%;transition:width .6s ease}
 .rk-nums{display:flex;gap:12px;align-items:center;font-size:12.5px;color:var(--ink-2);font-variant-numeric:tabular-nums}
 .rk-nums b{margin-left:auto;font:700 17px "Space Grotesk",sans-serif;color:var(--c)}
-.rk-motivo{font-size:12px;color:#FDA4AF;margin:0}
+.rk-motivo{font-size:12px;color:#FBBF24;margin:0}
 .rk-card-badges{position:absolute;right:12px;bottom:40px;display:flex;gap:4px}
 .rk-badge{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(251,191,36,.16);color:#FBBF24;border:1px solid rgba(251,191,36,.4)}
 .rk-pulse{animation:rkPisca 1.4s ease-in-out infinite} @keyframes rkPisca{50%{opacity:.45}}
@@ -691,7 +691,7 @@ html.rk[data-theme="light"] dialog#dlg.cheia .acts{background:rgba(255,255,255,.
 /* tema claro do RouterKing */
 html.rk[data-theme="light"]{--rk-ouro:linear-gradient(135deg,#FCD34D,#F5B82E 55%,#D97706)}
 html.rk[data-theme="light"] .rk-card,html.rk[data-theme="light"] .rk-tile{box-shadow:0 14px 34px -24px rgba(15,23,42,.35)}
-html.rk[data-theme="light"] .rk-motivo{color:#BE123C}
+html.rk[data-theme="light"] .rk-motivo{color:#B91C1C}
 html.rk[data-theme="light"] .rk-badge{color:#B45309}
 html.rk[data-theme="light"] .rk-fonte{color:#0E7490}
 html.rk[data-theme="light"] .rk-fonte.pqi{color:#B45309}
@@ -717,7 +717,7 @@ html.rk.rk-topo #btPainel{display:none!important}
 html.rk.rk-topo .wrap{padding-bottom:18px}
 html.rk dialog.rk-pop>.pqi-x,html.rk dialog#dlg.cheia>.pqi-x{position:fixed;top:16px;right:20px;z-index:20;width:42px;height:42px;font-size:19px;
   background:rgba(148,163,184,.14);color:var(--ink);border:1px solid var(--rk-borda);backdrop-filter:blur(10px)}
-html.rk dialog.rk-pop>.pqi-x:hover,html.rk dialog#dlg.cheia>.pqi-x:hover{background:#E11D48;color:#fff;border-color:#E11D48}
+html.rk dialog.rk-pop>.pqi-x:hover,html.rk dialog#dlg.cheia>.pqi-x:hover{background:#DC2626;color:#fff;border-color:#DC2626}
 html.rk .rk-pop-cab{padding-right:clamp(80px,7vw,110px)!important}
 html.rk dialog#dlg.cheia .cli-cab{padding-right:clamp(80px,7vw,110px)}
 /* janela do cliente no padrão WROUTER */
@@ -794,6 +794,17 @@ html.rk .wa-chamar>.cap{font-size:12px;margin:0}
 html.rk .wa-chamar .wa-comp{padding:2px 0 0}
 html.rk .wa-chamar+.rk-tools,html.rk .wa-chamar .rk-tools{padding:2px 0 0}
 .rk-seg-p{padding:3px;margin-right:6px} .rk-seg-p button{padding:6px 14px}
+/* [v8.18] ZERO rosa: problema = vermelho só no traço/texto; fundos claros sem tinta vermelha (ficariam rosados) */
+:root.rk,:root.rk[data-theme="dark"]{--bad-soft:rgba(148,163,184,.14)}
+:root.rk[data-theme="light"]{--bad:#DC2626;--bad-soft:rgba(100,116,139,.12)}
+html.rk[data-theme="light"] .rk-card{background:var(--rk-vidro)!important}
+html.rk[data-theme="light"] .rk-tile::after{display:none}
+html.rk[data-theme="light"] .rk-tag,html.rk[data-theme="light"] .rk-mini div{background:rgba(100,116,139,.08)!important}
+html.rk[data-theme="light"] .rk-pop-cab{background:#fff!important}
+html.rk[data-theme="light"] .pill.p-bad{background:rgba(100,116,139,.12);color:#B91C1C}
+html.rk .rk-pop-cab{background:radial-gradient(520px 220px at 0% 0%,rgba(99,102,241,.28),transparent 70%),linear-gradient(160deg,rgba(20,26,42,.98),rgba(12,16,28,.98))!important}
+html.rk[data-theme="light"] .rk-pop-cab{background:radial-gradient(520px 220px at 0% 0%,rgba(99,102,241,.14),transparent 70%),#fff!important}
+html.rk .rk-card{background:linear-gradient(160deg,rgba(99,102,241,.08),transparent 55%),var(--rk-vidro)!important}
 </style>
 </head>
 <body>
@@ -2367,7 +2378,7 @@ function detalheAoVivo(g, pode) {
 
 // ═══ [v8.8] ROUTERKING · AO VIVO NOVO — a base é o Ativo › Cargas do dia (ontem = entregas de hoje · hoje = próxima saída) ═══
 // O app do motorista é a 1ª fonte da verdade; quem tem acesso ao PQI corrige (✎ Corrigir). Cada carga abre um painel largo.
-const CONC_ST = { aguardando: ["Aguardando", "#94A3B8"], atrasada: ["Atrasada", "#F59E0B"], embarcada: ["Embarcada", "#22D3EE"], no_chao: ["No chão", "#FB7185"] };
+const CONC_ST = { aguardando: ["Aguardando", "#94A3B8"], atrasada: ["Atrasada", "#F59E0B"], embarcada: ["Embarcada", "#22D3EE"], no_chao: ["No chão", "#EF4444"] };
 const recarregarAV = () => { if (secao === "aovivo") rAoVivo($("#root")).then(() => { if (AV.pop) abrirCargaRK(AV.pop, true); }); };
 const entregaDe = g => g.data_entrega || g.data_iso || HOJE;
 const grupoDe = g => entregaDe(g) > HOJE ? "proxima" : "hoje";
@@ -2381,7 +2392,7 @@ function anel(v, cor, tam = 132) {
 }
 function corCarga(g) {
   const k = g.cont, conc = (g.conc || {}).status;
-  if (conc === "no_chao") return "#FB7185";
+  if (conc === "no_chao") return "#EF4444";
   if (g.fase === "chegou" || (k.total && !k.pendente)) return k.retorno + k.parcial ? "#F59E0B" : "#34D399";
   if (g.fase === "rua") return "#22D3EE";
   if (conc === "atrasada") return "#F59E0B";
@@ -2389,7 +2400,7 @@ function corCarga(g) {
 }
 function faseRK(g) {
   const conc = (g.conc || {}).status;
-  if (conc === "no_chao") return ["No chão", "#FB7185"];
+  if (conc === "no_chao") return ["No chão", "#EF4444"];
   if (g.fase === "chegou") return ["Voltou ao CD", "#34D399"];
   if (g.fase === "rua") return ["Na rua", "#22D3EE"];
   if (g.cont.total && !g.cont.pendente) return ["Concluída", "#34D399"];
@@ -2402,7 +2413,7 @@ function cardRK(g) {
     <span class="rk-card-top"><span class="rk-placa">${esc(g.placa || "SEM PLACA")}</span><span class="rk-tag" style="--t:${fc}">${ft}</span></span>
     <span class="rk-mot">${esc(g.motorista || "Motorista a definir")}${g.placa_editada ? ' <i title="Placa/motorista ajustados">✎</i>' : ""}</span>
     <span class="rk-sub">Carga ${esc(g.numero)} · ${esc(String(g.transportadora || "").replace(/TRANSPORTADORA|TRANSPORTES|LTDA|EIRELI|\bME\b/gi, "").trim() || "—")}${(g.conc || {}).hora ? " · " + esc(g.conc.hora) : ""}</span>
-    <span class="rk-barra"><i style="width:${pctRK(k.entregue, k.total)}%;background:#34D399"></i><i style="width:${pctRK(k.parcial, k.total)}%;background:#F59E0B"></i><i style="width:${pctRK(k.retorno, k.total)}%;background:#FB7185"></i></span>
+    <span class="rk-barra"><i style="width:${pctRK(k.entregue, k.total)}%;background:#34D399"></i><i style="width:${pctRK(k.parcial, k.total)}%;background:#F59E0B"></i><i style="width:${pctRK(k.retorno, k.total)}%;background:#EF4444"></i></span>
     <span class="rk-nums"><span title="Entregues">✓ ${k.entregue}</span><span title="Retorno / parcial">↩ ${k.retorno + k.parcial}</span><span title="Pendentes">◷ ${k.pendente}</span><b>${pctRK(feitos, k.total)}%</b></span>
     ${(g.conc || {}).motivo ? `<span class="rk-motivo">⚠ ${esc(g.conc.motivo)}</span>` : ""}${g.placa_conferir ? '<span class="rk-motivo" style="color:var(--amber)">🪪 placa nova a conferir</span>' : ""}${chat ? `<span class="rk-card-badges">${chat}${k.liberacoes ? `<span class="rk-badge rk-pulse">🔓 ${k.liberacoes}</span>` : ""}</span>` : ""}
   </button>`;
@@ -2432,7 +2443,7 @@ function desenharRK(c, d, silencioso, x) {
       ${anel(pctRK(ent + ret, tot), "#34D399")}
       <div class="rk-tiles">${tile("Cargas", int(doGrupo.length), `${naRua} na rua`, "#818CF8", "todas")}${tile("Pedidos", int(tot), `${int(pen)} pendente(s)`, "#22D3EE", "aguardando")}
         ${tile("Entregues", int(ent), pctRK(ent, tot) + "% do total", "#34D399", "concluidas")}${tile("Retorno / parcial", int(ret), "voltam ao CD", "#F59E0B", "problemas")}
-        ${tile("No chão", int(noChao), "no Concierge", noChao ? "#FB7185" : "#64748B", "problemas")}${tile("Sem baixa ERP", int(soma("sem_baixa_erp")), "entregues sem lançar", soma("sem_baixa_erp") ? "#FB7185" : "#64748B", "baixa")}</div>
+        ${tile("No chão", int(noChao), "no Concierge", noChao ? "#EF4444" : "#64748B", "problemas")}${tile("Sem baixa ERP", int(soma("sem_baixa_erp")), "entregues sem lançar", soma("sem_baixa_erp") ? "#EF4444" : "#64748B", "baixa")}</div>
     </header>
     ${alertasAV(d, x.chats, x.libs, x.pode)}
     <div class="rk-ferr"><input type="search" id="avBusca" value="${esc(AV.busca)}" placeholder="🔎  Placa, motorista, carga, pedido, cliente, NF, telefone, bairro…">
@@ -2469,12 +2480,12 @@ function abrirCargaRK(num, silencioso) {
         <p>${esc(g.transportadora || "—")}${conc.hora ? " · montada " + esc(conc.hora) : ""}${conc.kg ? " · " + int(conc.kg) + " kg" : ""}${conc.valor ? " · R$ " + int(conc.valor) : ""}${conc.retiradas ? " · " + conc.retiradas + " retirada(s)" : ""}${g.saida ? " · saiu " + hora(g.saida.em) : ""}${g.chegada ? " · voltou " + hora(g.chegada.em) : ""}</p>
         ${conc.motivo ? `<p class="rk-motivo">⚠ ${esc(conc.status_txt || "")}: ${esc(conc.motivo)} — ${esc(conc.motivo_por || "")} ${esc(conc.motivo_em || "")}</p>` : ""}</div>
       <div class="rk-pop-dir">${anel(pctRK(feitos, k.total), "#34D399", 104)}
-        <div class="rk-pop-acts"><span class="rk-tag" style="--t:${fc}">${ft}</span>${conc.status ? `<span class="rk-tag" style="--t:${CONC_ST[conc.status] ? CONC_ST[conc.status][1] : "#94A3B8"}">Concierge: ${esc(conc.status_txt || conc.status)}</span>` : ""}
+        <div class="rk-pop-acts"><span class="rk-tag" style="--t:${fc}">${ft}</span>${conc.status ? `<span class="rk-tag" style="--t:${CONC_ST[conc.status] ? CONC_ST[conc.status][1] : "#94A3B8"}">Concierge: ${esc(conc.status_txt || (CONC_ST[conc.status] || [conc.status])[0])}</span>` : ""}
           ${podeT && g.fase !== "chegou" ? `<button type="button" class="rk-btn" data-tplaca="${esc(g.numero)}|${esc(g.placa)}">🚚 Placa / motorista</button>` : ""}
           ${podeT && g.placa_conferir ? `<button type="button" class="rk-btn fantasma" data-pconf="${esc(g.numero)}">🪪 Conferir placa ${esc(g.placa_conferir.placa)}</button>` : ""}
 </div></div>
     </header>
-    <div class="rk-mini">${[["Pedidos", k.total, "#818CF8"], ["Entregues", k.entregue, "#34D399"], ["Parcial", k.parcial, "#F59E0B"], ["Retorno", k.retorno, "#FB7185"], ["Pendentes", k.pendente, "#94A3B8"], ["Sem baixa ERP", k.sem_baixa_erp, k.sem_baixa_erp ? "#FB7185" : "#64748B"]]
+    <div class="rk-mini">${[["Pedidos", k.total, "#818CF8"], ["Entregues", k.entregue, "#34D399"], ["Parcial", k.parcial, "#F59E0B"], ["Retorno", k.retorno, "#EF4444"], ["Pendentes", k.pendente, "#94A3B8"], ["Sem baixa ERP", k.sem_baixa_erp, k.sem_baixa_erp ? "#EF4444" : "#64748B"]]
       .map(([r, v, cor]) => `<div style="--c:${cor}"><small>${r}</small><b>${v}</b></div>`).join("")}</div>
     ${detalheAoVivo(g, podeT).replace('<div class="box">', '<div class="rk-tabela">')}`;
   corpo.scrollTop = silencioso ? rolagem : 0;
@@ -2484,7 +2495,7 @@ function abrirCargaRK(num, silencioso) {
   ordenaveis(corpo);
 }
 function corrigirEntrega(num, pv, atual) {
-  const O = [["entregue", "✓ Entregue", "#34D399"], ["parcial", "½ Parcial", "#F59E0B"], ["retorno", "↩ Retorno", "#FB7185"], ["pendente", "◷ Pendente (apagar registro)", "#94A3B8"]];
+  const O = [["entregue", "✓ Entregue", "#34D399"], ["parcial", "½ Parcial", "#F59E0B"], ["retorno", "↩ Retorno", "#EF4444"], ["pendente", "◷ Pendente (apagar registro)", "#94A3B8"]];
   abrirDlg(`<h3>Corrigir a entrega · pedido ${esc(pv)}</h3><p class="cap">O app do motorista é a 1ª fonte da verdade. A correção fica registrada no seu nome, com o que estava antes (${esc(atual ? (DESF[atual] || [atual])[0] : "sem registro")}).</p>
     <div class="rk-opcoes">${O.map(([k, r, cor]) => `<label style="--c:${cor}"><input type="radio" name="rkD" value="${k}" ${k === (atual || "pendente") ? "checked" : ""}><span>${r}</span></label>`).join("")}</div>
     <label class="f">Motivo <span class="muted">(obrigatório para retorno e parcial)</span><input id="rkM" maxlength="200" list="rkML"><datalist id="rkML">${(AV.ultimo?.motivos || []).map(m => `<option value="${esc(m)}">`).join("")}</datalist></label>
@@ -2743,7 +2754,7 @@ function ordenaveis(root) {
 // ═══ [v6.5] CONVERSAS estilo WhatsApp — motoristas à esquerda, a conversa à direita ═══
 // Mais de uma pessoa da frota pode abrir a mesma conversa. Quem já está nela (ou quem assumiu o caso) aparece em destaque,
 // com cor diferente na lista: "X já está tratando este caso".
-const CORES_AV = ["#128C7E", "#2B63B0", "#6B46A8", "#C2410C", "#B83232", "#2F7D4F", "#0E7490", "#9D174D"];
+const CORES_AV = ["#128C7E", "#2B63B0", "#6B46A8", "#B45309", "#475569", "#2F7D4F", "#0E7490", "#4F46E5"];
 const iniciais = n => String(n || "?").trim().split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0]).join("").toUpperCase() || "?";
 const corAv = n => CORES_AV[[...String(n || "")].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7) % CORES_AV.length];
 const avatar = (n, on, px) => `<span class="wa-av" style="background:${corAv(n)}${px ? `;width:${px}px;height:${px}px;font-size:${Math.round(px * .36)}px` : ""}" aria-hidden="true">${esc(iniciais(n))}${on ? "<i></i>" : ""}</span>`;

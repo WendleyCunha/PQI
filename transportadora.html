@@ -14,14 +14,14 @@
 :root{
   --paper:#070A12; --sheet:rgba(17,22,36,.78); --ink:#EEF1F8; --ink-2:#B9C1D3; --ink-3:#8790A6; --rule:rgba(148,163,184,.16); --rule-2:rgba(148,163,184,.09);
   --steel:#A5B4FC; --steel-soft:rgba(129,140,248,.14); --amber:#FBBF24; --amber-soft:rgba(251,191,36,.14); --ok:#34D399; --ok-soft:rgba(52,211,153,.14);
-  --bad:#FB7185; --bad-soft:rgba(251,113,133,.14); --gold:#E8B33D; --roxo:#C4B5FD; --roxo-soft:rgba(196,181,253,.14);
-  --vidro:linear-gradient(145deg,rgba(23,29,47,.84),rgba(12,16,28,.8)); --neon:linear-gradient(135deg,#22D3EE,#818CF8 60%,#C084FC);
+  --bad:#EF4444; --bad-soft:rgba(239,68,68,.14); --gold:#E8B33D; --roxo:#C4B5FD; --roxo-soft:rgba(196,181,253,.14);
+  --vidro:linear-gradient(145deg,rgba(23,29,47,.84),rgba(12,16,28,.8)); --neon:linear-gradient(135deg,#22D3EE,#818CF8 60%,#8B5CF6);
   --ouro:linear-gradient(135deg,#F5D06F,#E8B33D 55%,#C98A0B); color-scheme:dark;
 }
 :root[data-theme="light"]{
   --paper:#EEF1F8; --sheet:rgba(255,255,255,.92); --ink:#111827; --ink-2:#374151; --ink-3:#6B7280; --rule:rgba(15,23,42,.12); --rule-2:rgba(15,23,42,.07);
   --steel:#4F46E5; --steel-soft:rgba(79,70,229,.10); --amber:#B45309; --amber-soft:rgba(245,158,11,.14); --ok:#047857; --ok-soft:rgba(16,185,129,.13);
-  --bad:#BE123C; --bad-soft:rgba(244,63,94,.12); --roxo:#6D28D9; --roxo-soft:rgba(139,92,246,.12);
+  --bad:#B91C1C; --bad-soft:rgba(239,68,68,.12); --roxo:#6D28D9; --roxo-soft:rgba(139,92,246,.12);
   --vidro:linear-gradient(145deg,rgba(255,255,255,.95),rgba(248,250,255,.9)); color-scheme:light;
 }
 :root[data-theme="light"] body{background-image:radial-gradient(1000px 560px at 0% -10%,rgba(129,140,248,.20),transparent 60%),radial-gradient(800px 500px at 100% 0%,rgba(34,211,238,.14),transparent 60%)}
@@ -31,6 +31,8 @@
 :root[data-theme="light"] dialog{background:linear-gradient(160deg,#fff,#F5F7FF)}
 :root[data-theme="light"] #toast{background:#111827}
 :root[data-theme="light"] .kpi b{filter:brightness(.8) saturate(1.2)}
+:root{--bad-soft:rgba(148,163,184,.14)} :root[data-theme="light"]{--bad:#DC2626;--bad-soft:rgba(100,116,139,.12)}
+:root[data-theme="light"] .carga{background:var(--vidro)} :root[data-theme="light"] .kpi::after{display:none}
 .lista-placas{position:absolute;left:0;right:0;top:100%;margin-top:4px;z-index:5;max-height:260px;overflow:auto;border-radius:14px;border:1px solid var(--rule);
   background:var(--paper);box-shadow:0 24px 50px -20px #000;display:none}
 .lista-placas.aberta{display:block}
@@ -66,7 +68,7 @@ button.peq{padding:6px 11px;font-size:13px}
 .kpi{position:relative;overflow:hidden;background:var(--vidro);border:1px solid var(--rule);border-radius:18px;padding:14px 16px;--c:#818CF8}
 .kpi::after{content:"";position:absolute;right:-24px;top:-24px;width:80px;height:80px;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--c) 45%,transparent),transparent 70%)}
 .kpi span{font-size:10.5px;color:var(--ink-3);font-weight:700;letter-spacing:.1em;text-transform:uppercase} .kpi b{display:block;font:700 28px "Space Grotesk",sans-serif;color:var(--c);margin-top:6px}
-.kpi.bad{--c:#FB7185} .kpi.ok{--c:#34D399} .kpi.am{--c:#FBBF24} .kpi.ci{--c:#22D3EE}
+.kpi.bad{--c:#EF4444} .kpi.ok{--c:#34D399} .kpi.am{--c:#FBBF24} .kpi.ci{--c:#22D3EE}
 .filtros{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .filtros button{border-radius:999px;padding:6px 13px;font-size:12.5px}
 .filtros button[aria-pressed="true"]{background:rgba(129,140,248,.22);border-color:rgba(165,180,252,.6)}
@@ -75,7 +77,7 @@ button.peq{padding:6px 11px;font-size:13px}
 .p-ok{background:var(--ok-soft);color:var(--ok)} .p-bad{background:var(--bad-soft);color:var(--bad)} .p-roxo{background:var(--roxo-soft);color:var(--roxo)}
 .oc{border:1px solid var(--rule);border-radius:18px;padding:14px 16px;background:var(--vidro);display:grid;gap:7px;position:relative;overflow:hidden}
 .oc::before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:3px;border-radius:0 3px 3px 0;background:#818CF8;box-shadow:0 0 12px #818CF8}
-.oc.notificada::before{background:#FBBF24;box-shadow:0 0 12px #FBBF24} .oc.vencida::before{background:#FB7185;box-shadow:0 0 12px #FB7185}
+.oc.notificada::before{background:#FBBF24;box-shadow:0 0 12px #FBBF24} .oc.vencida::before{background:#EF4444;box-shadow:0 0 12px #EF4444}
 .oc .top{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center}
 .oc .acts{display:flex;gap:6px;flex-wrap:wrap}
 .hist{font-size:13px;color:var(--ink-2);border-top:1px dashed var(--rule);padding-top:6px;display:none}
@@ -186,12 +188,12 @@ function cartaoCarga(c) {
   const tot = c.pedidos.length, k = x => c.pedidos.filter(p => p.desfecho === x).length, feitos = tot - c.pedidos.filter(p => !p.desfecho).length;
   const pc = x => tot ? Math.round(100 * x / tot) : 0, st = CST[(c.conc || {}).status] || ["Aguardando", "p-cinza"];
   const naRua = c.saida || feitos > 0;
-  const cor = (c.conc || {}).status === "no_chao" && !naRua ? "#FB7185" : c.chegada || (tot && feitos === tot) ? "#34D399" : naRua ? "#22D3EE" : "#818CF8";
+  const cor = (c.conc || {}).status === "no_chao" && !naRua ? "#EF4444" : c.chegada || (tot && feitos === tot) ? "#34D399" : naRua ? "#22D3EE" : "#818CF8";
   return `<div class="carga${ABERTAS_C.has(c.numero) ? " aberta" : ""}" id="cg-${esc(c.numero)}" style="--c:${cor}">
     <div class="top"><span class="placa">${esc(c.placa || "SEM PLACA")}</span><span class="pill ${c.chegada || (tot && feitos === tot) ? "p-ok" : naRua ? "p-azul" : st[1]}">${c.chegada ? "Voltou ao CD" : tot && feitos === tot ? "Concluída" : naRua ? "Na rua" : st[0]}</span></div>
     <div class="mot">${esc(c.motorista || "Motorista a definir")}</div>${c.placa_conferir ? '<p class="aviso-placa">🪪 Placa nova — aguardando conferência da King</p>' : ""}
     <div class="cap">Carga ${esc(c.numero)} · entrega ${dataBR(c.data_entrega)}${(c.conc || {}).hora ? " · " + esc(c.conc.hora) : ""}${(c.conc || {}).motivo ? ` · <b style="color:var(--bad)">${esc(c.conc.motivo)}</b>` : ""}</div>
-    <div class="barra"><i style="width:${pc(k("entregue"))}%;background:#34D399"></i><i style="width:${pc(k("parcial"))}%;background:#FBBF24"></i><i style="width:${pc(k("retorno"))}%;background:#FB7185"></i></div>
+    <div class="barra"><i style="width:${pc(k("entregue"))}%;background:#34D399"></i><i style="width:${pc(k("parcial"))}%;background:#FBBF24"></i><i style="width:${pc(k("retorno"))}%;background:#EF4444"></i></div>
     <div class="nums"><span>✓ ${k("entregue")}</span><span>↩ ${k("retorno") + k("parcial")}</span><span>◷ ${tot - feitos}</span><b>${pc(feitos)}%</b></div>
     <div style="display:flex;gap:6px;flex-wrap:wrap">${c.chegada ? "" : `<button type="button" class="pri peq" data-placa="${esc(c.numero)}">✎ Placa e motorista</button>`}<button type="button" class="peq" data-ver="${esc(c.numero)}">📋 ${tot} pedido(s)</button></div>
     <div class="peds">${c.pedidos.map(p => `<div><span><b>${esc(p.nome)}</b><small>Pedido ${esc(p.pv)} · ${esc([p.bairro, p.cidade].filter(Boolean).join(" · "))}</small></span><span>${p.desfecho ? `<span class="pill ${DS[p.desfecho][1]}">${DS[p.desfecho][0]}</span>` : '<span class="pill p-cinza">Pendente</span>'}</span></div>`).join("")}</div></div>`;
