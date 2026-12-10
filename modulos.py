@@ -162,7 +162,7 @@ MODULOS = [
             {"id": "aovivo", "nome": "Ao vivo (entregas na rua)"},
             {"id": "historico", "nome": "Histórico de entregas"},
             {"id": "ocorrencias", "nome": "Ocorrências (combinados com a transportadora)"},   # [v8.6] ocorrencias.py
-            {"id": "motoristas", "nome": "Motoristas e app", "min": 3},
+            {"id": "motoristas", "nome": "Configurações", "min": 3},   # [v8.7] era "Motoristas e app"; ganhou a Raspagem
         ],
     },
     {

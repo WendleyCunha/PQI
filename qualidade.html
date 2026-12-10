@@ -850,7 +850,7 @@ const ICO = {
   motoristas: SV + '<rect x="1" y="6" width="14" height="10" rx="1"/><path d="M15 9h4l3 4v3h-7"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg>',
   cadastros: SV + '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.6 1.6 0 00-1.8-.3 1.6 1.6 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.6 1.6 0 00-1-1.5 1.6 1.6 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.6 1.6 0 00.3-1.8 1.6 1.6 0 00-1.5-1H3a2 2 0 110-4h.1a1.6 1.6 0 001.5-1 1.6 1.6 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.6 1.6 0 001.8.3H9a1.6 1.6 0 001-1.5V3a2 2 0 114 0v.1a1.6 1.6 0 001 1.5 1.6 1.6 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.6 1.6 0 00-.3 1.8V9a1.6 1.6 0 001.5 1H21a2 2 0 110 4h-.1a1.6 1.6 0 00-1.5 1z"/></svg>',
 };
-const SECOES = RK ? [["aovivo", "Ao vivo"], ["conversas", "Conversas"], ["transportadora", "Transportadora"], ["historico", "Histórico de entregas"], ["ocorrencias", "Ocorrências"], ["motoristas", "Motoristas e app"]]
+const SECOES = RK ? [["aovivo", "Ao vivo"], ["conversas", "Conversas"], ["transportadora", "Transportadora"], ["historico", "Histórico de entregas"], ["ocorrencias", "Ocorrências"], ["motoristas", "Configurações"]]
   : ["grp:Operação", ["pcl", "PCL"], ["montagem", "Montagem do palete"], ["conferencia", "Conferência na doca"], ["retorno", "Retorno"],
      "grp:Administrativo", ["painel", "Painel"], ["gap", "GAP"], ["cadastros", "Cadastros"]];
 const MIN_ABA = { montagem: 2, conferencia: 2, retorno: 2, cadastros: 3, motoristas: 3 };
@@ -1954,7 +1954,7 @@ async function rAoVivo(c) {
   desenharAoVivo(c, d);
   AV.timer = setInterval(async () => {
     if (secao !== "aovivo" || document.visibilityState !== "visible" || $("#dlg").open) return;
-    try { const n = await api(`${API_RUA}/ao-vivo?data=${AV.data}`); AV.ultimo = n; desenharAoVivo($("#root"), n, true); } catch (_) {}
+    try { if (RK) await carregarProg(); const n = await api(`${API_RUA}/ao-vivo?data=${AV.data}`); AV.ultimo = n; desenharAoVivo($("#root"), n, true); } catch (_) {}
   }, 20000);
 }
 function desenharAoVivo(c, d, silencioso) {
@@ -1979,6 +1979,7 @@ function desenharAoVivo(c, d, silencioso) {
       ${kpi("Sem baixa no ERP", int(k.sem_baixa_erp), "entregues que o PCL ainda não lançou no Protheus", k.sem_baixa_erp ? "k-bad" : "k-cinza")}
       ${kpi("Retornos informados", int(k.retornos), `${int(k.pecas_a_receber)} peça(s) ainda a receber no CD`, "k-roxo")}
       ${kpi("Liberações sem palavra", int(k.liberacoes), "motorista esperando o PCL", k.liberacoes ? "kpi-destaque" : "k-cinza")}</div>
+    ${RK ? blocoProg() : ""}
     ${(() => { const vs = []; d.cargas.forEach(g => g.pedidos.forEach(p => { if ((p.validar_palavra || {}).status === "pendente") vs.push({ g, p }); }));
       return vs.length ? `<div class="box" style="border-color:var(--bad)"><b>🔑 Entrega feita SEM SINAL — a palavra não conferiu (${vs.length})</b><span class="sub">O motorista entregou sem conexão e a palavra digitada não bateu. Confira com o cliente: valide a entrega ou reabra para o motorista registrar de novo.</span>
         ${vs.map(({ g, p }) => `<div class="q-pend-l" style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">
@@ -2010,6 +2011,7 @@ function desenharAoVivo(c, d, silencioso) {
         '<tr><td colspan="10" class="muted" style="text-align:center;padding:20px">Nenhuma carga nesta situação.</td></tr>'}</tbody></table></div>
     ${sel ? detalheAoVivo(sel, pode) : '<p class="cap">Clique numa carga para ver os pedidos, a palavra, a foto e marcar a baixa no ERP.</p>'}`);
   if (silencioso) window.scrollTo(0, scroll);
+  if (RK) ligarProg();
   $("#avData", c).onchange = e => { AV.data = e.target.value || HOJE; rAoVivo($("#root")); };
   c.querySelectorAll("[data-avf]").forEach(b => b.onclick = () => { AV.filtro = b.dataset.avf; desenharAoVivo(c, d); });
   const ab = $("#avBusca", c); if (ab) {
@@ -2467,7 +2469,7 @@ async function rOcorrencias(c) {
   const r = d.resumo, pd = d.pode_tratar, url = location.origin + d.portal_url;
   const cl = d.coleta || {};
   const coleta = cl.ligada ? `🔄 Coleta do Concierge ligada · última ${horaBR(cl.ultima) || "ainda não rodou"}${cl.erro ? ` · <b style="color:var(--bad)">${esc(cl.erro)}</b>` : cl.resultado ? " · " + esc(cl.resultado) : ""}`
-    : "🔌 Coleta do Concierge desligada (faltam CONCIERGE_EMAIL e CONCIERGE_SENHA no Render). Use “+ Caso solto”.";
+    : "🔌 Coleta do Concierge desligada — configure o usuário de serviço em Configurações › 🔌 Raspagem. Enquanto isso, use “+ Caso solto”.";
   const tabs = abasInternas([["pend", "Pendências", r.abertas], ["dia", "Realinhados do dia", r.realinhados_hoje.length + r.realinhados_amanha.length], ["rank", "Quem mais dá problema", null]], OC.v, "data-ov2");
   const linhaOc = o => `<tr data-oc="${esc(o.id)}" style="cursor:pointer"><td>${ocPill(o)}</td><td>${PVB(o.pedido)}<span class="sub">${o.carga ? "Carga " + esc(o.carga) : "—"}</span></td>
     <td>${esc(o.cliente || "—")}<span class="sub">${esc(o.codigo_cliente || "")}${o.bairro ? " · " + esc(o.bairro) : ""}</span></td><td>${esc(o.transportadora_nome)}</td>
@@ -2555,7 +2557,8 @@ async function rMotoristas(c) {
   const ed = d.pode_editar, url = location.origin + d.app_url;
   const ACESSO = { sem: ["Ainda não entrou", "p-cinza"], inicial: ["Senha inicial — troca no 1º acesso", "p-warn"], propria: ["Senha própria", "p-ok"] };
   const v = VIS.mot || "motoristas";
-  const tabs = abasInternas([["motoristas", "Motoristas", null], ["motivos", "Motivos (chat, retorno e parcial)", null], ["prazo", "⏱ Tempo do atendimento", null], ["cotacao", "📦 Cotação", null]], v, "data-v");
+  const tabs = abasInternas([["motoristas", "Motoristas e app", null], ["motivos", "Motivos (chat, retorno e parcial)", null], ["prazo", "⏱ Tempo do atendimento", null], ["cotacao", "📦 Cotação", null], ["raspagem", "🔌 Raspagem (Concierge · SimpliRoute)", null]], v, "data-v");
+  if (v === "raspagem") return rRaspagem(c, tabs);
   const corpoMot = `<div class="box"><b>App do motorista</b>
       <p class="cap" style="margin:6px 0">Endereço para abrir no celular: <b class="mono" id="mUrl">${esc(url)}</b> <button type="button" class="peq" id="mCopia">Copiar</button></p>
       <p class="cap" style="margin:0">No Chrome do Android, o próprio app oferece <b>Instalar</b> e vira ícone na tela. Login: <b>placa</b> + senha inicial padrão; o app obriga a trocar no primeiro acesso.
@@ -2596,7 +2599,7 @@ async function rMotoristas(c) {
       <b style="display:block;margin-top:10px">Endereços que são sempre COTAÇÃO (transportadoras)</b><span class="sub">"Rua", "Av.", "da/de/do" e acentos não importam. Sem número = qualquer número da rua.</span>
       <div id="cotEnds">${(cfgCot.enderecos || []).map(linhaEnd).join("") || ""}</div>
       ${ed ? `<button type="button" class="peq" id="cotMais">＋ endereço</button><div class="acoes"><button type="button" class="primary" id="cotS">Gravar cotação</button></div>` : ""}</div>`;
-  c.innerHTML = sec("Motoristas e app", "Quem dirige cada placa, a palavra da entrega, a senha de cada placa e o chat com a frota.", "",
+  c.innerHTML = sec("Configurações", "Motoristas e app, motivos, tempo do atendimento, cotação e a raspagem do Concierge/SimpliRoute.", "",
     tabs + (v === "motivos" ? corpoMotivos : v === "prazo" ? corpoPrazo : v === "cotacao" ? corpoCot : corpoMot));
   const cm2 = $("#cotMais", c); if (cm2) cm2.onclick = () => { $("#cotEnds", c).insertAdjacentHTML("beforeend", linhaEnd()); ligarCot(); };
   const ligarCot = () => c.querySelectorAll("[data-cx]").forEach(b => b.onclick = () => b.closest(".av-cot").remove());
@@ -2626,6 +2629,86 @@ async function rMotoristas(c) {
     try { const r = await put(`${API_RUA}/cfg`, { motivos_chat: lst }); $("#cfgMot", c).value = r.motivos_chat.join("\n"); toast("Motivos do chat gravados."); } catch (e) { toast(e.message, true); } };
   const ct = $("#cfgT", c); if (ct) ct.onchange = async () => { try { await put(`${API_RUA}/cfg`, { tentativas: +ct.value }); toast("Salvo."); } catch (e) { toast(e.message, true); } };
   ordenaveis(c);
+}
+
+// ═══ CONFIGURAÇÕES › RASPAGEM [v8.7] — Concierge (Cargas do dia) e SimpliRoute, só leitura ═══
+async function rRaspagem(c, tabs) {
+  const d = await api(`${API_RUA}/raspagem`), ed = d.pode_editar, C = d.concierge, Sr = d.simpliroute;
+  const est = (e, ligada, falta) => !ligada ? `<span class="pill p-cinza">desligada</span>` : falta ? `<span class="pill p-warn">${falta}</span>`
+    : e.rodando ? `<span class="pill p-aco">lendo agora…</span>` : e.erro ? `<span class="pill p-bad">erro</span>` : e.ultima ? `<span class="pill p-ok">funcionando</span>` : `<span class="pill p-cinza">aguardando a 1ª leitura</span>`;
+  const linhaEst = e => `<p class="cap" style="margin:6px 0 0">Última leitura: <b>${horaBR(e.ultima) || "ainda não rodou"}</b>${e.proxima ? ` · próxima ${horaBR(e.proxima)}` : ""}
+      ${e.erro ? `<br><b style="color:var(--bad)">⚠ ${esc(e.erro)}</b>` : e.resultado ? `<br>${esc(e.resultado)}` : ""}</p>`;
+  const dis = ed ? "" : "disabled";
+  c.innerHTML = sec("Configurações", "Raspagem: copia, raspa, cola e fica atualizado — só LEITURA no Concierge e no SimpliRoute.", "", tabs + `
+    <div class="box"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><b>🏬 Concierge — Ativo › Cargas do dia</b>${est(C.estado, C.ligada, !(C.email && C.tem_senha) ? "falta o usuário de serviço" : "")}</div>
+      <p class="cap" style="margin:6px 0">Lê <b>${C.datas.map(x => `carga ${dataBR(x.carga)} → entrega ${dataBR(x.entrega)}`).join(" · ")}</b>. A carga de hoje é a entrega do próximo dia útil; a do dia útil anterior é a entrega de hoje.
+        As cargas “No chão” também viram <b>Ocorrências</b>. Nada é gravado no Concierge.</p>
+      <div class="grid2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px">
+        <label>E-mail do usuário de serviço<input id="rcEmail" value="${esc(C.email || "")}" ${dis} placeholder="servico@kingstarcolchoes.com.br" autocomplete="off"></label>
+        <label>Senha ${C.tem_senha ? `<span class="sub" style="display:inline">(guardada${C.senha_do_render ? " no Render" : ""} — deixe em branco para manter)</span>` : ""}<input id="rcSenha" type="password" ${dis} autocomplete="new-password" placeholder="${C.tem_senha ? "••••••••" : "senha do usuário de serviço"}"></label>
+        <label>Filial<input id="rcFil" value="${esc(C.filial)}" ${dis} class="mono"></label>
+        <label>Raspar a cada (min)<input id="rcMin" type="number" min="5" max="720" value="${C.min_raspar}" ${dis}></label></div>
+      <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="rcLig" ${C.ligada ? "checked" : ""} ${dis} style="width:20px;height:20px"> Raspagem do Concierge ligada</label>
+      ${linhaEst(C.estado)}
+      ${ed ? `<div class="acoes"><button type="button" class="primary" id="rcSalvar">Salvar</button><button type="button" id="rcTestar">Testar login</button><button type="button" id="rcAgora">Raspar agora</button></div>` : ""}</div>
+    <div class="box"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><b>🛰 SimpliRoute — rastreamento (opcional)</b>${est(Sr.estado, Sr.ligada, !Sr.tem_token ? "sem token — fica de fora" : "")}</div>
+      <p class="cap" style="margin:6px 0">Só com um <b>token de API que já exista</b> no SimpliRoute (Configurações › API &amp; Webhooks). O PQI só <b>lê</b> as visitas do dia
+        (entregue, falhou, pendente) — nunca cria, altera ou apaga nada lá. Sem token, o RouterKing segue só com o Concierge.</p>
+      <div class="grid2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px">
+        <label>Token da API ${Sr.tem_token ? `<span class="sub" style="display:inline">(guardado — deixe em branco para manter)</span>` : ""}<input id="rsTok" type="password" ${dis} autocomplete="off" placeholder="${Sr.tem_token ? "••••••••" : "cole o token, se existir"}"></label>
+        <label>Puxar a cada (min)<input id="rsMin" type="number" min="5" max="720" value="${Sr.min_puxar}" ${dis}></label></div>
+      <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="rsLig" ${Sr.ligada ? "checked" : ""} ${dis} style="width:20px;height:20px"> Leitura do SimpliRoute ligada</label>
+      ${linhaEst(Sr.estado)}
+      ${ed ? `<div class="acoes"><button type="button" class="primary" id="rsSalvar">Salvar</button>${Sr.tem_token ? `<button type="button" id="rsTestar">Testar</button><button type="button" id="rsAgora">Puxar agora</button>${`<button type="button" class="peq warn" id="rsApagar">Apagar token</button>`}` : ""}</div>` : ""}</div>
+    <p class="cap">O resultado aparece em <b>Ao vivo › Programação do Concierge</b> (entregas de hoje e as da próxima saída) e nas <b>Ocorrências</b>. ${d.atualizado_em ? `Alterado por ${esc(d.atualizado_por)} em ${horaBR(d.atualizado_em)}.` : ""}</p>`);
+  c.querySelectorAll("[data-v]").forEach(b => b.onclick = () => { VIS.mot = b.dataset.v; rMotoristas(c); });
+  const ac = (id, fn) => { const b = $(id, c); if (b) b.onclick = async () => { b.disabled = true; try { await fn(); } catch (e) { toast(e.message, true); } finally { b.disabled = false; } }; };
+  ac("#rcSalvar", async () => { await put(`${API_RUA}/raspagem`, { concierge: { email: $("#rcEmail", c).value, senha: $("#rcSenha", c).value, filial: $("#rcFil", c).value, min_raspar: +$("#rcMin", c).value, ligada: $("#rcLig", c).checked } }); toast("Concierge salvo."); rRaspagem(c, tabs); });
+  ac("#rcTestar", async () => { const r = await post(`${API_RUA}/raspagem/testar?qual=concierge`, {}); toast(r.msg, !r.ok); });
+  ac("#rcAgora", async () => { toast("Lendo o Concierge…"); const r = await post(`${API_RUA}/raspagem/agora?qual=concierge`, {}); toast(r.msg, !r.ok); rRaspagem(c, tabs); });
+  ac("#rsSalvar", async () => { await put(`${API_RUA}/raspagem`, { simpliroute: { token: $("#rsTok", c).value, min_puxar: +$("#rsMin", c).value, ligada: $("#rsLig", c).checked } }); toast("SimpliRoute salvo."); rRaspagem(c, tabs); });
+  ac("#rsTestar", async () => { const r = await post(`${API_RUA}/raspagem/testar?qual=simpliroute`, {}); toast(r.msg, !r.ok); });
+  ac("#rsAgora", async () => { const r = await post(`${API_RUA}/raspagem/agora?qual=simpliroute`, {}); toast(r.msg, !r.ok); rRaspagem(c, tabs); });
+  ac("#rsApagar", async () => { if (!confirm("Apagar o token do SimpliRoute guardado no PQI? (No SimpliRoute nada muda.)")) return; await put(`${API_RUA}/raspagem`, { simpliroute: { apagar_token: true } }); toast("Token apagado do PQI."); rRaspagem(c, tabs); });
+}
+
+// ═══ AO VIVO › PROGRAMAÇÃO DO CONCIERGE [v8.7] — o que a raspagem trouxe (só leitura) ═══
+const PROG = { entrega: "", d: null, em: 0, aberto: false, sel: null };
+const ST_CONC = { aguardando: ["Aguardando", "p-cinza"], atrasada: ["Atrasada", "p-warn"], embarcada: ["Embarcada", "p-ok"], no_chao: ["No chão", "p-bad"] };
+const ST_SIMPLI = { completed: ["✓ entregue", "p-ok"], partial: ["½ parcial", "p-warn"], failed: ["✕ falhou", "p-bad"], pending: ["pendente", "p-cinza"], canceled: ["cancelada", "p-cinza"] };
+async function carregarProg(forcar) {
+  if (!forcar && PROG.d && Date.now() - PROG.em < 120000) return PROG.d;
+  try { PROG.d = await api(`${API_RUA}/raspagem/programacao${PROG.entrega ? "?entrega=" + PROG.entrega : ""}`); PROG.em = Date.now(); } catch (_) { PROG.d = PROG.d || { erro: true }; }
+  return PROG.d;
+}
+function blocoProg() {
+  const P = PROG.d;
+  if (!P) { carregarProg().then(() => { const el = $("#avProg"); if (el) el.outerHTML = blocoProg(); ligarProg(); }); return `<div id="avProg" class="box"><span class="cap">Programação do Concierge: carregando…</span></div>`; }
+  if (P.erro) return `<div id="avProg"></div>`;
+  const k = P.kpi, hojeEnt = P.entrega === HOJE;
+  const lst = (P.cargas || []).filter(g => !PROG.sel || PROG.sel === g.status || (PROG.sel === "fora" && !g.no_routerking));
+  return `<details id="avProg" class="box" ${PROG.aberto ? "open" : ""} style="margin-top:12px"><summary style="cursor:pointer;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">
+      <b>📋 Programação do Concierge — ${hojeEnt ? "entregas de HOJE" : "entregas de " + dataBR(P.entrega)} <span class="sub" style="display:inline">(cargas de ${dataBR(P.data_carga)})</span></b>
+      <span class="cap">${k.cargas} carga(s) · ${k.pedidos} pedido(s)${k.no_chao ? ` · <b style="color:var(--bad)">${k.no_chao} no chão</b>` : ""}${k.atrasada ? ` · <b style="color:var(--amber)">${k.atrasada} atrasada(s)</b>` : ""} · lido ${P.lida_em ? horaBR(P.lida_em) : "— ainda não raspado"}</span></summary>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0">
+      <button type="button" class="peq ${hojeEnt ? "primary" : ""}" data-pe="${HOJE}">Entregas de hoje</button><button type="button" class="peq ${!hojeEnt ? "primary" : ""}" data-pe="${P.proxima_entrega}">Próxima saída (${dataBR(P.proxima_entrega)})</button>
+      <span style="flex:1"></span>${[["", "Todas", k.cargas], ["aguardando", "Aguardando", k.aguardando], ["atrasada", "Atrasada", k.atrasada], ["embarcada", "Embarcada", k.embarcada], ["no_chao", "No chão", k.no_chao], ["fora", "Fora do RouterKing", k.fora_do_rk]]
+        .map(([id, n, q]) => `<button type="button" class="peq ${(PROG.sel || "") === id ? "primary" : ""}" data-ps="${id}">${n} ${int(q)}</button>`).join("")}</div>
+    ${!P.lida_em ? `<p class="cap">Ainda não há leitura deste dia. Configure em <b>Configurações › 🔌 Raspagem</b>.</p>` : ""}
+    ${lst.map(g => `<details style="border-top:1px solid var(--line);padding:8px 0"><summary style="cursor:pointer;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <b class="mono">Carga ${esc(g.numero)}</b> <span class="pill ${(ST_CONC[g.status] || ["", "p-cinza"])[1]}">${esc((ST_CONC[g.status] || [g.status_txt])[0])}</span>
+        <span class="cap">${esc(g.hora)} · ${esc(g.transportadora)} · <span class="mono">${esc(g.placa)}</span> · ${int(g.n_pedidos)} ped. · ${int(g.n_pontos)} pontos${g.retiradas ? ` · ${g.retiradas} retirada(s)` : ""}</span>
+        ${g.no_routerking ? `<span class="pill p-aco" title="Já está no RouterKing (veio do Mapa)">no RouterKing · ${esc(g.rk_status)}</span>` : `<span class="pill p-warn" title="O Mapa desta carga ainda não foi importado na Qualidade">fora do RouterKing</span>`}
+        ${g.motivo ? `<span class="cap" style="color:var(--bad)">Motivo: ${esc(g.motivo)} — ${esc(g.motivo_por)}, ${esc(g.motivo_em)}</span>` : ""}</summary>
+      <div class="tbl-wrap"><table><thead><tr><th>Seq</th><th>Pedido</th><th>NF</th><th>Cliente</th><th>Telefone</th><th>Bairro · cidade</th>${P.tem_simpli ? "<th>SimpliRoute</th>" : ""}</tr></thead><tbody>
+        ${g.pedidos.map(p => `<tr><td class="mono">${esc(p.seq)}</td><td class="mono">${esc(p.pedido)}</td><td class="mono">${esc(p.nf)}</td><td>${esc(p.cliente)}</td><td class="mono">${esc(p.telefone)}</td><td>${esc([p.bairro, p.cidade].filter(Boolean).join(" · "))}</td>
+          ${P.tem_simpli ? `<td>${p.simpli ? `<span class="pill ${(ST_SIMPLI[p.simpli.status] || ["", "p-cinza"])[1]}">${esc((ST_SIMPLI[p.simpli.status] || [p.simpli.status])[0])}</span>${p.simpli.checkout ? ` <span class="sub" style="display:inline">${esc(String(p.simpli.checkout).slice(11, 16))}</span>` : ""}` : `<span class="sub">—</span>`}</td>` : ""}</tr>`).join("")}</tbody></table></div></details>`).join("") || (P.lida_em ? `<p class="cap">Nenhuma carga neste filtro.</p>` : "")}</details>`;
+}
+function ligarProg() {
+  const el = $("#avProg"); if (!el) return;
+  if (el.tagName === "DETAILS") el.ontoggle = () => { PROG.aberto = el.open; };
+  el.querySelectorAll("[data-pe]").forEach(b => b.onclick = async ev => { ev.preventDefault(); PROG.entrega = b.dataset.pe; PROG.aberto = true; await carregarProg(true); el.outerHTML = blocoProg(); ligarProg(); });
+  el.querySelectorAll("[data-ps]").forEach(b => b.onclick = ev => { ev.preventDefault(); PROG.sel = b.dataset.ps || null; PROG.aberto = true; const e2 = $("#avProg"); e2.outerHTML = blocoProg(); ligarProg(); });
 }
 
 // ═══ PAINEL ═══

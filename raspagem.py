@@ -1,0 +1,472 @@
+"""
+raspagem.py — ROUTERKING · CONFIGURAÇÕES › RASPAGEM  [v8.7]
+
+Copia, raspa, cola e fica atualizado — SÓ LEITURA nas duas pontas.
+
+  CONCIERGE (portal.kingstarcolchoes.com.br › Operação › Cargas do dia)
+    · Login com o usuário de serviço (e-mail + senha guardados aqui, ou CONCIERGE_EMAIL/CONCIERGE_SENHA no Render).
+    · A cada N minutos (padrão 30) lê a página de cada dia e guarda a PROGRAMAÇÃO: carga, status
+      (Aguardando · Atrasada · Embarcada · No chão + motivo), transportadora, placa, pedidos, NF, cliente,
+      telefone, bairro/cidade.
+    · Regra do Concierge: a carga com data de HOJE é entrega do próximo dia útil (amanhã ou segunda);
+      a carga do dia útil ANTERIOR é a entrega de HOJE. Lemos as duas.
+    · A mesma leitura alimenta as Ocorrências (carga "No chão" → reentrega), sem um 2º login.
+    · Nunca grava nada no Concierge (só GET depois do login).
+
+  SIMPLIROUTE (opcional — só se houver um token de API já existente)
+    · A cada N minutos (padrão 10) lê as visitas do dia pela API oficial (GET /v1/routes/visits/paginated/).
+    · NUNCA cria, altera ou apaga nada no SimpliRoute: só GET. Sem token, fica de fora.
+
+  NO ROUTERKING
+    · Ao vivo ganha o bloco "Programação do Concierge" (entregas de hoje e as da próxima saída), com o status
+      da carga no Concierge, se ela já está no RouterKing (veio do Mapa) e o status da visita no SimpliRoute.
+    · NADA do que vem daqui sobrescreve as cargas da Qualidade/RouterKing: o Mapa continua sendo a fonte da verdade.
+
+Firestore (gasta pouco do plano grátis)
+  qld_cadastros/rk_raspagem      configuração (senha e token ficam só no servidor — a tela nunca recebe)
+  rk_programacao/<AAAA-MM-DD>    o que foi lido do Concierge naquele dia (substituído a cada leitura)
+  rk_simpliroute/<AAAA-MM-DD>    visitas lidas do SimpliRoute (substituído a cada leitura)
+"""
+import http.cookiejar
+import json
+import os
+import re
+import threading
+import time
+import urllib.parse
+import urllib.request
+from datetime import date, datetime, timedelta
+from typing import Optional
+
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel
+
+import qualidade as qld
+
+MODULO_RK = "routerking"
+ABA = "motoristas"           # a aba "Motoristas e app" virou "Configurações" (mesmo id: as permissões continuam valendo)
+DOC_CFG = "rk_raspagem"
+COL_PROG = "rk_programacao"
+COL_SIMPLI = "rk_simpliroute"
+SIMPLI_API = (os.environ.get("SIMPLIROUTE_API") or "https://api.simpliroute.com").rstrip("/")
+
+CFG_PADRAO = {
+    "concierge": {"ligada": True, "url": "https://portal.kingstarcolchoes.com.br", "email": "", "senha": "", "filial": "01",
+                  "min_raspar": 30},
+    "simpliroute": {"ligada": True, "token": "", "min_puxar": 10},
+}
+ESTADO: dict = {"concierge": {"rodando": False, "ultima": "", "resultado": "", "erro": "", "proxima": ""},
+                "simpliroute": {"rodando": False, "ultima": "", "resultado": "", "erro": "", "proxima": ""}}
+MEM: dict = {"cfg": None, "prog": {}, "simpli": {}}
+TRAVA = threading.RLock()
+_ACORDA = {"concierge": threading.Event(), "simpliroute": threading.Event()}
+_LACOS = {"ligados": False}
+
+api = APIRouter(prefix="/api/routerking/raspagem")
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# Persistência (trocável nos testes)
+# ══════════════════════════════════════════════════════════════════════════
+def _fs_get(col: str, doc_id: str) -> Optional[dict]:
+    return qld._fs_get(col, doc_id)
+
+
+def _fs_set(col: str, doc_id: str, dados: dict) -> None:
+    qld._fs_set(col, doc_id, dados)
+
+
+def agora() -> str:
+    return datetime.now().isoformat(timespec="seconds")
+
+
+def hoje() -> str:
+    return datetime.now().strftime("%Y-%m-%d")
+
+
+def cfg() -> dict:
+    if MEM["cfg"] is None:
+        d = _fs_get(qld.COL_CAD, DOC_CFG) or {}
+        MEM["cfg"] = {k: {**v, **(d.get(k) or {})} for k, v in json.loads(json.dumps(CFG_PADRAO)).items()}
+        MEM["cfg"]["atualizado_em"], MEM["cfg"]["atualizado_por"] = d.get("atualizado_em", ""), d.get("atualizado_por", "")
+    return MEM["cfg"]
+
+
+def _salvar_cfg(por: str) -> None:
+    c = cfg()
+    c["atualizado_em"], c["atualizado_por"] = agora(), por
+    _fs_set(qld.COL_CAD, DOC_CFG, c)
+
+
+def credenciais() -> tuple:
+    """E-mail e senha do usuário de serviço: o que foi salvo nas Configurações; senão, o do Render."""
+    c = cfg()["concierge"]
+    return (c.get("email") or os.environ.get("CONCIERGE_EMAIL", "")).strip(), c.get("senha") or os.environ.get("CONCIERGE_SENHA", "")
+
+
+def url_concierge() -> str:
+    return (cfg()["concierge"].get("url") or os.environ.get("CONCIERGE_URL") or CFG_PADRAO["concierge"]["url"]).rstrip("/")
+
+
+def token_simpli() -> str:
+    return (cfg()["simpliroute"].get("token") or os.environ.get("SIMPLIROUTE_TOKEN", "")).strip()
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# Datas: carga de hoje = entrega do próximo dia útil; carga do dia útil anterior = entrega de hoje
+# ══════════════════════════════════════════════════════════════════════════
+def dia_util_anterior(iso: str) -> str:
+    d = date.fromisoformat(iso) - timedelta(days=1)
+    while d.weekday() >= 5:
+        d -= timedelta(days=1)
+    return d.isoformat()
+
+
+def dia_util_seguinte(iso: str) -> str:
+    d = date.fromisoformat(iso) + timedelta(days=1)
+    while d.weekday() >= 5:
+        d += timedelta(days=1)
+    return d.isoformat()
+
+
+def datas_para_ler(dia: Optional[str] = None) -> list:
+    """Datas de CARGA no Concierge que interessam hoje: a de hoje (próxima saída) e a do dia útil anterior (na rua hoje)."""
+    dia = dia or hoje()
+    return [dia_util_anterior(dia), dia]
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# CONCIERGE — leitura da página Cargas do dia
+# ══════════════════════════════════════════════════════════════════════════
+def _txt(h: str) -> str:
+    import html as _h
+    return re.sub(r"\s+", " ", _h.unescape(re.sub(r"<[^>]+>", " ", h or ""))).strip()
+
+
+def _num(s) -> float:
+    s = re.sub(r"[^\d,.-]", "", str(s or "")).replace(".", "").replace(",", ".")
+    try:
+        return float(s)
+    except ValueError:
+        return 0.0
+
+
+STATUS_CONC = {"AGUARDANDO": "aguardando", "ATRASADA": "atrasada", "EMBARCADA": "embarcada", "NO CHAO": "no_chao"}
+
+
+def ler_programacao(pagina: str, data_iso: str) -> list:
+    """HTML de /operacao/cargas?data=… → lista de cargas com os pedidos (tudo o que a página mostra)."""
+    cargas = []
+    for b in re.split(r'(?=<div class="card" id="carga-)', pagina or ""):
+        m = re.match(r'<div class="card" id="carga-(\d+)"', b)
+        if not m:
+            continue
+        st = re.search(r'<span class="badge[^"]*">([^<]+)</span>', b)
+        status_txt = _txt(st.group(1)) if st else ""
+        mutos = [_txt(x) for x in re.findall(r'<span class="muted">(.*?)</span>', b, re.S)]
+        cab = [x.strip() for x in (mutos[0].split("·") if mutos else [])]
+        res = mutos[1] if len(mutos) > 1 else ""
+        mot = re.search(r"Motivo:\s*(.*?)\s+—\s+(.*?),\s*(\d{2}/\d{2}\s+\d{2}:\d{2})", _txt(b))
+        ret = re.search(r"(\d+)\s+retirada", _txt(b))
+        peds = []
+        for linha in re.findall(r"<tr>\s*<td>(.*?)</tr>", b, re.S):
+            cels = [_txt(x) for x in re.findall(r"<td[^>]*>(.*?)</td>", "<td>" + linha, re.S)]
+            if len(cels) < 6 or not re.fullmatch(r"\d{4,8}", cels[1]):
+                continue
+            bc = [x.strip() for x in cels[5].split("·")]
+            peds.append({"seq": cels[0], "pedido": cels[1], "nf": cels[2], "cliente": cels[3], "telefone": cels[4],
+                         "bairro": bc[0] if bc else "", "cidade": bc[1] if len(bc) > 1 else ""})
+        cargas.append({
+            "numero": m.group(1), "data_carga": data_iso, "data_entrega": dia_util_seguinte(data_iso),
+            "status": STATUS_CONC.get(qld.sem(status_txt), qld.sem(status_txt).lower() or "aguardando"), "status_txt": status_txt,
+            "hora": cab[0] if cab else "", "transportadora": cab[1] if len(cab) > 1 else "", "placa": qld.norm_placa(cab[2]) if len(cab) > 2 else "",
+            "n_pedidos": int(_num((re.search(r"(\d+)\s+pedidos?", res) or [0, 0])[1])) if res else len(peds),
+            "n_pontos": int(_num((re.search(r"(\d+)\s+pontos?", res) or [0, 0])[1])) if res else 0,
+            "kg": _num((re.search(r"([\d.,]+)\s*kg", res) or [0, "0"])[1]) if res else 0,
+            "valor": _num((re.search(r"R\$\s*([\d.,]+)", res) or [0, "0"])[1]) if res else 0,
+            "retiradas": int(ret.group(1)) if ret else 0,
+            "motivo": mot.group(1) if mot else "", "motivo_por": mot.group(2) if mot else "", "motivo_em": mot.group(3) if mot else "",
+            "pedidos": peds})
+    return cargas
+
+
+def sessao_concierge():
+    email, senha = credenciais()
+    if not (email and senha):
+        raise RuntimeError("faltam o e-mail e a senha do usuário de serviço do Concierge")
+    jar = http.cookiejar.CookieJar()
+    op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+    op.addheaders = [("User-Agent", "PQI-RouterKing/raspagem (somente leitura)")]
+    base = url_concierge()
+    pagina = op.open(f"{base}/operacao/login", timeout=20).read().decode("utf-8", "replace")
+    tok = re.search(r'name="_token"\s+value="([^"]+)"', pagina)
+    corpo = urllib.parse.urlencode({"_token": tok.group(1) if tok else "", "email": email, "senha": senha}).encode()
+    r = op.open(f"{base}/operacao/login/senha", data=corpo, timeout=20)
+    if "/operacao/login" in r.geturl():
+        raise RuntimeError("o Concierge recusou o login do usuário de serviço (confira e-mail e senha)")
+    return op
+
+
+def ler_dia(op, data_iso: str) -> tuple:
+    filial = urllib.parse.quote(str(cfg()["concierge"].get("filial") or "01"))
+    r = op.open(f"{url_concierge()}/operacao/cargas?data={data_iso}&filial={filial}", timeout=30)
+    if "/operacao/login" in r.geturl():
+        raise RuntimeError("a sessão do Concierge caiu no meio da leitura")
+    pagina = r.read().decode("utf-8", "replace")
+    return pagina, ler_programacao(pagina, data_iso)
+
+
+def raspar_concierge(datas: Optional[list] = None, por: str = "Raspagem automática") -> dict:
+    """Login → lê cada dia → guarda a programação → alimenta as Ocorrências (No chão). Só leitura no Concierge."""
+    import ocorrencias as oco
+    op = sessao_concierge()
+    datas = datas or datas_para_ler()
+    tot = {"dias": [], "cargas": 0, "pedidos": 0, "no_chao": 0, "ocorrencias_novas": 0}
+    casos = []
+    for d in datas:
+        pagina, cargas = ler_dia(op, d)
+        doc = {"data_carga": d, "data_entrega": dia_util_seguinte(d), "lida_em": agora(), "por": por, "cargas": cargas}
+        _fs_set(COL_PROG, d, doc)
+        MEM["prog"][d] = doc
+        casos += oco.ler_cargas_html(pagina, d)
+        tot["dias"].append(d)
+        tot["cargas"] += len(cargas)
+        tot["pedidos"] += sum(len(c["pedidos"]) for c in cargas)
+        tot["no_chao"] += sum(1 for c in cargas if c["status"] == "no_chao")
+    if casos:
+        r = oco.receber_casos(casos, "Coleta do Concierge")
+        tot["ocorrencias_novas"] = r.get("criadas", 0)
+    return tot
+
+
+def programacao(data_carga: str) -> Optional[dict]:
+    if data_carga not in MEM["prog"]:
+        MEM["prog"][data_carga] = _fs_get(COL_PROG, data_carga)
+    return MEM["prog"][data_carga]
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# SIMPLIROUTE — só GET pela API oficial (sem token, fica de fora)
+# ══════════════════════════════════════════════════════════════════════════
+def _simpli_get(caminho: str, token: str) -> dict:
+    req = urllib.request.Request(caminho if caminho.startswith("http") else SIMPLI_API + caminho, method="GET",
+                                 headers={"Authorization": f"Token {token}", "Accept": "application/json",
+                                          "User-Agent": "PQI-RouterKing/leitura"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.loads(r.read().decode("utf-8") or "{}")
+
+
+def _chaves_visita(v: dict) -> set:
+    """Pedido / NF que a visita carrega (reference, title, notas) → para casar com o Concierge."""
+    alvo = " ".join(str(v.get(k) or "") for k in ("reference", "title", "notes", "contact_name"))
+    return {qld.num_chave(x) for x in re.findall(r"\d{5,9}", alvo)}
+
+
+def puxar_simpli(dia: Optional[str] = None) -> dict:
+    tok = token_simpli()
+    if not tok:
+        raise RuntimeError("sem token da API do SimpliRoute — fica de fora")
+    dia = dia or hoje()
+    url = f"/v1/routes/visits/paginated/?planned_date={dia}&page_size=500"
+    visitas, paginas = [], 0
+    while url and paginas < 20:
+        j = _simpli_get(url, tok)
+        visitas += j.get("results") or []
+        url, paginas = j.get("next"), paginas + 1
+    enx = [{"id": v.get("id"), "reference": str(v.get("reference") or ""), "title": str(v.get("title") or ""),
+            "status": str(v.get("status") or ""), "checkout_time": v.get("checkout_time") or "", "vehicle": v.get("vehicle"),
+            "address": str(v.get("address") or "")[:200], "lat": v.get("latitude"), "lng": v.get("longitude"),
+            "chaves": sorted(_chaves_visita(v))} for v in visitas]
+    doc = {"dia": dia, "lida_em": agora(), "visitas": enx}
+    _fs_set(COL_SIMPLI, dia, doc)
+    MEM["simpli"][dia] = doc
+    cont: dict = {}
+    for v in enx:
+        cont[v["status"]] = cont.get(v["status"], 0) + 1
+    return {"dia": dia, "visitas": len(enx), "por_status": cont}
+
+
+def simpli_do_dia(dia: str) -> dict:
+    if dia not in MEM["simpli"]:
+        MEM["simpli"][dia] = _fs_get(COL_SIMPLI, dia)
+    doc = MEM["simpli"][dia] or {}
+    idx = {}
+    for v in doc.get("visitas") or []:
+        for k in v.get("chaves") or []:
+            idx[k] = v
+    return {"lida_em": doc.get("lida_em", ""), "idx": idx}
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# Laços automáticos (Concierge a cada 30 min · SimpliRoute a cada 10 min — ajustáveis)
+# ══════════════════════════════════════════════════════════════════════════
+def _rodar(qual: str) -> None:
+    est = ESTADO[qual]
+    est["rodando"] = True
+    try:
+        if qual == "concierge":
+            r = raspar_concierge()
+            est.update(resultado=f"{r['cargas']} carga(s) · {r['pedidos']} pedido(s) · {r['no_chao']} no chão · "
+                                 f"{r['ocorrencias_novas']} ocorrência(s) nova(s)", erro="")
+        else:
+            r = puxar_simpli()
+            est.update(resultado=f"{r['visitas']} visita(s) · " + ", ".join(f"{k or '—'} {n}" for k, n in r["por_status"].items()), erro="")
+    except Exception as e:   # nunca derruba o PQI; o erro aparece em Configurações
+        est["erro"] = f"{str(e)[:240]}" if isinstance(e, RuntimeError) else f"{e.__class__.__name__}: {str(e)[:200]}"
+    finally:
+        est["ultima"], est["rodando"] = agora(), False
+
+
+def _pode(qual: str) -> bool:
+    c = cfg()[qual]
+    if not c.get("ligada"):
+        return False
+    return all(credenciais()) if qual == "concierge" else bool(token_simpli())
+
+
+def _laco(qual: str, chave_min: str) -> None:
+    time.sleep(20)   # deixa o PQI subir primeiro
+    while True:
+        minutos = max(5, int(cfg()[qual].get(chave_min) or CFG_PADRAO[qual][chave_min]))
+        if _pode(qual):
+            _rodar(qual)
+        ESTADO[qual]["proxima"] = (datetime.now() + timedelta(minutes=minutos)).isoformat(timespec="seconds")
+        _ACORDA[qual].wait(minutos * 60)
+        _ACORDA[qual].clear()
+
+
+def iniciar() -> None:
+    if _LACOS["ligados"] or os.environ.get("RK_RASPAGEM_DESLIGADA"):
+        return
+    _LACOS["ligados"] = True
+    threading.Thread(target=_laco, args=("concierge", "min_raspar"), daemon=True, name="rk-raspagem-concierge").start()
+    threading.Thread(target=_laco, args=("simpliroute", "min_puxar"), daemon=True, name="rk-raspagem-simpli").start()
+
+
+def ligar(app) -> None:
+    app.include_router(api)
+    iniciar()
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# Rotas — aba Configurações do RouterKing (id "motoristas")
+# ══════════════════════════════════════════════════════════════════════════
+def exigir(request: Request, minimo: int, acao: str) -> None:
+    qld.exigir_mod(request, MODULO_RK, [ABA], minimo, acao)
+
+
+def publica() -> dict:
+    c = cfg()
+    email, senha = credenciais()
+    return {"concierge": {"ligada": c["concierge"].get("ligada", True), "url": url_concierge(), "email": email, "tem_senha": bool(senha),
+                          "senha_do_render": bool(not c["concierge"].get("senha") and os.environ.get("CONCIERGE_SENHA")),
+                          "filial": c["concierge"].get("filial") or "01", "min_raspar": int(c["concierge"].get("min_raspar") or 30),
+                          "estado": ESTADO["concierge"], "datas": [{"carga": d, "entrega": dia_util_seguinte(d)} for d in datas_para_ler()]},
+            "simpliroute": {"ligada": c["simpliroute"].get("ligada", True), "tem_token": bool(token_simpli()),
+                            "min_puxar": int(c["simpliroute"].get("min_puxar") or 10), "estado": ESTADO["simpliroute"]},
+            "atualizado_em": c.get("atualizado_em", ""), "atualizado_por": c.get("atualizado_por", "")}
+
+
+@api.get("")
+def rota_ver(request: Request):
+    exigir(request, 1, "Ver as configurações de raspagem")
+    return {**publica(), "pode_editar": qld.nivel(request, ABA, MODULO_RK) >= 3}
+
+
+class CfgIn(BaseModel):
+    concierge: Optional[dict] = None
+    simpliroute: Optional[dict] = None
+
+
+@api.put("")
+def rota_salvar(payload: CfgIn, request: Request):
+    exigir(request, 3, "Alterar a raspagem")
+    q = qld.quem(request)
+    with TRAVA:
+        c = cfg()
+        if payload.concierge is not None:
+            p = payload.concierge
+            cc = c["concierge"]
+            if "ligada" in p:
+                cc["ligada"] = bool(p["ligada"])
+            if "email" in p:
+                cc["email"] = str(p["email"] or "").strip()[:120]
+            if p.get("senha"):                      # vazio = mantém a senha atual (a tela nunca recebe a senha)
+                cc["senha"] = str(p["senha"])[:200]
+            if p.get("apagar_senha"):
+                cc["senha"] = ""
+            if "filial" in p:
+                cc["filial"] = re.sub(r"\D", "", str(p["filial"] or ""))[:4] or "01"
+            if "min_raspar" in p:
+                cc["min_raspar"] = max(5, min(int(p["min_raspar"] or 30), 720))
+        if payload.simpliroute is not None:
+            p = payload.simpliroute
+            cs = c["simpliroute"]
+            if "ligada" in p:
+                cs["ligada"] = bool(p["ligada"])
+            if p.get("token"):
+                cs["token"] = str(p["token"]).strip()[:200]
+            if p.get("apagar_token"):
+                cs["token"] = ""
+            if "min_puxar" in p:
+                cs["min_puxar"] = max(5, min(int(p["min_puxar"] or 10), 720))
+        _salvar_cfg(q["por"])
+    for ev in _ACORDA.values():   # vale na hora: o laço recalcula o intervalo
+        ev.set()
+    return {"ok": True, **publica()}
+
+
+@api.post("/testar")
+def rota_testar(request: Request, qual: str = "concierge"):
+    exigir(request, 3, "Testar a raspagem")
+    try:
+        if qual == "simpliroute":
+            if not token_simpli():
+                raise RuntimeError("sem token — o SimpliRoute fica de fora")
+            j = _simpli_get("/v1/accounts/me/", token_simpli())
+            return {"ok": True, "msg": f"SimpliRoute respondeu (conta {j.get('account', {}).get('name') or j.get('username') or 'ok'}). Só leitura."}
+        op = sessao_concierge()
+        _, cargas = ler_dia(op, hoje())
+        return {"ok": True, "msg": f"Login no Concierge OK. Hoje: {len(cargas)} carga(s), {sum(len(c['pedidos']) for c in cargas)} pedido(s)."}
+    except Exception as e:
+        return {"ok": False, "msg": str(e)[:300] if isinstance(e, RuntimeError) else f"{e.__class__.__name__}: {str(e)[:200]}"}
+
+
+@api.post("/agora")
+def rota_agora(request: Request, qual: str = "concierge"):
+    exigir(request, 3, "Puxar agora")
+    if qual not in ESTADO:
+        raise HTTPException(400, "Fonte inválida.")
+    if ESTADO[qual]["rodando"]:
+        return {"ok": True, "msg": "Já está lendo — espere um instante.", **publica()}
+    _rodar(qual)
+    return {"ok": not ESTADO[qual]["erro"], "msg": ESTADO[qual]["erro"] or ESTADO[qual]["resultado"], **publica()}
+
+
+@api.get("/programacao")
+def rota_programacao(request: Request, entrega: str = ""):
+    """Programação do Concierge para um dia de ENTREGA (padrão: hoje) + o que já está no RouterKing + SimpliRoute."""
+    qld.exigir_mod(request, MODULO_RK, ["aovivo"], 1, "Ver a programação do Concierge")
+    entrega = qld.iso_ok(entrega, hoje())
+    d_carga = dia_util_anterior(entrega)
+    doc = programacao(d_carga) or {}
+    with qld.TRAVA:
+        qld._carregar()
+        no_rk = {str(k).lstrip("0"): c for k, c in qld.CARGAS.items()}
+    sim = simpli_do_dia(entrega)
+    cargas = []
+    for c in doc.get("cargas") or []:
+        rk = no_rk.get(str(c["numero"]).lstrip("0"))
+        peds = []
+        for p in c.get("pedidos") or []:
+            v = sim["idx"].get(qld.num_chave(p["pedido"])) or sim["idx"].get(qld.num_chave(str(p.get("nf", "")).split("/")[0]))
+            peds.append({**p, "simpli": {"status": v["status"], "checkout": v["checkout_time"]} if v else None})
+        cargas.append({**{k: v for k, v in c.items() if k != "pedidos"}, "pedidos": peds,
+                       "no_routerking": bool(rk), "rk_status": (rk or {}).get("status", ""),
+                       "rk_placa": (rk or {}).get("placa", "")})
+    est = {s: sum(1 for c in cargas if c["status"] == s) for s in ("aguardando", "atrasada", "embarcada", "no_chao")}
+    return {"entrega": entrega, "data_carga": d_carga, "proxima_entrega": dia_util_seguinte(hoje()), "lida_em": doc.get("lida_em", ""),
+            "simpli_lida_em": sim["lida_em"], "tem_simpli": bool(token_simpli()), "cargas": cargas,
+            "kpi": {"cargas": len(cargas), "pedidos": sum(len(c["pedidos"]) for c in cargas), **est,
+                    "fora_do_rk": sum(1 for c in cargas if not c["no_routerking"])},
+            "estado": {"concierge": ESTADO["concierge"], "simpliroute": ESTADO["simpliroute"]}}
