@@ -805,6 +805,47 @@ html.rk[data-theme="light"] .pill.p-bad{background:rgba(100,116,139,.12);color:#
 html.rk .rk-pop-cab{background:radial-gradient(520px 220px at 0% 0%,rgba(99,102,241,.28),transparent 70%),linear-gradient(160deg,rgba(20,26,42,.98),rgba(12,16,28,.98))!important}
 html.rk[data-theme="light"] .rk-pop-cab{background:radial-gradient(520px 220px at 0% 0%,rgba(99,102,241,.14),transparent 70%),#fff!important}
 html.rk .rk-card{background:linear-gradient(160deg,rgba(99,102,241,.08),transparent 55%),var(--rk-vidro)!important}
+/* [v8.20] Ao vivo: cartões menores à esquerda (4 por fileira) + mapa e registros à direita */
+.rk-corpo{display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,32%);gap:14px;align-items:start}
+.rk-corpo .rk-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.rk-lado{position:sticky;top:84px;display:grid;gap:12px}
+.rk-lado .rk-mapa #avMapa{height:min(58vh,520px)}
+.rk-lado .rk-feed{max-height:36vh}
+.rk-corpo .rk-card{padding:11px 12px 10px!important;gap:4px;border-radius:16px!important}
+.rk-corpo .rk-placa{font-size:13px;padding:3px 8px}
+.rk-corpo .rk-tag{font-size:10.5px;padding:2px 8px}
+.rk-corpo .rk-mot{font-size:14px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rk-corpo .rk-sub{font-size:11.5px}
+.rk-corpo .rk-nums{font-size:11.5px;gap:8px} .rk-corpo .rk-nums b{font-size:15px}
+.rk-corpo .rk-barra{height:5px;margin-top:3px}
+.rk-gps{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;padding:1px 8px;border-radius:999px;width:max-content;border:1px solid}
+.rk-gps.ok{color:#34D399;border-color:rgba(52,211,153,.45);background:rgba(52,211,153,.10)}
+.rk-gps.ok::before{content:"";width:7px;height:7px;border-radius:50%;background:#34D399;animation:rkPulso 1.8s infinite}
+.rk-gps.am{color:#FBBF24;border-color:rgba(251,191,36,.45);background:rgba(251,191,36,.10)}
+.rk-gps.cinza{color:var(--ink-3);border-color:var(--rk-borda);background:rgba(148,163,184,.08)}
+html.rk[data-theme="light"] .rk-gps.ok{color:#047857} html.rk[data-theme="light"] .rk-gps.am{color:#B45309}
+@media (max-width:1500px){.rk-corpo .rk-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:1180px){.rk-corpo{grid-template-columns:1fr}.rk-lado{position:static}.rk-corpo .rk-grid{grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}}
+/* [v8.20] janela do cliente cabe na tela: cabeçalho e cartões compactos, conversa ocupa o resto, Chamar sempre à vista */
+html.rk dialog#dlg.cheia .cli-cab{padding:10px clamp(16px,3vw,40px)}
+html.rk dialog#dlg.cheia .cli-cab h3{font-size:clamp(18px,1.6vw,24px)!important;margin:0}
+.cli-ic{width:38px;height:38px;font-size:17px;border-radius:12px}
+html.rk dialog#dlg.cheia .cli-corpo.rk-cli{padding:10px clamp(12px,2vw,28px);gap:8px}
+html.rk section.rk-atend{flex:1 1 auto;min-height:0;padding:10px 12px;gap:8px;border-radius:18px}
+.rk-atend-cab>b{font-size:13px} .rk-atend-sub{font-size:12px}
+.rk-4{gap:8px}
+.rk-c{padding:8px 12px;border-radius:14px}
+.rk-c h4{font-size:11px;margin:0 0 3px}
+.rk-c p{font-size:12.5px;margin:2px 0;line-height:1.35}
+.rk-c-sub,.rk-c-link{font-size:11.5px!important}
+html.rk .rk-chat{flex:1 1 auto;min-height:330px;padding:8px 10px}
+.rk-chat h4{font-size:13px;margin:0 2px 4px}
+.rk-chat .wa-top{padding:6px 10px}
+.rk-chat .wa-vazio{padding:8px;margin:auto} .rk-chat .wa-vazio b{font-size:14px;margin-bottom:2px}
+.rk-chat .wa-msgs{min-height:60px}
+.rk-chat .wa-chamar{flex:none}
+.rk-atalhos{margin:4px 0 0}
+html.rk dialog#dlg.cheia .acts{padding:8px clamp(16px,3vw,40px)}
 </style>
 </head>
 <body>
@@ -2406,13 +2447,22 @@ function faseRK(g) {
   if (g.cont.total && !g.cont.pendente) return ["Concluída", "#34D399"];
   return [conc ? CONC_ST[conc][0] : "Aguardando saída", conc ? CONC_ST[conc][1] : "#818CF8"];
 }
+// [v8.20] sinal do GPS do app do motorista no card (só quando a carga saiu pelo app)
+function gpsRK(g) {
+  if (!g.saida || g.chegada) return g.fase === "rua" && !g.saida ? '<span class="rk-gps cinza" title="A carga está na rua pelo SimpliRoute; o motorista não está usando o app do PQI">📡 sem app</span>' : "";
+  const s = g.sinal, seg = s ? s.ha_seg : null;
+  if (seg == null) return '<span class="rk-gps cinza" title="O app ainda não mandou posição">📡 sem GPS</span>';
+  if (seg <= 120) return `<span class="rk-gps ok" title="Posição recebida há ${seg}s">📡 GPS ativo</span>`;
+  const min = Math.round(seg / 60);
+  return `<span class="rk-gps ${min <= 15 ? "am" : "cinza"}" title="Última posição há ${min} min (o app pode estar fechado)">📡 GPS há ${min} min</span>`;
+}
 function cardRK(g) {
   const k = g.cont, feitos = k.entregue + k.retorno + k.parcial, [ft, fc] = faseRK(g), cor = corCarga(g);
   const chat = k.chats_nao_lidos ? `<span class="rk-badge rk-pulse">💬 ${k.chats_nao_lidos}</span>` : k.chats_abertos ? `<span class="rk-badge">💬 ${k.chats_abertos}</span>` : "";
   return `<button type="button" class="rk-card" data-rkc="${esc(g.numero)}" style="--c:${cor}">
     <span class="rk-card-top"><span class="rk-placa">${esc(g.placa || "SEM PLACA")}</span><span class="rk-tag" style="--t:${fc}">${ft}</span></span>
     <span class="rk-mot">${esc(g.motorista || "Motorista a definir")}${g.placa_editada ? ' <i title="Placa/motorista ajustados">✎</i>' : ""}</span>
-    <span class="rk-sub">Carga ${esc(g.numero)} · ${esc(String(g.transportadora || "").replace(/TRANSPORTADORA|TRANSPORTES|LTDA|EIRELI|\bME\b/gi, "").trim() || "—")}${(g.conc || {}).hora ? " · " + esc(g.conc.hora) : ""}</span>
+    ${gpsRK(g)}<span class="rk-sub">Carga ${esc(g.numero)} · ${esc(String(g.transportadora || "").replace(/TRANSPORTADORA|TRANSPORTES|LTDA|EIRELI|\bME\b/gi, "").trim() || "—")}${(g.conc || {}).hora ? " · " + esc(g.conc.hora) : ""}</span>
     <span class="rk-barra"><i style="width:${pctRK(k.entregue, k.total)}%;background:#34D399"></i><i style="width:${pctRK(k.parcial, k.total)}%;background:#F59E0B"></i><i style="width:${pctRK(k.retorno, k.total)}%;background:#EF4444"></i></span>
     <span class="rk-nums"><span title="Entregues">✓ ${k.entregue}</span><span title="Retorno / parcial">↩ ${k.retorno + k.parcial}</span><span title="Pendentes">◷ ${k.pendente}</span><b>${pctRK(feitos, k.total)}%</b></span>
     ${(g.conc || {}).motivo ? `<span class="rk-motivo">⚠ ${esc(g.conc.motivo)}</span>` : ""}${g.placa_conferir ? '<span class="rk-motivo" style="color:var(--amber)">🪪 placa nova a conferir</span>' : ""}${chat ? `<span class="rk-card-badges">${chat}${k.liberacoes ? `<span class="rk-badge rk-pulse">🔓 ${k.liberacoes}</span>` : ""}</span>` : ""}
@@ -2426,6 +2476,7 @@ function desenharRK(c, d, silencioso, x) {
   const doGrupo = d.cargas.filter(g => grupoDe(g) === AV.grupo);
   const F = { todas: () => true, rua: g => g.fase === "rua", aguardando: g => g.fase === "aguardando" && (g.conc || {}).status !== "no_chao",
     concluidas: g => g.cont.total && !g.cont.pendente, problemas: g => g.cont.retorno + g.cont.parcial > 0 || ["no_chao", "atrasada"].includes((g.conc || {}).status),
+    nochao: g => (g.conc || {}).status === "no_chao", retorno: g => g.cont.retorno + g.cont.parcial > 0,
     chat: g => g.cont.chats_abertos > 0, baixa: g => g.cont.sem_baixa_erp > 0 };
   const lista = doGrupo.filter(F[AV.filtro] || F.todas).filter(casa).sort((a, b) => (b.fase === "rua") - (a.fase === "rua") || String(a.placa).localeCompare(String(b.placa)));
   const soma = k => doGrupo.reduce((a, g) => a + (g.cont[k] || 0), 0);
@@ -2442,16 +2493,16 @@ function desenharRK(c, d, silencioso, x) {
         <div class="rk-seg"><button type="button" data-rkg="hoje" class="${AV.grupo === "hoje" ? "on" : ""}">Entregas de hoje <em>${nH}</em></button><button type="button" data-rkg="proxima" class="${AV.grupo === "proxima" ? "on" : ""}">Próxima saída <em>${nP}</em></button></div></div>
       ${anel(pctRK(ent + ret, tot), "#34D399")}
       <div class="rk-tiles">${tile("Cargas", int(doGrupo.length), `${naRua} na rua`, "#818CF8", "todas")}${tile("Pedidos", int(tot), `${int(pen)} pendente(s)`, "#22D3EE", "aguardando")}
-        ${tile("Entregues", int(ent), pctRK(ent, tot) + "% do total", "#34D399", "concluidas")}${tile("Retorno / parcial", int(ret), "voltam ao CD", "#F59E0B", "problemas")}
-        ${tile("No chão", int(noChao), "no Concierge", noChao ? "#EF4444" : "#64748B", "problemas")}${tile("Sem baixa ERP", int(soma("sem_baixa_erp")), "entregues sem lançar", soma("sem_baixa_erp") ? "#EF4444" : "#64748B", "baixa")}</div>
+        ${tile("Entregues", int(ent), pctRK(ent, tot) + "% do total", "#34D399", "concluidas")}${tile("Retorno / parcial", int(ret), "voltam ao CD", "#F59E0B", "retorno")}
+        ${tile("No chão", int(noChao), "no Concierge", noChao ? "#EF4444" : "#64748B", "nochao")}${tile("Sem baixa ERP", int(soma("sem_baixa_erp")), "entregues sem lançar", soma("sem_baixa_erp") ? "#EF4444" : "#64748B", "baixa")}</div>
     </header>
     ${alertasAV(d, x.chats, x.libs, x.pode)}
     <div class="rk-ferr"><input type="search" id="avBusca" value="${esc(AV.busca)}" placeholder="🔎  Placa, motorista, carga, pedido, cliente, NF, telefone, bairro…">
-      <div class="rk-chips">${[["todas", "Todas"], ["rua", "Na rua"], ["aguardando", "Aguardando"], ["concluidas", "Concluídas"], ["problemas", "Com problema"], ["chat", "Com chat"], ["baixa", "Sem baixa ERP"]]
+      <div class="rk-chips">${[["todas", "Todas"], ["rua", "Na rua"], ["aguardando", "Aguardando"], ["concluidas", "Concluídas"], ["problemas", "Com problema"], ["nochao", "No chão"], ["retorno", "Retorno / parcial"], ["chat", "Com chat"], ["baixa", "Sem baixa ERP"]]
         .map(([k, r]) => `<button type="button" data-avf="${k}" class="${(AV.filtro || "todas") === k ? "on" : ""}">${r} <em>${doGrupo.filter(F[k]).length}</em></button>`).join("")}</div></div>
-    <div class="rk-grid">${lista.map(cardRK).join("") || `<div class="rk-vazio">Nenhuma carga ${termo ? "com essa busca" : "neste filtro"}. ${d.cargas.length ? "" : "A raspagem do Concierge ainda não trouxe cargas — veja Configurações › 🔌 Raspagem."}</div>`}</div>
-    <div class="rk-duo"><div class="rk-vidro rk-mapa"><div id="avMapa"></div><p class="cap">Caminhão = última posição do app (com o app aberto). Pontos: onde cada registro foi feito.</p></div>
-      <div class="rk-vidro rk-feed"><h3>Últimos registros</h3>${feedAoVivo(d)}</div></div>
+    <div class="rk-corpo"><div class="rk-grid">${lista.map(cardRK).join("") || `<div class="rk-vazio">Nenhuma carga ${termo ? "com essa busca" : "neste filtro"}. ${d.cargas.length ? "" : "A raspagem do Concierge ainda não trouxe cargas — veja Configurações › 🔌 Raspagem."}</div>`}</div>
+    <aside class="rk-lado"><div class="rk-vidro rk-mapa"><div id="avMapa"></div><p class="cap">Caminhão = última posição do app (com o app aberto). Pontos: onde cada registro foi feito.</p></div>
+      <div class="rk-vidro rk-feed"><h3>Últimos registros</h3>${feedAoVivo(d)}</div></aside></div>
   </div>`;
   if (silencioso) window.scrollTo(0, x.scroll);
   c.querySelectorAll("[data-rkg]").forEach(b => b.onclick = () => { AV.grupo = b.dataset.rkg; desenharRK(c, d, false, x); });
@@ -3079,7 +3130,7 @@ async function rMotoristas(c) {
   const ed = d.pode_editar, url = location.origin + d.app_url;
   const ACESSO = { sem: ["Ainda não entrou", "p-cinza"], inicial: ["Senha inicial — troca no 1º acesso", "p-warn"], propria: ["Senha própria", "p-ok"] };
   const v = VIS.mot || "motoristas";
-  const tabs = abasInternas([["motoristas", "Motoristas e app", null], ["motivos", "Motivos (chat, retorno e parcial)", null], ["prazo", "⏱ Tempo do atendimento", null], ["cotacao", "📦 Cotação", null], ["raspagem", "🔌 Raspagem (Concierge · SimpliRoute)", null], ["links", "🔗 Links dos apps", null]], v, "data-v");
+  const tabs = abasInternas([["motoristas", "Motoristas e app", null], ["motivos", "Motivos (chat, retorno e parcial)", null], ["prazo", "⚙️ Regras do app", null], ["cotacao", "📦 Cotação", null], ["raspagem", "🔌 Raspagem (Concierge · SimpliRoute)", null], ["links", "🔗 Links dos apps", null]], v, "data-v");
   if (v === "raspagem") return rRaspagem(c, tabs);
   if (v === "links") return rLinks(c, tabs);
   const corpoMot = `<div class="box"><b>App do motorista</b>
@@ -3103,8 +3154,8 @@ async function rMotoristas(c) {
       ${d.placas.map(p => `<tr><td class="mono"><b>${esc(p.placa)}</b></td><td>${esc(p.cadastro || "—")}</td><td>${esc(p.transportadora || "—")}</td>
         <td><span class="pill ${ACESSO[p.acesso][1]}">${ACESSO[p.acesso][0]}</span>${p.bloqueada ? ' <span class="pill p-bad">Bloqueada por tentativas</span>' : ""}</td>
         <td>${p.ultimo_acesso ? horaBR(p.ultimo_acesso) : "—"}</td>
-        <td>${ed && p.acesso !== "sem" ? `<button type="button" class="peq warn" data-reset="${esc(p.placa)}">Resetar senha</button>` : ""}</td></tr>`).join("")}</tbody></table></div>
-    <p class="cap">Resetar volta a placa para a senha inicial (troca obrigatória) e derruba o celular que estiver logado. Também tira o bloqueio por tentativas.</p>
+        <td style="white-space:nowrap">${ed ? `<button type="button" class="peq" data-senha="${esc(p.placa)}" title="Definir a senha desta placa">🔑 Senha</button>` : ""}${ed && p.acesso !== "sem" ? ` <button type="button" class="peq warn" data-reset="${esc(p.placa)}">Resetar</button>` : ""}${p.senha_por ? `<span class="sub">senha por ${esc(p.senha_por)} · ${dataBR(p.senha_em)}</span>` : ""}</td></tr>`).join("")}</tbody></table></div>
+    <p class="cap"><b>🔑 Senha</b> define a senha da placa (o celular logado sai e entra com a nova; marque se quiser que o motorista troque no 1º acesso). <b>Resetar</b> volta para a senha inicial (troca obrigatória). Os dois tiram o bloqueio por tentativas.</p>
     ${ed ? `<div class="q-form" style="align-items:end;max-width:420px"><label class="f">Tentativas da palavra antes de travar<select id="cfgT">${[3, 4, 5, 6, 8, 10].map(n => `<option ${n === d.cfg.tentativas ? "selected" : ""}>${n}</option>`).join("")}</select></label></div>` : ""}
 `;
   const corpoMotivos = `    <div class="box" style="max-width:520px"><b>💬 Motivos do chat com a frota</b><span class="sub">A MESMA lista vale para o chat com a frota e para o Retorno/Parcial no app. Se o motorista já escolheu o motivo no chat, o Retorno/Parcial usa esse motivo sem perguntar de novo. Um por linha (até 20).</span>
@@ -3112,7 +3163,14 @@ async function rMotoristas(c) {
       ${ed ? '<div class="acoes"><button type="button" class="primary" id="cfgMotS">Gravar motivos</button></div>' : ""}</div>`;
   const corpoPrazo = `<div class="box" style="max-width:520px"><b>⏱ Prazo do atendimento</b><span class="sub">Quando o motorista escolhe o motivo do chat, começa uma contagem regressiva no app e no Ao vivo. Passou do prazo, fica em vermelho.</span>
       <div class="q-form" style="align-items:end;margin-top:8px"><label class="f">Minutos<input type="number" id="cfgMin" min="1" max="120" value="${int(d.cfg.chat_minutos || 15)}" ${ed ? "" : "disabled"}></label>
-      ${ed ? '<button type="button" class="primary" id="cfgMinS">Gravar prazo</button>' : ""}</div><p class="cap">Vale para os próximos chats abertos. A cor segue os terços do tempo: <b style="color:var(--ok)">verde</b> no 1º terço, <b style="color:#C2410C">laranja</b> no 2º, <b style="color:var(--bad)">vermelho</b> no último (ex.: 15 min → verde até faltar 10, laranja até faltar 5, vermelho nos últimos 5).</p></div>`;
+      ${ed ? '<button type="button" class="primary" id="cfgMinS">Gravar prazo</button>' : ""}</div><p class="cap">Vale para os próximos chats abertos. A cor segue os terços do tempo: <b style="color:var(--ok)">verde</b> no 1º terço, <b style="color:#C2410C">laranja</b> no 2º, <b style="color:var(--bad)">vermelho</b> no último (ex.: 15 min → verde até faltar 10, laranja até faltar 5, vermelho nos últimos 5).</p></div>
+    <div class="box" style="max-width:720px"><b>📍 Chegada e distância até o cliente</b><span class="sub">Vale na hora para o Ao vivo, o app do motorista e o link do cliente. Use casas decimais: 0,5 = 500 m.</span>
+      <div class="q-form" style="align-items:end;margin-top:8px">
+        <label class="f">Raio do "Chegou no cliente" (m)<input type="number" id="cfgRaio" min="50" max="2000" step="10" value="${int(d.cfg.raio_chegada_m || 250)}" ${ed ? "" : "disabled"}></label>
+        <label class="f">🟠 Se aproximando: abaixo de (km)<input type="number" id="cfgLar" min="0.2" max="100" step="0.1" value="${d.cfg.km_laranja}" ${ed ? "" : "disabled"}></label>
+        <label class="f">🔴 Bem perto: abaixo de (km)<input type="number" id="cfgVer" min="0.1" max="99" step="0.1" value="${d.cfg.km_vermelho}" ${ed ? "" : "disabled"}></label>
+        ${ed ? '<button type="button" class="primary" id="cfgDistS">Gravar</button>' : ""}</div>
+      <p class="cap">Tentativas da palavra antes de travar: <b>${int(d.cfg.tentativas)}</b> (muda em Motoristas e app).</p></div>`;
   const cfgCot = d.cfg.cotacao || { ufs_locais: ["SP"], enderecos: [] };
   const linhaEnd = (e = {}) => `<div class="av-cot" style="display:flex;gap:8px;align-items:flex-end;margin-top:6px"><label class="f" style="flex:1;min-width:0">Rua / avenida<input data-cr maxlength="120" value="${esc(e.rua || "")}" placeholder="ex.: RUA DA AVIACAO" ${ed ? "" : "disabled"}></label>
       <label class="f" style="width:110px;flex:none">Número<input data-cn maxlength="8" inputmode="numeric" value="${esc(e.numero || "")}" ${ed ? "" : "disabled"}></label>${ed ? '<button type="button" class="peq warn" data-cx title="Remover">✕</button>' : ""}</div>`;
@@ -3133,6 +3191,9 @@ async function rMotoristas(c) {
     try { const r = await put(`${API_RUA}/cfg`, { cotacao: cot }); toast(`Cotação gravada: entrega direta em ${r.cotacao.ufs_locais.join(", ")} · ${r.cotacao.enderecos.length} endereço(s).`); rMotoristas(c); }
     catch (e) { toast(e.message, true); } };
   c.querySelectorAll("[data-v]").forEach(b => b.onclick = () => { VIS.mot = b.dataset.v; rMotoristas(c); });
+  const cds = $("#cfgDistS", c); if (cds) cds.onclick = async () => {
+    try { const r = await put(`${API_RUA}/cfg`, { raio_chegada_m: +$("#cfgRaio", c).value, km_laranja: +String($("#cfgLar", c).value).replace(",", "."), km_vermelho: +String($("#cfgVer", c).value).replace(",", ".") });
+      toast(`Gravado: chegou a ${r.raio_chegada_m} m · laranja < ${r.km_laranja} km · vermelho < ${r.km_vermelho} km.`); } catch (e) { toast(e.message, true); } };
   const cms = $("#cfgMinS", c); if (cms) cms.onclick = async () => { try { const r = await put(`${API_RUA}/cfg`, { chat_minutos: +$("#cfgMin", c).value }); $("#cfgMin", c).value = r.chat_minutos; toast(`Prazo do atendimento: ${r.chat_minutos} min.`); } catch (e) { toast(e.message, true); } };
   const mc = $("#mCopia", c); if (mc) mc.onclick = () => { navigator.clipboard.writeText(url).then(() => toast("Endereço copiado.")).catch(() => toast("Copie o endereço à mão.", true)); };
   c.querySelectorAll("[data-salva]").forEach(b => b.onclick = async () => {
@@ -3145,6 +3206,21 @@ async function rMotoristas(c) {
   const nm = $("#nmOk", c); if (nm) nm.onclick = async () => {
     try { await post(`${API_RUA}/motoristas`, { nome: $("#nmNome", c).value, placas: $("#nmPl", c).value.split(/[,;\s]+/).filter(Boolean), palavra: $("#nmPal", c).checked });
       toast("Motorista cadastrado."); rMotoristas($("#root")); } catch (e) { toast(e.message, true); } };
+  c.querySelectorAll("[data-senha]").forEach(b => b.onclick = () => {
+    const pl = b.dataset.senha;
+    abrirDlg(`<h3>🔑 Senha da placa <span class="rk-placa">${esc(pl)}</span></h3>
+      <p class="cap">O motorista entra no app com a placa <b>${esc(pl)}</b> e esta senha. Quem estiver logado com essa placa sai do app.</p>
+      <label class="f">Nova senha (mínimo 6)<input type="text" id="sNova" minlength="6" maxlength="60" autocomplete="off" class="mono"></label>
+      <label class="f">Repita<input type="text" id="sRep" maxlength="60" autocomplete="off" class="mono"></label>
+      <label style="display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox" id="sTroca" style="width:18px;height:18px"> Pedir para o motorista trocar no próximo acesso</label>
+      <div class="acts"><button type="button" id="sC">Cancelar</button><button type="button" class="primary" id="sOk">Gravar senha</button></div>`, (el, fechar) => {
+      $("#sC", el).onclick = fechar; $("#sNova", el).focus();
+      $("#sOk", el).onclick = async () => {
+        if ($("#sNova", el).value !== $("#sRep", el).value) return toast("As duas senhas não são iguais.", true);
+        try { await put(`${API_RUA}/placas/${encodeURIComponent(pl)}/senha`, { senha: $("#sNova", el).value, trocar: $("#sTroca", el).checked });
+          toast(`Senha da ${pl} gravada.`); fechar(); rMotoristas($("#root")); } catch (e) { toast(e.message, true); } };
+    });
+  });
   c.querySelectorAll("[data-reset]").forEach(b => b.onclick = async () => {
     if (!confirm(`Resetar a senha da placa ${b.dataset.reset}? O celular logado sai e o motorista entra de novo com a senha inicial.`)) return;
     try { await post(`${API_RUA}/placas/${b.dataset.reset}/resetar`, {}); toast("Senha resetada."); rMotoristas($("#root")); } catch (e) { toast(e.message, true); } });

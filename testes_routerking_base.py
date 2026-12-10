@@ -326,6 +326,19 @@ def teste():
     except RuntimeError as e:
         ok("mudou" in str(e), "tela mudou: raspagem para e mantém os dados")
 
+    print("Senha da placa definida pelo PQI e regras do app")
+    ok(pq.put("/api/routerking/placas/ABC1D23/senha", json={"senha": "123"}).status_code == 400, "senha curta é recusada")
+    ok(pq.put("/api/routerking/placas/ABC1D23/senha", json={"senha": "Nova@2027"}).status_code == 200, "PQI grava a senha")
+    m2 = TestClient(app)
+    ok(m2.post("/api/motorista/login", json={"placa": "ABC1D23", "senha": "Nova@2027"}).status_code == 200, "motorista entra com a senha nova")
+    ok(TestClient(app).post("/api/motorista/login", json={"placa": "ABC1D23", "senha": M.SENHA_INICIAL}).status_code != 200, "a senha antiga não vale mais")
+    pl = next(x for x in pq.get("/api/routerking/motoristas").json()["placas"] if x["placa"] == "ABC1D23")
+    ok(pl["acesso"] == "propria" and pl["senha_por"], "Configurações mostra quem definiu")
+    ok(pq.put("/api/routerking/cfg", json={"km_laranja": 1, "km_vermelho": 3}).status_code == 400, "vermelho maior que laranja é recusado")
+    r = pq.put("/api/routerking/cfg", json={"raio_chegada_m": 300, "km_laranja": 5, "km_vermelho": 1.5}).json()
+    ok(r["raio_chegada_m"] == 300 and r["km_laranja"] == 5 and M.cor_km(4) == "laranja" and M.cor_km(1) == "vermelho" and M.raio_chegada() == 300,
+       "raio e faixas de distância valem na hora")
+
     print(f"\n{OK} verificações OK")
 
 
