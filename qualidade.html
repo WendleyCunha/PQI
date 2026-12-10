@@ -533,7 +533,7 @@ dialog .q-dlg h3{font-size:22px}
    [v8.8] ROUTERKING — visual próprio (base: Aurora do DEV). Só vale em /routerking (html.rk); a Qualidade não muda.
    Escuro por padrão, com a opção clara do PQI (data-theme="light").
    ═══════════════════════════════════════════════════════════════════════════ */
-html.rk{
+:root.rk,:root.rk[data-theme="dark"]{
   --paper:#070A12; --sheet:rgba(17,22,36,.72); --ink:#EEF1F8; --ink-2:#B9C1D3; --ink-3:#8790A6;
   --rule:rgba(148,163,184,.16); --rule-2:rgba(148,163,184,.09); --steel:#A5B4FC; --steel-soft:rgba(129,140,248,.14);
   --amber:#FBBF24; --amber-soft:rgba(251,191,36,.13); --ok:#34D399; --ok-soft:rgba(52,211,153,.13); --bad:#FB7185; --bad-soft:rgba(251,113,133,.13);
@@ -542,7 +542,7 @@ html.rk{
   --rk-ouro:linear-gradient(135deg,#F5D06F,#E8B33D 55%,#C98A0B); --rk-neon:linear-gradient(135deg,#22D3EE,#818CF8 60%,#C084FC);
   color-scheme:dark;
 }
-html.rk[data-theme="light"]{
+:root.rk[data-theme="light"]{
   --paper:#EEF1F8; --sheet:rgba(255,255,255,.86); --ink:#111827; --ink-2:#374151; --ink-3:#6B7280; --rule:rgba(15,23,42,.10); --rule-2:rgba(15,23,42,.06);
   --steel:#4F46E5; --steel-soft:rgba(79,70,229,.10); --ok:#059669; --bad:#E11D48; --amber:#B45309; --prog:#0891B2;
   --rk-vidro:linear-gradient(145deg,rgba(255,255,255,.92),rgba(248,250,255,.86)); --rk-borda:rgba(15,23,42,.08); --rk-brilho:0 18px 40px -26px rgba(15,23,42,.35); color-scheme:light;
@@ -657,6 +657,43 @@ html.rk[data-theme="light"] .rk-pop-cab{background:radial-gradient(520px 220px a
 .rk-opcoes input{width:18px;height:18px;accent-color:var(--c)}
 @media (max-width:1180px){.rk-hero{grid-template-columns:1fr auto}.rk-tiles{grid-column:1/-1}.rk-duo{grid-template-columns:1fr}.rk-mini{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:640px){.rk-hero{grid-template-columns:1fr;padding:18px}.rk-hero .rk-anel{justify-self:center}.rk-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.rk-pop-cab,.rk-tabela{padding:16px}.rk-mini{padding:12px 16px 0;grid-template-columns:repeat(2,minmax(0,1fr))}html.rk .wrap{padding:12px}}
+/* [v8.9] popups de TELA CHEIA no RouterKing (padrão DEV/WROUTER): cabeçalho e botões fixos, conteúdo rola */
+html.rk dialog.rk-pop,html.rk dialog#dlg.cheia{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;inset:0;border-radius:0;border:0;padding:0;overflow:auto;
+  background:var(--paper);background-image:radial-gradient(900px 500px at 0% -10%,rgba(129,140,248,.16),transparent 60%),radial-gradient(800px 480px at 100% 0%,rgba(34,211,238,.10),transparent 60%)}
+html.rk dialog.rk-pop::backdrop,html.rk dialog#dlg.cheia::backdrop{background:var(--paper)}
+html.rk .rk-pop-cab{padding:18px clamp(16px,3vw,40px)}
+html.rk .rk-mini{padding:18px clamp(16px,3vw,40px) 0}
+html.rk .rk-tabela{padding:18px clamp(16px,3vw,40px) 40px}
+html.rk dialog#dlg.cheia #dlgCorpo{min-height:100dvh;display:flex;flex-direction:column}
+html.rk dialog#dlg.cheia .q-dlg{max-width:none;flex:1;display:flex;flex-direction:column;padding:0;margin:0}
+.cli-cab{display:none}
+html.rk dialog#dlg.cheia .cli-cab{display:flex;justify-content:space-between;align-items:center;gap:16px;position:sticky;top:0;z-index:3;padding:18px clamp(16px,3vw,40px);
+  background:linear-gradient(160deg,rgba(20,26,42,.97),rgba(12,16,28,.97));backdrop-filter:blur(14px);border-bottom:1px solid var(--rk-borda)}
+html.rk[data-theme="light"] dialog#dlg.cheia .cli-cab{background:rgba(255,255,255,.95)}
+html.rk dialog#dlg.cheia .cli-cab h3{margin:6px 0 0;font:700 clamp(22px,2.2vw,30px)/1.15 "Space Grotesk",sans-serif}
+html.rk dialog#dlg.cheia .cli-corpo{flex:1;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(360px,1fr);gap:18px;padding:18px clamp(16px,3vw,40px);align-items:start}
+html.rk dialog#dlg.cheia .cli-dir{position:sticky;top:96px}
+html.rk dialog#dlg.cheia .cli-esq>.box,html.rk dialog#dlg.cheia .det-grid>.box{border-radius:18px;padding:14px 16px}
+html.rk dialog#dlg.cheia .acts{position:sticky;bottom:0;z-index:3;margin:0;padding:14px clamp(16px,3vw,40px) calc(14px + env(safe-area-inset-bottom,0px));
+  background:linear-gradient(180deg,rgba(12,16,28,.85),rgba(7,10,18,.98));backdrop-filter:blur(12px);border-top:1px solid var(--rk-borda)}
+html.rk[data-theme="light"] dialog#dlg.cheia .acts{background:rgba(255,255,255,.95)}
+@media (max-width:980px){html.rk dialog#dlg.cheia .cli-corpo{grid-template-columns:1fr}html.rk dialog#dlg.cheia .cli-dir{position:static}}
+/* Configurações › Links */
+.rk-links{display:grid;gap:12px;margin-top:12px}
+.rk-link{--c:#818CF8;display:flex;gap:16px;align-items:flex-start;padding:18px 20px;border-radius:20px;border:1px solid var(--rk-borda,var(--rule));
+  background:linear-gradient(160deg,color-mix(in srgb,var(--c) 12%,transparent),transparent 55%),var(--rk-vidro,var(--sheet))}
+.rk-link-ic{font-size:26px;width:52px;height:52px;flex:none;display:grid;place-items:center;border-radius:16px;background:color-mix(in srgb,var(--c) 18%,transparent);border:1px solid color-mix(in srgb,var(--c) 40%,transparent)}
+.rk-link-tx{flex:1;min-width:0} .rk-link-tx h3{margin:0 0 4px}
+.rk-link-url{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.rk-link-url code{flex:1 1 260px;min-width:0;overflow:auto;padding:9px 12px;border-radius:11px;background:rgba(148,163,184,.1);border:1px solid var(--rk-borda,var(--rule));font-size:13.5px;white-space:nowrap}
+/* tema claro do RouterKing */
+html.rk[data-theme="light"]{--rk-ouro:linear-gradient(135deg,#FCD34D,#F5B82E 55%,#D97706)}
+html.rk[data-theme="light"] .rk-card,html.rk[data-theme="light"] .rk-tile{box-shadow:0 14px 34px -24px rgba(15,23,42,.35)}
+html.rk[data-theme="light"] .rk-motivo{color:#BE123C}
+html.rk[data-theme="light"] .rk-badge{color:#B45309}
+html.rk[data-theme="light"] .rk-fonte{color:#0E7490}
+html.rk[data-theme="light"] .rk-fonte.pqi{color:#B45309}
+html.rk[data-theme="light"] .rk-tile b,html.rk[data-theme="light"] .rk-nums b,html.rk[data-theme="light"] .rk-mini b{filter:saturate(1.2) brightness(.8)}
 </style>
 </head>
 <body>
@@ -1034,8 +1071,9 @@ async function render() {
 const abrirDetalhe = num => { VOLTA = { secao, aberta: ABERTA }; ABERTA = "det:" + num; render(); window.scrollTo(0, 0); };
 
 // ═══ diálogo ═══
-function abrirDlg(html, montar) {
+function abrirDlg(html, montar, opc) {
   const d = $("#dlg"); $("#dlgCorpo").innerHTML = `<div class="q-dlg">${html}</div>`;
+  d.classList.toggle("cheia", !!(opc && opc.cheia));   // [v8.9] tela cheia (padrão DEV) quando pedido
   d.onclose = null;
   if (!d.open) d.showModal();
   if (montar) montar($("#dlgCorpo"), () => d.close());
@@ -2450,7 +2488,8 @@ async function abrirCliente(num, pv) {
   try { d = await api(`${API_RUA}/cargas/${encodeURIComponent(num)}/pedido/${encodeURIComponent(pv)}`); } catch (e) { return toast(e.message, true); }
   const ev = d.evento || {}, end = [d.endereco, d.compl, d.bairro, d.cidade].filter(Boolean).join(", ");
   const pr = d.protocolo;
-  abrirDlg(`<h3>${esc(d.nome)}</h3>
+  abrirDlg(`<header class="cli-cab"><div><span class="rk-eyebrow">CARGA ${esc(d.carga)} · ${esc(d.placa || "")} · SEQ ${esc(d.seq)}</span><h3>${esc(d.nome)}</h3></div><button type="button" class="rk-btn fantasma" id="cliX">✕ Fechar</button></header>
+    <div class="cli-corpo"><div class="cli-esq">${RK ? "" : `<h3>${esc(d.nome)}</h3>`}
     ${d.cotacao ? `<div class="faixa-cot"><b>📦 COTAÇÃO</b>${esc(d.cotacao.motivo)}</div>` : ""}
     <p class="cap">${PVB(d.pv)} · NF ${esc(d.nf || "—")} · Seq ${esc(d.seq)} · cliente ${esc(d.cliente || "—")} · ${esc(d.tipo || "")}${d.troca ? ' · <span class="pill p-roxo">Troca</span>' : ""}</p>
     <div class="det-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px">
@@ -2467,15 +2506,15 @@ async function abrirCliente(num, pv) {
       ${(d.retirar || []).length ? `<b>${d.troca ? "A retirar no cliente (troca)" : "Montagem / verificação no cliente"}</b>${d.retirar.map(i => `<div class="q-it cinza"><div class="d">${esc(i.desc)}</div><span class="c">${i.qtd}</span></div>`).join("")}` : ""}
       ${pr ? `<p class="cap">Protocolo da troca: ${esc(pr.numero)} · ${esc(pr.tipo || "")} · ${esc(pr.motivo || "")}</p>` : ""}
       ${(d.obs || []).length ? `<p class="cap"><b>Observações do Mapa:</b><br>${d.obs.map(esc).join("<br>")}</p>` : ""}${d.despesas ? `<p class="cap">${esc(d.despesas)}</p>` : ""}</div>
-    <div class="wa-host wa-dlg" id="cliWA"></div>
+    </div><div class="cli-dir"><div class="wa-host wa-dlg" id="cliWA"></div></div></div>
     <div class="acts"><button type="button" id="cliPdf">📄 PDF do caso</button><button type="button" id="cliF">Fechar</button></div>`, (el, fechar) => {
     el.querySelectorAll("[data-foto]").forEach(b => b.onclick = () => window.open(fotoUrl(b.dataset.foto), "_blank"));
     ligarLinks(el);   // [v6.6] link do cliente
     const cv = conversaWA($("#cliWA", el), num, pv, { dlg: true });   // [v6.5] a mesma conversa estilo WhatsApp da aba Conversas
     $("#cliPdf", el).onclick = () => dossie(num, pv);
-    $("#cliF", el).onclick = () => { cv.parar(); fechar(); if (secao === "aovivo") rAoVivo($("#root")); };
+    $("#cliF", el).onclick = $("#cliX", el).onclick = () => { cv.parar(); fechar(); if (secao === "aovivo") rAoVivo($("#root")); };
     $("#dlg").onclose = () => cv.parar();
-  });
+  }, { cheia: RK });
 }
 function pedirTextoInline(el) {   // nota opcional para encerrar, sem trocar o diálogo
   const v = prompt("Encerrar o atendimento. Observação (opcional):", "");
@@ -2828,8 +2867,9 @@ async function rMotoristas(c) {
   const ed = d.pode_editar, url = location.origin + d.app_url;
   const ACESSO = { sem: ["Ainda não entrou", "p-cinza"], inicial: ["Senha inicial — troca no 1º acesso", "p-warn"], propria: ["Senha própria", "p-ok"] };
   const v = VIS.mot || "motoristas";
-  const tabs = abasInternas([["motoristas", "Motoristas e app", null], ["motivos", "Motivos (chat, retorno e parcial)", null], ["prazo", "⏱ Tempo do atendimento", null], ["cotacao", "📦 Cotação", null], ["raspagem", "🔌 Raspagem (Concierge · SimpliRoute)", null]], v, "data-v");
+  const tabs = abasInternas([["motoristas", "Motoristas e app", null], ["motivos", "Motivos (chat, retorno e parcial)", null], ["prazo", "⏱ Tempo do atendimento", null], ["cotacao", "📦 Cotação", null], ["raspagem", "🔌 Raspagem (Concierge · SimpliRoute)", null], ["links", "🔗 Links dos apps", null]], v, "data-v");
   if (v === "raspagem") return rRaspagem(c, tabs);
+  if (v === "links") return rLinks(c, tabs);
   const corpoMot = `<div class="box"><b>App do motorista</b>
       <p class="cap" style="margin:6px 0">Endereço para abrir no celular: <b class="mono" id="mUrl">${esc(url)}</b> <button type="button" class="peq" id="mCopia">Copiar</button></p>
       <p class="cap" style="margin:0">No Chrome do Android, o próprio app oferece <b>Instalar</b> e vira ícone na tela. Login: <b>placa</b> + senha inicial padrão; o app obriga a trocar no primeiro acesso.
@@ -2903,6 +2943,21 @@ async function rMotoristas(c) {
 }
 
 // ═══ CONFIGURAÇÕES › RASPAGEM [v8.7] — Concierge (Cargas do dia) e SimpliRoute, só leitura ═══
+// [v8.9] Configurações › Links: os endereços para mandar a motoristas, transportadoras e clientes
+function rLinks(c, tabs) {
+  const o = location.origin;
+  const L = [
+    ["🚚", "App do motorista", `${o}/motorista/`, "#22D3EE", "O motorista entra com a <b>placa</b> e a senha (1º acesso: senha inicial e troca obrigatória). Instala no celular como app (Adicionar à tela inicial)."],
+    ["🏢", "Portal da transportadora", `${o}/transportadora/`, "#A78BFA", "Cada transportadora entra com o usuário dela: vê 100% das entregas, ajusta placa e motorista e responde as ocorrências."],
+  ];
+  const card = ([ic, t, url, cor, txt]) => `<div class="rk-link" style="--c:${cor}"><div class="rk-link-ic">${ic}</div><div class="rk-link-tx"><h3>${t}</h3><p class="cap">${txt}</p>
+      <div class="rk-link-url"><code>${esc(url)}</code><button type="button" class="peq" data-copia="${esc(url)}">🔗 Copiar</button><a class="btn peq" href="https://wa.me/?text=${encodeURIComponent(t + ": " + url)}" target="_blank" rel="noopener">WhatsApp</a><a class="btn peq" href="${esc(url)}" target="_blank" rel="noopener">Abrir ↗</a></div></div></div>`;
+  c.innerHTML = sec("Configurações", "Links dos apps do RouterKing.", "", tabs + `<div class="rk-links">${L.map(card).join("")}
+    <div class="rk-link" style="--c:#34D399"><div class="rk-link-ic">📍</div><div class="rk-link-tx"><h3>App do cliente (rastreio)</h3>
+      <p class="cap">É <b>um link por cliente</b>, gerado sozinho para cada pedido da carga: <code>${esc(o)}/entrega/&lt;código&gt;</code>. O cliente acompanha o caminhão, vê a palavra-chave e fala com a King pelo chat.
+      Para mandar: <b>Ao vivo › carga › cliente › 🔗 Copiar / WhatsApp</b>. Não existe um link geral do cliente.</p></div></div></div>`);
+  c.querySelectorAll("[data-copia]").forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copia); toast("Link copiado."); } catch (_) { prompt("Copie o link:", b.dataset.copia); } });
+}
 async function rRaspagem(c, tabs) {
   const d = await api(`${API_RUA}/raspagem`), ed = d.pode_editar, C = d.concierge, Sr = d.simpliroute;
   const est = (e, ligada, falta) => !ligada ? `<span class="pill p-cinza">desligada</span>` : falta ? `<span class="pill p-warn">${falta}</span>`

@@ -98,6 +98,12 @@ def ligar(app) -> None:
     app.add_api_route("/api/qualidade/foto/{fid}", _foto_qualidade, methods=["GET"], include_in_schema=False)
 
 
+TEMA_RK = ('<script>(function(){var r=document.documentElement;function t(x){if(x==="light"||x==="dark")r.setAttribute("data-theme",x);}'
+           'try{t(localStorage.getItem("pqi_tema"));}catch(_){}'
+           'addEventListener("message",function(e){if(e.origin===location.origin&&e.data&&e.data.pqi==="tema-painel")t(e.data.tema);});'
+           'addEventListener("storage",function(e){if(e.key==="pqi_tema")t(e.newValue);});})();</script>\n')
+
+
 def _pagina_rk():
     html = open(os.path.join(BASE_DIR, "qualidade.html"), encoding="utf-8").read()
     html = html.replace('data-modulo="qualidade"', 'data-modulo="routerking"', 1)
@@ -107,6 +113,9 @@ def _pagina_rk():
     html = html.replace('<html lang="pt-BR">', '<html lang="pt-BR" class="rk">', 1)
     html = html.replace('family=IBM+Plex+Sans+Condensed', 'family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Sans+Condensed', 1)
     html = html.replace('<meta name="theme-color" content="#2E4A7A">', '<meta name="theme-color" content="#070A12">', 1)
+    # [v8.9] o tema segue o do Painel de Sistemas (túnel): o que está guardado, e muda junto quando trocam lá
+    html = html.replace('<html lang="pt-BR" class="rk">', '<html lang="pt-BR" class="rk" data-theme="dark">', 1)
+    html = html.replace("</head>", TEMA_RK + "</head>", 1)
     return Response(html, media_type="text/html", headers={"Cache-Control": "no-cache"})
 
 
