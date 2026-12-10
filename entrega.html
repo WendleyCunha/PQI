@@ -53,11 +53,20 @@ button{font:inherit;cursor:pointer;border:1px solid var(--rule);background:var(-
 .msg{font-size:14px;font-weight:600;min-height:1em;color:var(--bad);margin:0}
 .viz{background:var(--steel-soft);color:var(--steel);border-radius:12px;padding:12px;display:grid;gap:4px}
 .erro{text-align:center;padding:40px 16px}
+/* [v8.21] mapa do motorista (como no WROUTER): triângulo = motorista, balão = seu endereço, linha = caminho pelas ruas */
+#mapaCard{padding:12px}
+#mapaCard .topo{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+#mapa{height:min(48vh,340px);border-radius:14px;overflow:hidden;border:1px solid var(--rule)}
+.leaflet-div-icon{background:transparent;border:0}
+.ic-cam svg{width:34px;height:34px;transition:transform .6s;filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))}
+.ic-bal svg{width:30px;height:40px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))}
+#mapaRota{display:block;margin-top:6px}
 </style>
 </head>
 <body>
 <div class="bar">KING <b>STAR</b> · Sua entrega</div>
 <main id="app"><div class="card"><p class="cap">Carregando…</p></div></main>
+<div class="card" id="mapaCard" hidden><div class="topo"><b>📍 O motorista está chegando</b><small class="cap" id="mapaAtu"></small></div><div id="mapa"></div><small class="cap" id="mapaRota"></small></div>
 <script>
 "use strict";
 /* [v6.6] Página do link de acompanhamento: /entrega/<código> → /api/entrega/<código> (pública; o código é a chave). */
@@ -96,7 +105,7 @@ function render() {
   else if (d.fase === "rua") situ = `<div class="fase"><i>🚚</i><span>Sua entrega saiu para a rota. A distância aparece aqui assim que tivermos a localização do motorista.</span></div>`;
   else situ = `<div class="fase"><i>📦</i><span>Sua entrega${d.data_iso ? ` de ${dataBR(d.data_iso)}` : ""} está sendo preparada. A distância aparece quando o motorista iniciar a rota.</span></div>`;
   $("#app").innerHTML = `<div class="card"><h1 style="font-size:26px">Olá${d.nome ? ", " + esc(d.nome) : ""}!</h1>
-      <p class="cap">${esc(d.endereco)}${d.cep ? " · CEP " + esc(d.cep) : ""}</p>${situ}</div>
+      <p class="cap">${esc(d.endereco)}${d.cep ? " · CEP " + esc(d.cep) : ""}</p>${situ}</div><div id="mapaSlot"></div>
     ${pend.length && palavras.length ? `<div class="palavra"><span class="cap" style="color:var(--ink-2)">Sua palavra-chave — diga ao motorista na entrega</span>${palavras.map(w => `<b>${esc(w)}</b>`).join("")}<span class="cap">Não compartilhe com ninguém além do motorista.</span></div>` : ""}
     ${pend.length && viz ? `<div class="viz"><b>🏠 Entrega ao vizinho</b><span>Casa/apto <b>${esc(viz.numero)}</b>${viz.tel ? " · tel. " + esc(viz.tel) : ""}</span>
         <span>${viz.nome ? `O vizinho <b>${esc(viz.nome)}</b> deve dizer o próprio nome ao motorista.` : "Sem palavra-chave: o motorista entrega ao vizinho sem pedir palavra."}</span>
@@ -107,6 +116,8 @@ function render() {
         ${p.desfecho ? `<span class="pill ${DESF[p.desfecho][1]}">${DESF[p.desfecho][0]} ${hora(p.em)}</span>` : p.chegou ? '<span class="pill p-aco">Motorista no local</span>' : d.fase === "rua" ? '<span class="pill p-warn">A caminho</span>' : '<span class="pill p-aco">Preparando</span>'}</div>
         ${p.pecas.map(x => `<div class="it"><span>${esc(x.desc)}</span><b>${x.qtd}</b></div>`).join("")}</div>`).join("")}</div>
     <p class="cap" style="text-align:center">Esta página atualiza sozinha. Dúvidas? Fale com a central King Star.</p>`;
+  const slot = $("#mapaSlot"), mc = $("#mapaCard"); if (slot && mc) slot.appendChild(mc);   // o mapa não é recriado a cada atualização
+  mapa(pend.length ? d.mapa : null);
   const ab = $("#vzAbrir"); if (ab) ab.onclick = () => { S.form = true; S.erro = ""; render(); const n = $("#vzNum"); if (n) n.focus(); };
   const vc = $("#vzCanc"); if (vc) vc.onclick = () => enviar({ cancelar: true });
   const fc = $("#vzFechar"); if (fc) fc.onclick = () => { S.form = false; render(); };
@@ -129,8 +140,69 @@ async function enviar(corpo) {
     if (corpo.cancelar || !S.form) { alert(e.message); return; }
     const m = $("#vzMsg"); if (m) m.textContent = e.message; }   // mantém o que o cliente digitou
 }
+
+/* ── [v8.21] MAPA: triângulo = motorista (aponta para onde vai), balão = endereço do cliente, linha = caminho PELAS RUAS ── */
+const M = { map: null, cam: null, bal: null, anim: null, mexeu: false, rota: null, rotaK: "", rotaBusca: false, linha: null };
+const SVG_CAM = '<svg viewBox="0 0 24 24"><path d="M12 2 21 21 12 16 3 21Z" fill="#f59e0b" stroke="#111" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+const SVG_BAL = '<svg viewBox="0 0 30 40"><path d="M15 39C15 39 2 23 2 14a13 13 0 0 1 26 0c0 9-13 25-13 25Z" fill="#111"/><circle cx="15" cy="14" r="5" fill="#fff"/></svg>';
+function leaflet() {
+  if (window.L) return Promise.resolve();
+  return new Promise((ok, er) => {
+    const c = document.createElement("link"); c.rel = "stylesheet"; c.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"; document.head.appendChild(c);
+    const s = document.createElement("script"); s.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"; s.onload = ok; s.onerror = er; document.head.appendChild(s);
+  });
+}
+function deslizar(marker, para, ms = 1800) {   // o triângulo anda até a nova posição (sem pular)
+  cancelAnimationFrame(M.anim);
+  const de = marker.getLatLng(), t0 = performance.now();
+  const passo = t => { const k = Math.min(1, (t - t0) / ms), e = k * (2 - k);
+    marker.setLatLng([de.lat + (para[0] - de.lat) * e, de.lng + (para[1] - de.lng) * e]); if (k < 1) M.anim = requestAnimationFrame(passo); };
+  M.anim = requestAnimationFrame(passo);
+}
+// Caminho PELAS RUAS do motorista até a casa do cliente (OSRM público e gratuito). Sem rota, não desenha nada (nada de linha reta).
+async function rotaRuas(de, para) {
+  const k = [de[0].toFixed(3), de[1].toFixed(3), para[0].toFixed(4), para[1].toFixed(4)].join(",");
+  if (M.rotaK === k || M.rotaBusca) return M.rota;
+  M.rotaBusca = true;
+  try {
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 8000);
+    const r = await fetch(`https://router.project-osrm.org/route/v1/driving/${de[1]},${de[0]};${para[1]},${para[0]}?overview=full&geometries=geojson`, { signal: ctl.signal });
+    clearTimeout(to);
+    const j = await r.json(), rt = j && j.code === "Ok" && j.routes && j.routes[0];
+    M.rota = rt && rt.geometry && rt.geometry.coordinates.length > 2 ? { pts: rt.geometry.coordinates.map(c => [c[1], c[0]]), km: rt.distance / 1000, min: Math.round(rt.duration / 60) } : null;
+  } catch (_) { M.rota = null; }
+  M.rotaK = k; M.rotaBusca = false;
+  return M.rota;
+}
+async function desenharRota(cam, dest) {
+  const rt = await rotaRuas(cam, dest);
+  if (M.linha) { M.map.removeLayer(M.linha); M.linha = null; }
+  if (rt) M.linha = L.polyline(rt.pts, { color: "#2563eb", weight: 5, opacity: .85 }).addTo(M.map);
+  $("#mapaRota").textContent = rt ? `pelas ruas: ${rt.km.toFixed(1).replace(".", ",")} km · cerca de ${rt.min} min` : "";
+}
+async function mapa(m) {
+  const card = $("#mapaCard");
+  if (!m) { card.hidden = true; return; }
+  try { await leaflet(); } catch (_) { card.hidden = true; return; }
+  card.hidden = false;
+  const cam = [m.motorista.lat, m.motorista.lng], dest = [m.destino.lat, m.destino.lng];
+  if (!M.map) {
+    M.map = L.map("mapa", { zoomControl: true, attributionControl: true });
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap", maxZoom: 19, referrerPolicy: "strict-origin" }).addTo(M.map);
+    M.bal = L.marker(dest, { icon: L.divIcon({ className: "ic-bal", html: SVG_BAL, iconSize: [30, 40], iconAnchor: [15, 39] }), keyboard: false }).addTo(M.map).bindTooltip("Seu endereço");
+    M.cam = L.marker(cam, { icon: L.divIcon({ className: "ic-cam", html: SVG_CAM, iconSize: [34, 34], iconAnchor: [17, 17] }), keyboard: false, zIndexOffset: 500 }).addTo(M.map).bindTooltip("Motorista");
+    M.map.on("dragstart", () => { M.mexeu = true; });   // o cliente arrastou: para de recentralizar sozinho
+  } else { M.bal.setLatLng(dest); deslizar(M.cam, cam); }
+  const svg = M.cam.getElement() && M.cam.getElement().querySelector("svg");
+  if (svg) svg.style.transform = `rotate(${m.motorista.rumo ?? 0}deg)`;
+  setTimeout(() => M.map.invalidateSize(), 50);
+  if (!M.mexeu) M.map.fitBounds([cam, dest], { padding: [40, 40], maxZoom: 17 });
+  $("#mapaAtu").textContent = m.motorista.aprox ? "posição aproximada" : "ao vivo";
+  desenharRota(cam, dest);
+}
 carregar();
-setInterval(() => { if (document.visibilityState === "visible") carregar(); }, 30000);
+// atualiza sozinha: a cada 10 s com o mapa aberto (motorista perto), senão a cada 30 s
+(function ciclo() { setTimeout(async () => { if (document.visibilityState === "visible") await carregar(); ciclo(); }, S.d && S.d.mapa ? 10000 : 30000); })();
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") carregar(); });
 </script>
 </body>

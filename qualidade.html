@@ -793,6 +793,7 @@ html.rk .wa-chamar label.f select{flex:1;max-width:460px;padding:7px 10px}
 html.rk .wa-chamar>.cap{font-size:12px;margin:0}
 html.rk .wa-chamar .wa-comp{padding:2px 0 0}
 html.rk .wa-chamar+.rk-tools,html.rk .wa-chamar .rk-tools{padding:2px 0 0}
+.rk-links-todos{margin:0 8px 0 0;padding:8px 14px!important;font-size:13px}
 .rk-seg-p{padding:3px;margin-right:6px} .rk-seg-p button{padding:6px 14px}
 /* [v8.18] ZERO rosa: problema = vermelho só no traço/texto; fundos claros sem tinta vermelha (ficariam rosados) */
 :root.rk,:root.rk[data-theme="dark"]{--bad-soft:rgba(148,163,184,.14)}
@@ -2254,6 +2255,19 @@ function posTxt(g) {
   if (g.pos.fonte === "rede") return `📶 rede (sem GPS)<span class="sub">${h}${g.pos.prec ? " · ±" + int(g.pos.prec) + " m" : ""}</span>`;
   return `${h}${g.sinal && g.sinal.gps && !["ativo", "rede"].includes(g.sinal.gps) ? '<span class="sub" style="color:var(--bad)">GPS desligado agora</span>' : ""}`;
 }
+// [v8.21] copiar os links de acompanhamento de várias cargas de uma vez (uma linha por cliente, pronto para colar)
+function textoLinks(cargas) {
+  const linhas = [];
+  for (const g of cargas) for (const p of g.pedidos || []) if (p.link && !p.desfecho)
+    linhas.push(`${g.placa || "—"} · carga ${g.numero} · PV ${p.pv} · ${p.nome}${p.telefone ? " · " + p.telefone : ""} — ${urlCli(p)}`);
+  return [...new Set(linhas)].join("\n");
+}
+async function copiarLinks(cargas, rotulo) {
+  const t = textoLinks(cargas);
+  if (!t) return toast("Nenhum cliente pendente com link.", true);
+  const n = t.split("\n").length;
+  try { await navigator.clipboard.writeText(t); toast(`${n} link(s) ${rotulo} copiados — um por cliente.`); } catch (_) { prompt("Copie os links:", t); }
+}
 function ligarLinks(c) {
   c.querySelectorAll("[data-lcp]").forEach(b => b.onclick = async ev => { ev.stopPropagation();
     try { await navigator.clipboard.writeText(b.dataset.lcp); toast("Link copiado. Envie ao cliente."); } catch (_) { prompt("Copie o link do cliente:", b.dataset.lcp); } });
@@ -2356,6 +2370,10 @@ function alertasAV(d, chats, libs, pode) {
         ${pode ? `<span style="display:flex;gap:6px"><button type="button" class="primary peq" data-lib="${esc(g.numero)}|${esc(p.pv)}|liberar">Liberar sem palavra</button><button type="button" class="peq warn" data-lib="${esc(g.numero)}|${esc(p.pv)}|negar">Negar</button></span>` : ""}</div>`).join("")}</div>` : ""}`;
 }
 function ligarAV(c) {
+  c.querySelectorAll("[data-clinks]").forEach(b => b.onclick = ev => { ev.stopPropagation();
+    const d = AV.ultimo || {}, todas = d.cargas || [];
+    if (b.dataset.clinks === "*") copiarLinks(todas.filter(g => grupoDe(g) === AV.grupo), AV.grupo === "hoje" ? "de hoje" : "da próxima saída");
+    else copiarLinks(todas.filter(g => g.numero === b.dataset.clinks), "da carga " + b.dataset.clinks); });
   c.querySelectorAll("[data-pconf]").forEach(b => b.onclick = async () => { try { await put(`${API_RUA}/cargas/${encodeURIComponent(b.dataset.pconf)}/placa/conferida`, {}); toast("Placa conferida."); recarregarAV(); } catch (e) { toast(e.message, true); } });
   c.querySelectorAll("[data-lib]").forEach(b => b.onclick = async () => {
     const [num, pv, acao] = b.dataset.lib.split("|");
@@ -2490,6 +2508,7 @@ function desenharRK(c, d, silencioso, x) {
       <div class="rk-hero-txt"><span class="rk-eyebrow"><i class="rk-live"></i> AO VIVO · ${horaBR(d.servidor)}</span>
         <h2>${AV.grupo === "hoje" ? "Entregas de hoje" : "Próxima saída" + (prox ? " · " + dataBR(prox) : "")}</h2>
         <p>Base: <b>Ativo › Cargas do dia</b> do Concierge (${AV.grupo === "hoje" ? "cargas do dia útil anterior" : "cargas montadas hoje"}). O app do motorista registra; o PQI corrige quando precisar.</p>
+        <button type="button" class="rk-btn fantasma rk-links-todos" data-clinks="*" title="Copia o link de cada cliente pendente das cargas mostradas">📋 Copiar todos os links</button>
         <div class="rk-seg"><button type="button" data-rkg="hoje" class="${AV.grupo === "hoje" ? "on" : ""}">Entregas de hoje <em>${nH}</em></button><button type="button" data-rkg="proxima" class="${AV.grupo === "proxima" ? "on" : ""}">Próxima saída <em>${nP}</em></button></div></div>
       ${anel(pctRK(ent + ret, tot), "#34D399")}
       <div class="rk-tiles">${tile("Cargas", int(doGrupo.length), `${naRua} na rua`, "#818CF8", "todas")}${tile("Pedidos", int(tot), `${int(pen)} pendente(s)`, "#22D3EE", "aguardando")}
@@ -2533,6 +2552,7 @@ function abrirCargaRK(num, silencioso) {
       <div class="rk-pop-dir">${anel(pctRK(feitos, k.total), "#34D399", 104)}
         <div class="rk-pop-acts"><span class="rk-tag" style="--t:${fc}">${ft}</span>${conc.status ? `<span class="rk-tag" style="--t:${CONC_ST[conc.status] ? CONC_ST[conc.status][1] : "#94A3B8"}">Concierge: ${esc(conc.status_txt || (CONC_ST[conc.status] || [conc.status])[0])}</span>` : ""}
           ${podeT && g.fase !== "chegou" ? `<button type="button" class="rk-btn" data-tplaca="${esc(g.numero)}|${esc(g.placa)}">🚚 Placa / motorista</button>` : ""}
+          <button type="button" class="rk-btn fantasma" data-clinks="${esc(g.numero)}" title="Copia o link de acompanhamento de cada cliente pendente desta carga">📋 Copiar links da carga</button>
           ${podeT && g.placa_conferir ? `<button type="button" class="rk-btn fantasma" data-pconf="${esc(g.numero)}">🪪 Conferir placa ${esc(g.placa_conferir.placa)}</button>` : ""}
 </div></div>
     </header>
@@ -3169,7 +3189,9 @@ async function rMotoristas(c) {
         <label class="f">Raio do "Chegou no cliente" (m)<input type="number" id="cfgRaio" min="50" max="2000" step="10" value="${int(d.cfg.raio_chegada_m || 250)}" ${ed ? "" : "disabled"}></label>
         <label class="f">🟠 Se aproximando: abaixo de (km)<input type="number" id="cfgLar" min="0.2" max="100" step="0.1" value="${d.cfg.km_laranja}" ${ed ? "" : "disabled"}></label>
         <label class="f">🔴 Bem perto: abaixo de (km)<input type="number" id="cfgVer" min="0.1" max="99" step="0.1" value="${d.cfg.km_vermelho}" ${ed ? "" : "disabled"}></label>
+        <label class="f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="cfgMapa" ${d.cfg.cliente_mapa !== false ? "checked" : ""} ${ed ? "" : "disabled"} style="width:20px;height:20px"> Cliente vê o mapa (motorista + endereço + caminho pelas ruas)</label>
         ${ed ? '<button type="button" class="primary" id="cfgDistS">Gravar</button>' : ""}</div>
+      <p class="cap">O cliente só vê o mapa com o triângulo do motorista quando ele entra na faixa laranja; antes disso vê só "a caminho" e o km.</p>
       <p class="cap">Tentativas da palavra antes de travar: <b>${int(d.cfg.tentativas)}</b> (muda em Motoristas e app).</p></div>`;
   const cfgCot = d.cfg.cotacao || { ufs_locais: ["SP"], enderecos: [] };
   const linhaEnd = (e = {}) => `<div class="av-cot" style="display:flex;gap:8px;align-items:flex-end;margin-top:6px"><label class="f" style="flex:1;min-width:0">Rua / avenida<input data-cr maxlength="120" value="${esc(e.rua || "")}" placeholder="ex.: RUA DA AVIACAO" ${ed ? "" : "disabled"}></label>
@@ -3192,7 +3214,7 @@ async function rMotoristas(c) {
     catch (e) { toast(e.message, true); } };
   c.querySelectorAll("[data-v]").forEach(b => b.onclick = () => { VIS.mot = b.dataset.v; rMotoristas(c); });
   const cds = $("#cfgDistS", c); if (cds) cds.onclick = async () => {
-    try { const r = await put(`${API_RUA}/cfg`, { raio_chegada_m: +$("#cfgRaio", c).value, km_laranja: +String($("#cfgLar", c).value).replace(",", "."), km_vermelho: +String($("#cfgVer", c).value).replace(",", ".") });
+    try { const r = await put(`${API_RUA}/cfg`, { raio_chegada_m: +$("#cfgRaio", c).value, km_laranja: +String($("#cfgLar", c).value).replace(",", "."), km_vermelho: +String($("#cfgVer", c).value).replace(",", "."), cliente_mapa: $("#cfgMapa", c).checked });
       toast(`Gravado: chegou a ${r.raio_chegada_m} m · laranja < ${r.km_laranja} km · vermelho < ${r.km_vermelho} km.`); } catch (e) { toast(e.message, true); } };
   const cms = $("#cfgMinS", c); if (cms) cms.onclick = async () => { try { const r = await put(`${API_RUA}/cfg`, { chat_minutos: +$("#cfgMin", c).value }); $("#cfgMin", c).value = r.chat_minutos; toast(`Prazo do atendimento: ${r.chat_minutos} min.`); } catch (e) { toast(e.message, true); } };
   const mc = $("#mCopia", c); if (mc) mc.onclick = () => { navigator.clipboard.writeText(url).then(() => toast("Endereço copiado.")).catch(() => toast("Copie o endereço à mão.", true)); };

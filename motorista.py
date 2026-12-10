@@ -387,7 +387,15 @@ def pedir_geo(c: dict) -> None:
 
 def destino(c: dict, p: dict) -> Optional[dict]:
     g = ((c.get("rua") or {}).get("geo") or {}).get(chave_pv(p.get("pv"))) or {}
-    return {"lat": g["lat"], "lng": g["lng"], "fonte": g.get("fonte")} if g.get("lat") is not None else None
+    if g.get("lat") is not None:
+        return {"lat": g["lat"], "lng": g["lng"], "fonte": g.get("fonte")}
+    try:   # [v8.21] ainda sem coordenada do endereço: a do ponto no SimpliRoute (só leitura)
+        v = rsp.visita_do_pedido(c, p)
+        if v and v.get("lat") is not None and v.get("lng") is not None:
+            return {"lat": float(v["lat"]), "lng": float(v["lng"]), "fonte": "simpli"}
+    except Exception:
+        pass
+    return None
 
 
 def distancia_m(a_lat, a_lng, b_lat, b_lng) -> int:
@@ -1002,6 +1010,12 @@ def rota_gps(payload: Posicao, request: Request):
     fonte = "rede" if payload.fonte == "rede" else "gps"
     pos = {"lat": round(payload.lat, 6), "lng": round(payload.lng, 6), "prec": round(payload.prec or 0), "em": agora(),
            "t": time.time(), "nome": s["nome"], "fonte": fonte}
+    ant = GPS.get(s["placa"])   # [v8.21] para onde o caminhão aponta (o triângulo do mapa do cliente gira)
+    if ant and distancia_m(ant["lat"], ant["lng"], pos["lat"], pos["lng"]) >= 15:
+        f1, f2, dl = math.radians(ant["lat"]), math.radians(pos["lat"]), math.radians(pos["lng"] - ant["lng"])
+        pos["rumo"] = round((math.degrees(math.atan2(math.sin(dl) * math.cos(f2), math.cos(f1) * math.sin(f2) - math.sin(f1) * math.cos(f2) * math.cos(dl))) + 360) % 360)
+    elif ant and ant.get("rumo") is not None:
+        pos["rumo"] = ant["rumo"]
     GPS[s["placa"]] = pos
     SINAL[s["placa"]] = {"t": time.time(), "gps": "ativo" if fonte == "gps" else "rede"}
     with TRAVA:
@@ -1102,7 +1116,7 @@ def posicao_atual(c: dict) -> Optional[dict]:
     cands = []
     g = GPS.get(norm_placa(c.get("placa")))
     if g:
-        cands.append({"lat": g["lat"], "lng": g["lng"], "prec": g.get("prec") or 0, "em": g["em"], "t": g["t"], "fonte": g.get("fonte") or "gps"})
+        cands.append({"lat": g["lat"], "lng": g["lng"], "prec": g.get("prec") or 0, "em": g["em"], "t": g["t"], "fonte": g.get("fonte") or "gps", "rumo": g.get("rumo")})
     elif r.get("gps"):
         x = r["gps"]
         cands.append({"lat": x["lat"], "lng": x["lng"], "prec": x.get("prec") or 0, "em": x["em"], "t": _ts(x["em"]), "fonte": x.get("fonte") or "gps"})
@@ -1124,7 +1138,7 @@ def posicao_atual(c: dict) -> Optional[dict]:
     if not cands:
         return None
     best = max(cands, key=lambda x: x["t"])
-    out = {k: best.get(k) for k in ("lat", "lng", "prec", "em", "fonte", "ref")}
+    out = {k: best.get(k) for k in ("lat", "lng", "prec", "em", "fonte", "ref", "rumo")}
     out["ha_seg"] = int(max(0, time.time() - best["t"])) if best["t"] else None
     out["aprox"] = best["fonte"] != "gps" or (best.get("prec") or 0) > 1000
     return out
@@ -1232,7 +1246,23 @@ def entrega_pub(c: dict, peds: list) -> dict:
             "cep": p0.get("cep") or "", "data_iso": c.get("data_iso"), "fase": fase, "exige_palavra": exige,
             "km": km if fase == "rua" else None, "km_cor": cor_km(km) if fase == "rua" else "",
             "km_aprox": bool(pos and pos.get("aprox")) and km is not None, "pos_ha_seg": pos.get("ha_seg") if pos and fase == "rua" else None,
-            "pode_vizinho": bool(pend) and fase in ("preparando", "aguardando", "rua"), "pedidos": itens, "servidor": agora()}
+            "pode_vizinho": bool(pend) and fase in ("preparando", "aguardando", "rua"), "pedidos": itens, "servidor": agora(),
+            "mapa": _mapa_cliente(c, peds, pend, pos, km, fase)}
+
+
+def _mapa_cliente(c: dict, peds: list, pend: list, pos: Optional[dict], km: Optional[float], fase: str) -> Optional[dict]:
+    """[v8.21] Como no WROUTER: o cliente vê o mapa (triângulo do motorista + o endereço) quando o motorista entra na
+    faixa laranja/vermelha. A rota pelas ruas é desenhada na página (OSRM público e gratuito)."""
+    if fase != "rua" or not pend or not pos or km is None or cor_km(km) not in ("laranja", "vermelho"):
+        return None
+    if not app_cfg()["cfg"].get("cliente_mapa", True):
+        return None
+    alvo = next((p for p in peds if chave_pv(p.get("pv")) in {chave_pv(x["pv"]) for x in pend}), None)
+    dest = destino(c, alvo) if alvo else None
+    if not dest:
+        return None
+    return {"motorista": {"lat": pos["lat"], "lng": pos["lng"], "rumo": pos.get("rumo"), "aprox": bool(pos.get("aprox"))},
+            "destino": {"lat": dest["lat"], "lng": dest["lng"]}}
 
 
 entrega_api = APIRouter(prefix="/api/entrega")
@@ -2131,7 +2161,7 @@ def rota_motoristas(request: Request):
         mots = sorted([{"id": k, **{x: m.get(x) for x in ("nome", "placas", "palavra", "ativo", "em", "por")}} for k, m in A["motoristas"].items()],
                       key=lambda m: (not m.get("ativo", True), m["nome"]))
         return {"motoristas": mots, "placas": placas, "app_url": "/motorista/",
-                "cfg": {**A["cfg"], "raio_chegada_m": raio_chegada(), "km_laranja": km_faixas()[0], "km_vermelho": km_faixas()[1]},
+                "cfg": {**A["cfg"], "raio_chegada_m": raio_chegada(), "km_laranja": km_faixas()[0], "km_vermelho": km_faixas()[1], "cliente_mapa": app_cfg()["cfg"].get("cliente_mapa", True)},
                 "pode_editar": rk_nivel(request, "motoristas") >= 3}
 
 
@@ -2230,6 +2260,7 @@ class CfgIn(BaseModel):
     raio_chegada_m: Optional[int] = None      # [v8.20] regras do app como no WROUTER
     km_laranja: Optional[float] = None
     km_vermelho: Optional[float] = None
+    cliente_mapa: Optional[bool] = None
     cotacao: Optional[dict] = None   # [v5.11] {"ufs_locais": ["SP"], "enderecos": [{"rua", "numero"}]}
     motivos_chat: Optional[list] = None
 
@@ -2282,10 +2313,12 @@ def rota_cfg(payload: CfgIn, request: Request):
             app_cfg()["cfg"]["cotacao"] = cot
         if payload.raio_chegada_m is not None:
             app_cfg()["cfg"]["raio_chegada_m"] = int(payload.raio_chegada_m)
+        if payload.cliente_mapa is not None:
+            app_cfg()["cfg"]["cliente_mapa"] = bool(payload.cliente_mapa)
         if lar is not None:
             app_cfg()["cfg"]["km_laranja"], app_cfg()["cfg"]["km_vermelho"] = round(float(lar), 2), round(float(ver), 2)
         app_salvar()
-        return {**app_cfg()["cfg"], "raio_chegada_m": raio_chegada(), "km_laranja": km_faixas()[0], "km_vermelho": km_faixas()[1]}
+        return {**app_cfg()["cfg"], "raio_chegada_m": raio_chegada(), "km_laranja": km_faixas()[0], "km_vermelho": km_faixas()[1], "cliente_mapa": app_cfg()["cfg"].get("cliente_mapa", True)}
 
 
 class SenhaPlaca(BaseModel):
