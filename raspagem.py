@@ -170,14 +170,8 @@ def ler_programacao(pagina: str, data_iso: str) -> list:
         res = mutos[1] if len(mutos) > 1 else ""
         mot = re.search(r"Motivo:\s*(.*?)\s+—\s+(.*?),\s*(\d{2}/\d{2}\s+\d{2}:\d{2})", _txt(b))
         ret = re.search(r"(\d+)\s+retirada", _txt(b))
-        peds = []
-        for linha in re.findall(r"<tr>\s*<td>(.*?)</tr>", b, re.S):
-            cels = [_txt(x) for x in re.findall(r"<td[^>]*>(.*?)</td>", "<td>" + linha, re.S)]
-            if len(cels) < 6 or not re.fullmatch(r"\d{4,8}", cels[1]):
-                continue
-            bc = [x.strip() for x in cels[5].split("·")]
-            peds.append({"seq": cels[0], "pedido": cels[1], "nf": cels[2], "cliente": cels[3], "telefone": cels[4],
-                         "bairro": bc[0] if bc else "", "cidade": bc[1] if len(bc) > 1 else ""})
+        import ocorrencias as oco
+        peds = oco.linhas_pedidos(b)   # [v8.19] pelo nome das colunas (endereço completo, código do cliente e itens)
         cargas.append({
             "numero": m.group(1), "data_carga": data_iso, "data_entrega": dia_util_seguinte(data_iso),
             "status": STATUS_CONC.get(qld.sem(status_txt), qld.sem(status_txt).lower() or "aguardando"), "status_txt": status_txt,
@@ -225,8 +219,15 @@ def raspar_concierge(datas: Optional[list] = None, por: str = "Raspagem automát
     datas = datas or datas_para_ler()
     tot = {"dias": [], "cargas": 0, "pedidos": 0, "no_chao": 0, "ocorrencias_novas": 0}
     casos = []
+    lidos = []
     for d in datas:
         pagina, cargas = ler_dia(op, d)
+        # [v8.19] TRAVA DE SEGURANÇA: a tela diz que há pedidos e não conseguimos ler nenhum → o formato mudou.
+        #   Não grava nada (os dados de antes ficam) e o erro aparece em Configurações › Raspagem.
+        if cargas and not any(c["pedidos"] for c in cargas) and any(c.get("n_pedidos") for c in cargas):
+            raise RuntimeError(f"a tela de Cargas do dia ({d}) mudou e nenhum pedido foi lido — os dados de antes foram mantidos")
+        lidos.append((d, pagina, cargas))
+    for d, pagina, cargas in lidos:
         doc = {"data_carga": d, "data_entrega": dia_util_seguinte(d), "lida_em": agora(), "por": por, "cargas": cargas}
         _fs_set(COL_PROG, d, doc)
         MEM["prog"][d] = doc
@@ -410,6 +411,15 @@ def _ped_rk(p: dict, antigo: Optional[dict]) -> dict:
     base = dict(antigo or {})
     base.update({"seq": p.get("seq"), "pv": p.get("pedido"), "nf": p.get("nf"), "nome": p.get("cliente"), "telefone": p.get("telefone"),
                  "bairro": p.get("bairro"), "cidade": p.get("cidade")})
+    # [v8.19] o que a tela nova traz: endereço de entrega, CEP, código do cliente e os itens (só preenche, nunca apaga)
+    if p.get("endereco"):
+        base["endereco"] = p["endereco"]
+    if p.get("cep"):
+        base["cep"] = p["cep"]
+    if p.get("cod_cliente"):
+        base["cliente"] = p["cod_cliente"] + (f"/{p['loja']}" if p.get("loja") else "")
+    if p.get("itens"):
+        base["entregar"] = [{"desc": i["desc"], "qtd": i["qtd"]} for i in p["itens"]]
     base.setdefault("cliente", "")
     base.setdefault("entregar", [])
     base.setdefault("col2", [])
@@ -435,7 +445,8 @@ def materializar(cargas: list, por: str = "Raspagem do Concierge") -> dict:
             antigos = {qld.num_chave(p.get("pv")): p for p in c.get("pedidos") or []}
             c.update({"data_iso": cc.get("data_carga"), "data_mapa": cc.get("data_carga"), "data_entrega": cc.get("data_entrega"),
                       "transportadora": cc.get("transportadora") or c.get("transportadora", ""),
-                      "pedidos": [_ped_rk(p, antigos.get(qld.num_chave(p.get("pedido")))) for p in cc.get("pedidos") or []],
+                      "pedidos": [_ped_rk(p, antigos.get(qld.num_chave(p.get("pedido")))) for p in cc.get("pedidos") or []]
+                      if cc.get("pedidos") or not (c or {}).get("pedidos") else c["pedidos"],   # [v8.19] leitura vazia não apaga
                       "conc": {k: cc.get(k) for k in ("status", "status_txt", "hora", "n_pedidos", "n_pontos", "kg", "valor", "retiradas",
                                                       "motivo", "motivo_por", "motivo_em")}})
             if not c.get("placa_editada"):

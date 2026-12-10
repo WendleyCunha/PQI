@@ -720,6 +720,69 @@ def _texto(h: str) -> str:
     return re.sub(r"\s+", " ", _html.unescape(re.sub(r"<[^>]+>", " ", h or ""))).strip()
 
 
+# [v8.19] Linhas de pedidos de uma carga do Concierge, pelo NOME das colunas (a tela ganhou colunas novas em 10/12:
+#   código do cliente, endereço de entrega completo e itens). Funciona com a tela antiga e com a nova.
+def _cols_por_nome(cab: list) -> dict:
+    nomes = {}
+    for i, h in enumerate(cab):
+        k = sem(h)
+        if k.startswith("SEQ"):
+            nomes["seq"] = i
+        elif k.startswith("PEDIDO"):
+            nomes["pedido"] = i
+        elif k in ("NF", "NOTA", "NOTA FISCAL"):
+            nomes["nf"] = i
+        elif k.startswith("CLIENTE"):
+            nomes["cliente"] = i
+        elif k.startswith("TELEFONE") or k.startswith("FONE"):
+            nomes["telefone"] = i
+        elif "ENDERECO" in k or "BAIRRO" in k:
+            nomes["endereco"] = i
+        elif k.startswith("ITENS") or k.startswith("PRODUTOS"):
+            nomes["itens"] = i
+    return nomes
+
+
+def linhas_pedidos(bloco: str) -> list:
+    tab = re.search(r"(?is)<table\b.*?</table>", bloco or "")
+    if not tab:
+        return []
+    t = tab.group(0)
+    cab = [_texto(x) for x in re.findall(r"(?is)<th[^>]*>(.*?)</th>", t)]
+    col = _cols_por_nome(cab) if cab else {}
+    if "pedido" not in col:   # tela antiga sem cabeçalho reconhecido: Seq | Pedido | NF | Cliente | Telefone | Bairro · cidade
+        col = {"seq": 0, "pedido": 1, "nf": 2, "cliente": 3, "telefone": 4, "endereco": 5}
+    out = []
+    for tr in re.findall(r"(?is)<tr\b[^>]*>(.*?)</tr>", t):
+        if "<td" not in tr.lower():
+            continue
+        brutas = re.findall(r"(?is)<td[^>]*>(.*?)</td>", tr)
+        cel = lambda k: brutas[col[k]] if k in col and col[k] < len(brutas) else ""
+        ped = _texto(cel("pedido"))
+        if not re.fullmatch(r"\d{4,8}", ped):
+            continue
+        # cliente: "NOME<br><span>cód. 8C2B7I/99</span>"
+        cli_html = cel("cliente")
+        cod = re.search(r"c[óo]d\.?\s*([A-Z0-9]+)(?:\s*/\s*([A-Z0-9]+))?", _texto(cli_html), re.I)
+        nome = _texto(re.split(r"(?i)<br\s*/?>", cli_html)[0]) if cli_html else ""
+        # endereço: "RUA X, 12, COMPL<br> BAIRRO · CIDADE/UF <br><span>CEP 18640-000</span>" (ou só "BAIRRO · CIDADE")
+        linhas = [x for x in (_texto(y) for y in re.split(r"(?i)<br\s*/?>", cel("endereco"))) if x]
+        cep = next((re.search(r"\d{5}-?\d{3}", x).group(0) for x in linhas if re.search(r"CEP\s*\d{5}-?\d{3}", x)), "")
+        lugar = next((x for x in linhas if "·" in x), "")
+        rua = ", ".join(x for x in linhas if x != lugar and "CEP" not in x.upper() and "cadastro do cliente" not in x.lower())
+        bc = [x.strip() for x in lugar.split("·")] if lugar else []
+        itens = []
+        for d in re.findall(r"(?is)<div[^>]*>(.*?)</div>", cel("itens")):
+            m = re.match(r"\s*(\d+(?:[.,]\d+)?)\s*[×x]\s*(.+)", _texto(d))
+            if m:
+                itens.append({"qtd": int(float(m.group(1).replace(",", "."))), "desc": m.group(2).strip()})
+        out.append({"seq": _texto(cel("seq")), "pedido": ped, "nf": _texto(cel("nf")), "cliente": nome or _texto(cli_html),
+                    "cod_cliente": cod.group(1) if cod else "", "loja": (cod.group(2) or "") if cod else "",
+                    "telefone": _texto(cel("telefone")), "endereco": rua, "cep": cep,
+                    "bairro": bc[0] if bc else "", "cidade": bc[1] if len(bc) > 1 else "", "itens": itens})
+    return out
+
+
 def ler_cargas_html(pagina: str, data_iso: str) -> list:
     """Página Ativo › Cargas do dia → casos das cargas em "No chão" (um por pedido)."""
     casos = []
@@ -742,12 +805,10 @@ def ler_cargas_html(pagina: str, data_iso: str) -> list:
         if mot:
             ano = int(data_iso[:4])
             dia_aviso = date(ano, int(mot.group(4)), int(mot.group(3))).isoformat()
-        for linha in re.findall(r"<tr>\s*<td>(.*?)</tr>", b, re.S):
-            cels = [_texto(x) for x in re.findall(r"<td[^>]*>(.*?)</td>", "<td>" + linha, re.S)]
-            if len(cels) < 6 or not re.fullmatch(r"\d{4,8}", cels[1]):
-                continue
-            casos.append({"chave": f"ativo:{numero}:{cels[1]}:{dia_aviso}", "origem": "ativo", "tipo": "reentrega",
-                          "pedido": cels[1], "carga": numero, "cliente": cels[3], "telefone": cels[4], "bairro": cels[5],
+        for lp in linhas_pedidos(b):
+            casos.append({"chave": f"ativo:{numero}:{lp['pedido']}:{dia_aviso}", "origem": "ativo", "tipo": "reentrega",
+                          "pedido": lp["pedido"], "carga": numero, "cliente": lp["cliente"], "telefone": lp["telefone"],
+                          "bairro": " · ".join(x for x in (lp["bairro"], lp["cidade"]) if x),
                           "transportadora_nome": transp_nome, "placa": placa, "data_combinada": proximo_dia_util(dia_aviso),
                           "data_sugerida": True,
                           "combinado": f"Carga no chão ({motivo or 'sem motivo'}). Reentrega no próximo dia útil — data sugerida pelo sistema, confira."})
