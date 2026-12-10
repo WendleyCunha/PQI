@@ -1,0 +1,699 @@
+"""
+ocorrencias.py — ROUTERKING · OCORRÊNCIAS (homologação) e PORTAL DA TRANSPORTADORA  [v8.6]
+
+O problema que resolve
+  Os combinados de entrega (reentrega, descumprimento, troca de motorista, recado do cliente) viviam
+  no papel do motorista, no e-mail e na cabeça de alguém — e só voltavam quando dava errado de novo.
+  Aqui cada combinado vira UMA ocorrência que a King e a transportadora enxergam ao mesmo tempo.
+
+Ciclo
+  notificada → ciente (a transportadora confirma que vai executar; ela NÃO pode recusar)
+             → cumprida | descumprida  (só a King fecha: CX, ou validação do cliente pela conversa do ticket)
+  Descumprida gera uma NOVA ocorrência ligada à anterior (reincidência = "descumprimento do descumprimento").
+  Descumprimento, por ora, é só indicador (sem glosa).
+
+Por onde os casos entram (UMA porta só)
+  · POST /api/ocorrencias-receber  — máquina → PQI, com a chave RK_CHAVE_RECEBER no cabeçalho X-Chave.
+    Hoje quem chama é a coleta (raspagem do Concierge, abaixo). Quando virar recurso do Concierge,
+    o próprio Concierge chama a MESMA porta e nada muda aqui. Idempotente pela "chave" do caso.
+  · "+ Caso solto" na aba Ocorrências (descoberto por acaso).
+  · A transportadora sinaliza pelo portal (descumprimento ou baixa errada, já sugerindo a nova data).
+
+Coleta do Concierge (raspagem, homologação)
+  Liga sozinha só se existirem CONCIERGE_EMAIL e CONCIERGE_SENHA no Render (usuário de serviço, só leitura).
+  A cada RK_COLETA_MIN minutos (padrão 30) lê Ativo › Cargas do dia (hoje e ontem): carga em "No chão" →
+  cada pedido vira uma ocorrência de reentrega pela porta de cima. A data combinada é o próximo dia útil
+  depois do aviso (a mesma que o Concierge sugere) e fica marcada "data sugerida — confira".
+
+Portal da transportadora (/transportadora)
+  Login próprio (cookie pqi_transp — não abre nada do PQI). Usuários de teste: kyodai e itiban.
+  Senha inicial = RK_TRANSP_SENHA_INICIAL (padrão Mudar123), troca obrigatória no 1º acesso.
+  Ela vê SÓ as ocorrências dela: dá ciente, troca motorista/placa, sinaliza descumprimento/baixa errada
+  e manda recado para a King.
+
+Firestore
+  rk_ocorrencias/<id>                 uma ocorrência por documento
+  qld_cadastros/rk_transportadoras    usuários do portal (hash da senha) e o que cada nome de transportadora casa
+"""
+import html as _html
+import http.cookiejar
+import os
+import re
+import secrets
+import threading
+import time
+import unicodedata
+import urllib.parse
+import urllib.request
+import uuid
+from datetime import date, datetime, timedelta
+from typing import Optional
+
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from pydantic import BaseModel
+
+import qualidade as qld
+import seguranca as seg
+
+MODULO_RK = "routerking"
+ABA = "ocorrencias"
+COL = "rk_ocorrencias"
+DOC_TRANSP = "rk_transportadoras"
+COOKIE = "pqi_transp"
+DURACAO_SESSAO = 7 * 86400
+SENHA_INICIAL = os.environ.get("RK_TRANSP_SENHA_INICIAL") or "Mudar123"
+CHAVE_RECEBER = os.environ.get("RK_CHAVE_RECEBER") or ""
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+TIPOS = {"reentrega": "Reentrega combinada", "descumprimento": "Descumprimento", "baixa_errada": "Baixa errada no app",
+         "troca_motorista": "Troca de carga/motorista", "info_cliente": "Recado do cliente", "outro": "Outro"}
+STATUS = ("notificada", "ciente", "cumprida", "descumprida")
+ABERTOS = ("notificada", "ciente")
+ORIGENS = ("ativo", "solto", "transportadora", "concierge")
+
+# usuários do portal criados na 1ª leitura (senha inicial + troca obrigatória). "casa": pedaços do nome no ERP.
+TRANSP_PADRAO = {"kyodai": {"nome": "KYODAI", "casa": ["KYODAI"]},
+                 "itiban": {"nome": "ITIBAN", "casa": ["ITIBAN"]}}
+
+painel_api = APIRouter(prefix="/api/routerking/ocorrencias")   # PQI (login do PQI + aba Ocorrências do RouterKing)
+portal_api = APIRouter(prefix="/api/transportadora")            # portal da transportadora (login próprio)
+receber_api = APIRouter()                                       # máquina → PQI (chave)
+
+ROTAS_PUBLICAS = {"/transportadora", "/transportadora/", "/api/ocorrencias-receber"}
+PREFIXO_PUBLICO = "/api/transportadora/"
+
+TRAVA = threading.RLock()
+MEM: dict = {"ocs": None}           # id → ocorrência (carregadas uma vez; toda gravação atualiza aqui também)
+CFG: dict = {"dados": None}
+
+
+def ligar(app) -> None:
+    app.include_router(painel_api)
+    app.include_router(portal_api)
+    app.include_router(receber_api)
+    pagina = lambda: FileResponse(os.path.join(BASE_DIR, "transportadora.html"), media_type="text/html", headers={"Cache-Control": "no-cache"})
+    app.add_api_route("/transportadora/", pagina, methods=["GET", "HEAD"], include_in_schema=False)
+    app.add_api_route("/transportadora", lambda: RedirectResponse("/transportadora/", status_code=307), methods=["GET", "HEAD"], include_in_schema=False)
+    iniciar_coleta()
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# Persistência (trocável nos testes)
+# ══════════════════════════════════════════════════════════════════════════
+def _fs_get(col: str, doc_id: str) -> Optional[dict]:
+    return qld._fs_get(col, doc_id)
+
+
+def _fs_set(col: str, doc_id: str, dados: dict) -> None:
+    qld._fs_set(col, doc_id, dados)
+
+
+def _fs_listar(col: str) -> list:
+    return [d.to_dict() for d in qld.db.get_db().collection(col).stream(timeout=qld.db.TIMEOUT_FS)]
+
+
+def ocs() -> dict:
+    if MEM["ocs"] is None:
+        MEM["ocs"] = {o["id"]: o for o in _fs_listar(COL) if o.get("id")}
+    return MEM["ocs"]
+
+
+def gravar(o: dict) -> None:
+    o["atualizada_em"] = agora()
+    _fs_set(COL, o["id"], o)
+    ocs()[o["id"]] = o
+
+
+def cfg() -> dict:
+    if CFG["dados"] is None:
+        d = _fs_get(qld.COL_CAD, DOC_TRANSP) or {}
+        usuarios = d.get("usuarios") or {}
+        mudou = False
+        for u, info in TRANSP_PADRAO.items():
+            if u not in usuarios:
+                usuarios[u] = {**info, "hash": seg.gerar_hash(SENHA_INICIAL), "trocar": True, "versao": 1, "em": agora()}
+                mudou = True
+        CFG["dados"] = {"usuarios": usuarios}
+        if mudou:
+            cfg_salvar()
+    return CFG["dados"]
+
+
+def cfg_salvar() -> None:
+    _fs_set(qld.COL_CAD, DOC_TRANSP, cfg())
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# Utilitários
+# ══════════════════════════════════════════════════════════════════════════
+def agora() -> str:
+    return datetime.now().isoformat(timespec="seconds")
+
+
+def hoje() -> str:
+    return datetime.now().strftime("%Y-%m-%d")
+
+
+def sem(s) -> str:
+    s = unicodedata.normalize("NFD", str(s or ""))
+    return re.sub(r"\s+", " ", "".join(c for c in s if unicodedata.category(c) != "Mn")).strip().upper()
+
+
+def data_ok(s) -> str:
+    """Aceita AAAA-MM-DD ou DD/MM/AAAA; devolve AAAA-MM-DD ou ''."""
+    s = str(s or "").strip()
+    m = re.fullmatch(r"(\d{2})/(\d{2})/(\d{4})", s)
+    if m:
+        s = f"{m.group(3)}-{m.group(2)}-{m.group(1)}"
+    try:
+        return date.fromisoformat(s).isoformat()
+    except ValueError:
+        return ""
+
+
+def proximo_dia_util(iso: str) -> str:
+    d = date.fromisoformat(iso) + timedelta(days=1)
+    while d.weekday() >= 5:
+        d += timedelta(days=1)
+    return d.isoformat()
+
+
+def transp_de(nome) -> str:
+    """Nome da transportadora no ERP/Concierge ('TRANSPORTADORA ITIBAN LTDA') → chave do portal ('itiban') ou ''."""
+    n = sem(nome)
+    for u, info in cfg()["usuarios"].items():
+        if any(sem(x) in n for x in info.get("casa") or [info.get("nome") or u]):
+            return u
+    return ""
+
+
+def nome_transp(chave: str) -> str:
+    return (cfg()["usuarios"].get(chave) or {}).get("nome") or (chave or "").upper() or "Sem transportadora"
+
+
+def hist(o: dict, lado: str, por: str, acao: str, det: str = "") -> None:
+    o.setdefault("historico", []).append({"em": agora(), "lado": lado, "por": por, "acao": acao, "det": str(det or "")[:600]})
+
+
+def nova(dados: dict, lado: str, por: str) -> dict:
+    tipo = dados.get("tipo") if dados.get("tipo") in TIPOS else "outro"
+    o = {"id": "o" + uuid.uuid4().hex[:12], "criada_em": agora(), "criada_por": por, "lado_criou": lado,
+         "origem": dados.get("origem") if dados.get("origem") in ORIGENS else "solto", "chave": str(dados.get("chave") or "")[:120],
+         "tipo": tipo, "pedido": str(dados.get("pedido") or "").strip()[:20], "carga": str(dados.get("carga") or "").strip()[:20],
+         "cliente": str(dados.get("cliente") or "").strip()[:120], "codigo_cliente": str(dados.get("codigo_cliente") or "").strip()[:20],
+         "telefone": re.sub(r"\D", "", str(dados.get("telefone") or ""))[:15], "bairro": str(dados.get("bairro") or "").strip()[:120],
+         "transportadora": dados.get("transportadora") or transp_de(dados.get("transportadora_nome")),
+         "motorista": str(dados.get("motorista") or "").strip()[:120], "placa": qld.norm_placa(dados.get("placa")),
+         "combinado": str(dados.get("combinado") or "").strip()[:1000], "data_combinada": data_ok(dados.get("data_combinada")),
+         "data_sugerida": bool(dados.get("data_sugerida")), "status": "notificada", "anterior": dados.get("anterior") or "",
+         "reincidencia": int(dados.get("reincidencia") or 0), "historico": []}
+    hist(o, lado, por, "Abriu", f"{TIPOS[tipo]}{' · ' + o['combinado'] if o['combinado'] else ''}")
+    return o
+
+
+def vencida(o: dict) -> bool:
+    return o["status"] in ABERTOS and bool(o.get("data_combinada")) and o["data_combinada"] < hoje()
+
+
+def publica(o: dict) -> dict:
+    p = {k: v for k, v in o.items()}
+    p["tipo_nome"] = TIPOS.get(o["tipo"], o["tipo"])
+    p["transportadora_nome"] = nome_transp(o.get("transportadora"))
+    p["vencida"] = vencida(o)
+    return p
+
+
+def _achar(oid: str) -> dict:
+    o = ocs().get(oid)
+    if not o:
+        raise HTTPException(404, "Ocorrência não encontrada.")
+    return o
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# Painéis (pendências King × terceiro · realinhados do dia · ranking)
+# ══════════════════════════════════════════════════════════════════════════
+def resumo(lista: list) -> dict:
+    h, amanha = hoje(), proximo_dia_util(hoje())
+    abertas = [o for o in lista if o["status"] in ABERTOS]
+    rank: dict = {}
+    for o in lista:
+        for eixo, chave in (("transportadora", nome_transp(o.get("transportadora"))), ("motorista", o.get("motorista") or o.get("placa") or "—"),
+                            ("tipo", TIPOS.get(o["tipo"], o["tipo"]))):
+            r = rank.setdefault(eixo, {}).setdefault(chave, {"nome": chave, "total": 0, "descumpridas": 0, "reincidencias": 0, "abertas": 0})
+            r["total"] += 1
+            r["descumpridas"] += o["status"] == "descumprida" or o["tipo"] in ("descumprimento", "baixa_errada")
+            r["reincidencias"] += o.get("reincidencia", 0) > 0
+            r["abertas"] += o["status"] in ABERTOS
+    ordena = lambda d: sorted(d.values(), key=lambda r: (-(r["descumpridas"] + r["reincidencias"]), -r["total"], r["nome"]))
+    return {"hoje": h, "amanha": amanha,
+            "aguardando_ciente": sum(o["status"] == "notificada" for o in lista),
+            "em_execucao": sum(o["status"] == "ciente" for o in lista),
+            "vencidas": sum(vencida(o) for o in lista),
+            "cumpridas": sum(o["status"] == "cumprida" for o in lista),
+            "descumpridas": sum(o["status"] == "descumprida" for o in lista),
+            "abertas": len(abertas),
+            "realinhados_hoje": sorted((publica(o) for o in abertas if o.get("data_combinada") == h), key=lambda x: x["pedido"]),
+            "realinhados_amanha": sorted((publica(o) for o in abertas if o.get("data_combinada") == amanha), key=lambda x: x["pedido"]),
+            "ranking": {k: ordena(v) for k, v in rank.items()}}
+
+
+def filtrar(lista: list, status: str = "", transp: str = "", busca: str = "") -> list:
+    t = sem(busca)
+    out = []
+    for o in lista:
+        if status == "abertas" and o["status"] not in ABERTOS:
+            continue
+        if status == "vencidas" and not vencida(o):
+            continue
+        if status in STATUS and o["status"] != status:
+            continue
+        if transp and o.get("transportadora") != transp:
+            continue
+        if t and t not in sem(" ".join(str(o.get(k) or "") for k in ("pedido", "carga", "cliente", "codigo_cliente", "motorista", "placa", "combinado"))):
+            continue
+        out.append(o)
+    return sorted(out, key=lambda o: (o["status"] not in ABERTOS, not vencida(o), o.get("data_combinada") or "9999", o["criada_em"]))
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# PQI — aba Ocorrências do RouterKing
+# ══════════════════════════════════════════════════════════════════════════
+def exigir(request: Request, minimo: int, acao: str) -> None:
+    qld.exigir_mod(request, MODULO_RK, [ABA], minimo, acao)
+
+
+class CasoSolto(BaseModel):
+    tipo: str = "reentrega"
+    pedido: str
+    carga: Optional[str] = ""
+    cliente: Optional[str] = ""
+    codigo_cliente: Optional[str] = ""
+    telefone: Optional[str] = ""
+    transportadora: str
+    motorista: Optional[str] = ""
+    placa: Optional[str] = ""
+    combinado: Optional[str] = ""
+    data_combinada: Optional[str] = ""
+
+
+class Fechar(BaseModel):
+    resultado: str            # cumprida | descumprida
+    nota: Optional[str] = ""
+    nova_data: Optional[str] = ""   # descumprida → a nova ocorrência nasce com esta data
+
+
+class Nota(BaseModel):
+    texto: str
+
+
+@painel_api.get("")
+def rota_listar(request: Request, status: str = "abertas", transp: str = "", busca: str = ""):
+    exigir(request, 1, "Ver ocorrências")
+    with TRAVA:
+        todas = list(ocs().values())
+        return {"ocorrencias": [publica(o) for o in filtrar(todas, status, transp, busca)][:500], "resumo": resumo(todas),
+                "tipos": TIPOS, "transportadoras": [{"id": k, "nome": v.get("nome") or k} for k, v in sorted(cfg()["usuarios"].items())],
+                "pode_tratar": qld.nivel(request, ABA, MODULO_RK) >= 2, "coleta": dict(COLETA_ESTADO),
+                "portal_url": "/transportadora/"}
+
+
+@painel_api.get("/{oid}")
+def rota_uma(oid: str, request: Request):
+    exigir(request, 1, "Ver ocorrência")
+    with TRAVA:
+        o = _achar(oid)
+        cadeia = []
+        a = o.get("anterior")
+        while a and a in ocs() and len(cadeia) < 20:
+            cadeia.append(publica(ocs()[a]))
+            a = ocs()[a].get("anterior")
+        return {"ocorrencia": publica(o), "anteriores": cadeia}
+
+
+@painel_api.post("")
+def rota_caso_solto(payload: CasoSolto, request: Request):
+    exigir(request, 2, "Abrir caso solto")
+    if not str(payload.pedido or "").strip():
+        raise HTTPException(400, "Informe o pedido.")
+    if payload.transportadora not in cfg()["usuarios"]:
+        raise HTTPException(400, "Escolha a transportadora.")
+    q = qld.quem(request)
+    with TRAVA:
+        o = nova({**payload.model_dump(), "origem": "solto"}, "king", q["por"])
+        gravar(o)
+        return {"ok": True, "ocorrencia": publica(o)}
+
+
+@painel_api.post("/{oid}/nota")
+def rota_nota_king(oid: str, payload: Nota, request: Request):
+    exigir(request, 2, "Notificar a transportadora")
+    texto = str(payload.texto or "").strip()
+    if not texto:
+        raise HTTPException(400, "Escreva o recado.")
+    q = qld.quem(request)
+    with TRAVA:
+        o = _achar(oid)
+        hist(o, "king", q["por"], "Recado da King", texto)
+        gravar(o)
+        return {"ok": True, "ocorrencia": publica(o)}
+
+
+@painel_api.post("/{oid}/fechar")
+def rota_fechar(oid: str, payload: Fechar, request: Request):
+    exigir(request, 2, "Fechar ocorrência")
+    if payload.resultado not in ("cumprida", "descumprida"):
+        raise HTTPException(400, "Resultado inválido.")
+    q = qld.quem(request)
+    with TRAVA:
+        o = _achar(oid)
+        if o["status"] not in ABERTOS:
+            raise HTTPException(409, "Esta ocorrência já foi fechada.")
+        nd = data_ok(payload.nova_data)
+        if payload.resultado == "descumprida" and not nd:
+            raise HTTPException(400, "Descumprida: informe a nova data de reentrega (a transportadora não pode recusar).")
+        o.update(status=payload.resultado, fechada_em=agora(), fechada_por=q["por"])
+        hist(o, "king", q["por"], "Cumprida" if payload.resultado == "cumprida" else "Descumprida", payload.nota or "")
+        resposta = {"ok": True, "ocorrencia": publica(o)}
+        if payload.resultado == "descumprida":
+            n = nova({**{k: o.get(k) for k in ("pedido", "carga", "cliente", "codigo_cliente", "telefone", "bairro", "transportadora",
+                                               "motorista", "placa", "origem")},
+                      "tipo": "reentrega", "data_combinada": nd, "anterior": o["id"], "reincidencia": int(o.get("reincidencia", 0)) + 1,
+                      "combinado": f"Reentrega após descumprimento ({int(o.get('reincidencia', 0)) + 1}ª reincidência). {payload.nota or ''}".strip()},
+                     "king", q["por"])
+            o["seguinte"] = n["id"]
+            gravar(n)
+            resposta["nova"] = publica(n)
+        gravar(o)
+        return resposta
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# PORTA ÚNICA — máquina → PQI (hoje a coleta; amanhã o Concierge direto)
+# ══════════════════════════════════════════════════════════════════════════
+class Receber(BaseModel):
+    casos: list
+
+
+def receber_casos(casos: list, por: str) -> dict:
+    """Cria o que é novo (pela "chave" de cada caso); o que já existe não é duplicado nem sobrescrito."""
+    criadas, repetidas, recusadas = 0, 0, []
+    with TRAVA:
+        existentes = {o.get("chave") for o in ocs().values() if o.get("chave")}
+        for c in casos[:500]:
+            if not isinstance(c, dict):
+                recusadas.append("item inválido")
+                continue
+            chave = str(c.get("chave") or "").strip()
+            if not chave or not str(c.get("pedido") or "").strip():
+                recusadas.append(f"sem chave/pedido: {c.get('pedido') or '?'}")
+                continue
+            if chave in existentes:
+                repetidas += 1
+                continue
+            o = nova({**c, "origem": c.get("origem") if c.get("origem") in ORIGENS else "concierge"}, "king", por)
+            gravar(o)
+            existentes.add(chave)
+            criadas += 1
+    return {"criadas": criadas, "repetidas": repetidas, "recusadas": recusadas}
+
+
+@receber_api.post("/api/ocorrencias-receber")
+def rota_receber(payload: Receber, request: Request):
+    chave = request.headers.get("x-chave") or ""
+    if not CHAVE_RECEBER or not secrets.compare_digest(chave.encode(), CHAVE_RECEBER.encode()):
+        raise HTTPException(401, "Chave inválida.")
+    return receber_casos(payload.casos, "Integração")
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# PORTAL DA TRANSPORTADORA (login próprio)
+# ══════════════════════════════════════════════════════════════════════════
+class Login(BaseModel):
+    usuario: str
+    senha: str
+
+
+class NovaSenha(BaseModel):
+    nova: str
+    repetir: str
+
+
+class Sinalizar(BaseModel):
+    tipo: str                     # descumprimento | baixa_errada | info_cliente | outro
+    pedido: str
+    carga: Optional[str] = ""
+    cliente: Optional[str] = ""
+    motorista: Optional[str] = ""
+    placa: Optional[str] = ""
+    nova_data: Optional[str] = ""
+    nota: Optional[str] = ""
+
+
+class Troca(BaseModel):
+    motorista: Optional[str] = ""
+    placa: Optional[str] = ""
+    nota: Optional[str] = ""
+
+
+def _gravar_cookie(resp, usuario: str, versao: int) -> None:
+    resp.set_cookie(COOKIE, seg.criar_token(f"transp:{usuario}", versao, DURACAO_SESSAO), max_age=DURACAO_SESSAO, httponly=True,
+                    samesite="lax", secure=os.environ.get("RENDER") is not None, path="/")
+
+
+def sessao(request: Request, exige_senha_trocada: bool = True) -> dict:
+    d = seg.ler_token(request.cookies.get(COOKIE)) or {}
+    m = re.fullmatch(r"transp:([a-z0-9_]{2,30})", str(d.get("e") or ""))
+    if not m:
+        raise HTTPException(401, "Entre de novo com o usuário e a senha.")
+    u = cfg()["usuarios"].get(m.group(1))
+    if not u or u.get("ativo") is False or int(u.get("versao", 1)) != int(d.get("v", -1)):
+        raise HTTPException(401, "A senha mudou. Entre de novo.")
+    if exige_senha_trocada and u.get("trocar"):
+        raise HTTPException(403, "Troque a senha inicial antes de continuar.")
+    return {"usuario": m.group(1), "nome": u.get("nome") or m.group(1).upper(), "reg": u}
+
+
+def _da_transp(oid: str, s: dict) -> dict:
+    o = _achar(oid)
+    if o.get("transportadora") != s["usuario"]:
+        raise HTTPException(404, "Ocorrência não encontrada.")
+    return o
+
+
+@portal_api.post("/login")
+def rota_login(payload: Login):
+    usuario = sem(payload.usuario).lower().replace(" ", "")
+    chave = f"transp:{usuario}"
+    if seg.bloqueado_ate(chave):
+        raise HTTPException(429, "Muitas tentativas erradas. Espere alguns minutos.")
+    with TRAVA:
+        u = cfg()["usuarios"].get(usuario)
+        if not u or u.get("ativo") is False or not seg.conferir_senha(payload.senha, u.get("hash")):
+            seg.registrar_falha(chave, "email")
+            raise HTTPException(401, "Usuário ou senha não conferem.")
+        seg.limpar_falhas(chave)
+        u["ultimo_acesso"] = agora()
+        cfg_salvar()
+        r = JSONResponse({"usuario": usuario, "nome": u.get("nome"), "trocar_senha": bool(u.get("trocar"))})
+        _gravar_cookie(r, usuario, int(u.get("versao", 1)))
+        return r
+
+
+@portal_api.post("/senha")
+def rota_senha(payload: NovaSenha, request: Request):
+    s = sessao(request, exige_senha_trocada=False)
+    n = payload.nova or ""
+    if n != payload.repetir:
+        raise HTTPException(400, "As duas senhas não são iguais.")
+    if len(n) < 6 or n.strip() != n:
+        raise HTTPException(400, "A senha precisa ter pelo menos 6 caracteres, sem espaço no começo ou no fim.")
+    if n == SENHA_INICIAL:
+        raise HTTPException(400, "Use uma senha diferente da inicial.")
+    with TRAVA:
+        u = cfg()["usuarios"][s["usuario"]]
+        u.update(hash=seg.gerar_hash(n), trocar=False, versao=int(u.get("versao", 1)) + 1, senha_em=agora())
+        cfg_salvar()
+        r = JSONResponse({"ok": True})
+        _gravar_cookie(r, s["usuario"], u["versao"])
+        return r
+
+
+@portal_api.get("/me")
+def rota_me(request: Request):
+    try:
+        s = sessao(request, exige_senha_trocada=False)
+    except HTTPException:
+        return {"logado": False}
+    return {"logado": True, "usuario": s["usuario"], "nome": s["nome"], "trocar_senha": bool(s["reg"].get("trocar"))}
+
+
+@portal_api.post("/sair")
+def rota_sair():
+    r = JSONResponse({"ok": True})
+    r.delete_cookie(COOKIE, path="/")
+    return r
+
+
+@portal_api.get("/ocorrencias")
+def rota_portal_listar(request: Request, status: str = "abertas", busca: str = ""):
+    s = sessao(request)
+    with TRAVA:
+        minhas = [o for o in ocs().values() if o.get("transportadora") == s["usuario"]]
+        r = resumo(minhas)
+        r.pop("ranking", None)
+        return {"nome": s["nome"], "ocorrencias": [publica(o) for o in filtrar(minhas, status, "", busca)][:300], "resumo": r,
+                "tipos": {k: v for k, v in TIPOS.items() if k in ("descumprimento", "baixa_errada", "info_cliente", "outro")}}
+
+
+@portal_api.post("/ocorrencias/{oid}/ciente")
+def rota_ciente(oid: str, request: Request):
+    s = sessao(request)
+    with TRAVA:
+        o = _da_transp(oid, s)
+        if o["status"] != "notificada":
+            raise HTTPException(409, "Esta ocorrência não está aguardando ciente.")
+        o.update(status="ciente", ciente_em=agora(), ciente_por=s["nome"])
+        hist(o, "transp", s["nome"], "Ciente — vamos executar")
+        gravar(o)
+        return {"ok": True, "ocorrencia": publica(o)}
+
+
+@portal_api.post("/ocorrencias/{oid}/troca")
+def rota_troca(oid: str, payload: Troca, request: Request):
+    s = sessao(request)
+    mot, pl = str(payload.motorista or "").strip()[:120], qld.norm_placa(payload.placa)
+    if not mot and not pl:
+        raise HTTPException(400, "Informe o novo motorista ou a nova placa.")
+    with TRAVA:
+        o = _da_transp(oid, s)
+        if o["status"] not in ABERTOS:
+            raise HTTPException(409, "Esta ocorrência já foi fechada.")
+        antes = f"{o.get('motorista') or '—'} / {o.get('placa') or '—'}"
+        if mot:
+            o["motorista"] = mot
+        if pl:
+            o["placa"] = pl
+        hist(o, "transp", s["nome"], "Trocou motorista/placa", f"{antes} → {o.get('motorista') or '—'} / {o.get('placa') or '—'}"
+             + (f" · {payload.nota}" if payload.nota else ""))
+        gravar(o)
+        return {"ok": True, "ocorrencia": publica(o)}
+
+
+@portal_api.post("/ocorrencias/{oid}/nota")
+def rota_nota_transp(oid: str, payload: Nota, request: Request):
+    s = sessao(request)
+    texto = str(payload.texto or "").strip()
+    if not texto:
+        raise HTTPException(400, "Escreva o recado.")
+    with TRAVA:
+        o = _da_transp(oid, s)
+        hist(o, "transp", s["nome"], "Recado da transportadora", texto)
+        gravar(o)
+        return {"ok": True, "ocorrencia": publica(o)}
+
+
+@portal_api.post("/ocorrencias")
+def rota_sinalizar(payload: Sinalizar, request: Request):
+    """A transportadora sinaliza (inclusive pedido já baixado como ENTREGUE no app) — já sugerindo a nova data."""
+    s = sessao(request)
+    if payload.tipo not in ("descumprimento", "baixa_errada", "info_cliente", "outro"):
+        raise HTTPException(400, "Tipo inválido.")
+    if not str(payload.pedido or "").strip():
+        raise HTTPException(400, "Informe o pedido.")
+    nd = data_ok(payload.nova_data)
+    if payload.tipo in ("descumprimento", "baixa_errada") and not nd:
+        raise HTTPException(400, "Sugira a nova data de reentrega.")
+    with TRAVA:
+        o = nova({**payload.model_dump(), "origem": "transportadora", "transportadora": s["usuario"], "data_combinada": nd,
+                  "combinado": payload.nota or ""}, "transp", s["nome"])
+        o.update(status="ciente", ciente_em=agora(), ciente_por=s["nome"])   # quem sinalizou já está ciente
+        gravar(o)
+        return {"ok": True, "ocorrencia": publica(o)}
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# COLETA DO CONCIERGE (raspagem — homologação; desligada sem CONCIERGE_EMAIL/SENHA)
+# ══════════════════════════════════════════════════════════════════════════
+CONCIERGE_URL = (os.environ.get("CONCIERGE_URL") or "https://portal.kingstarcolchoes.com.br").rstrip("/")
+COLETA_ESTADO: dict = {"ligada": False, "ultima": "", "resultado": "", "erro": ""}
+
+
+def _texto(h: str) -> str:
+    return re.sub(r"\s+", " ", _html.unescape(re.sub(r"<[^>]+>", " ", h or ""))).strip()
+
+
+def ler_cargas_html(pagina: str, data_iso: str) -> list:
+    """Página Ativo › Cargas do dia → casos das cargas em "No chão" (um por pedido)."""
+    casos = []
+    blocos = re.split(r'(?=<div class="card" id="carga-)', pagina)
+    for b in blocos:
+        m = re.match(r'<div class="card" id="carga-(\d+)"', b)
+        if not m:
+            continue
+        numero = m.group(1)
+        st = re.search(r'<span class="badge[^"]*">([^<]+)</span>', b)
+        if not st or sem(st.group(1)) != "NO CHAO":
+            continue
+        cab = [_texto(x) for x in re.findall(r'<span class="muted">(.*?)</span>', b, re.S)]
+        partes = cab[0].split("·") if cab else []
+        transp_nome = partes[1].strip() if len(partes) > 1 else ""
+        placa = partes[2].strip() if len(partes) > 2 else ""
+        mot = re.search(r"Motivo:\s*(.*?)\s+—\s+(.*?),\s*(\d{2})/(\d{2})\s+\d{2}:\d{2}", _texto(b))
+        motivo = mot.group(1) if mot else ""
+        dia_aviso = data_iso
+        if mot:
+            ano = int(data_iso[:4])
+            dia_aviso = date(ano, int(mot.group(4)), int(mot.group(3))).isoformat()
+        for linha in re.findall(r"<tr>\s*<td>(.*?)</tr>", b, re.S):
+            cels = [_texto(x) for x in re.findall(r"<td[^>]*>(.*?)</td>", "<td>" + linha, re.S)]
+            if len(cels) < 6 or not re.fullmatch(r"\d{4,8}", cels[1]):
+                continue
+            casos.append({"chave": f"ativo:{numero}:{cels[1]}:{dia_aviso}", "origem": "ativo", "tipo": "reentrega",
+                          "pedido": cels[1], "carga": numero, "cliente": cels[3], "telefone": cels[4], "bairro": cels[5],
+                          "transportadora_nome": transp_nome, "placa": placa, "data_combinada": proximo_dia_util(dia_aviso),
+                          "data_sugerida": True,
+                          "combinado": f"Carga no chão ({motivo or 'sem motivo'}). Reentrega no próximo dia útil — data sugerida pelo sistema, confira."})
+    return casos
+
+
+def _concierge_sessao():
+    jar = http.cookiejar.CookieJar()
+    op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+    op.addheaders = [("User-Agent", "PQI-RouterKing/coleta")]
+    pagina = op.open(f"{CONCIERGE_URL}/operacao/login", timeout=20).read().decode("utf-8", "replace")
+    tok = re.search(r'name="_token"\s+value="([^"]+)"', pagina)
+    corpo = urllib.parse.urlencode({"_token": tok.group(1) if tok else "", "email": os.environ.get("CONCIERGE_EMAIL", ""),
+                                    "senha": os.environ.get("CONCIERGE_SENHA", "")}).encode()
+    r = op.open(f"{CONCIERGE_URL}/operacao/login/senha", data=corpo, timeout=20)
+    if "/operacao/login" in r.geturl():
+        raise RuntimeError("login no Concierge recusado")
+    return op
+
+
+def coletar_uma_vez() -> dict:
+    op = _concierge_sessao()
+    casos = []
+    for d in (hoje(), (date.fromisoformat(hoje()) - timedelta(days=1)).isoformat()):
+        pagina = op.open(f"{CONCIERGE_URL}/operacao/cargas?data={d}", timeout=30).read().decode("utf-8", "replace")
+        casos += ler_cargas_html(pagina, d)
+    return receber_casos(casos, "Coleta do Concierge")
+
+
+def _laco_coleta(minutos: int) -> None:
+    while True:
+        try:
+            r = coletar_uma_vez()
+            COLETA_ESTADO.update(ultima=agora(), resultado=f"{r['criadas']} nova(s), {r['repetidas']} já existiam", erro="")
+        except Exception as e:   # nunca derruba o PQI; o erro aparece na aba
+            COLETA_ESTADO.update(ultima=agora(), erro=f"{e.__class__.__name__}: {str(e)[:200]}")
+        time.sleep(max(10, minutos) * 60)
+
+
+def iniciar_coleta() -> None:
+    if COLETA_ESTADO["ligada"] or not (os.environ.get("CONCIERGE_EMAIL") and os.environ.get("CONCIERGE_SENHA")):
+        return
+    COLETA_ESTADO["ligada"] = True
+    minutos = int(os.environ.get("RK_COLETA_MIN") or 30)
+    threading.Thread(target=_laco_coleta, args=(minutos,), daemon=True, name="rk-coleta").start()

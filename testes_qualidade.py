@@ -279,8 +279,8 @@ def teste_routerking():
     ok(n["routerking"] == 0, "quem NÃO tinha Ao vivo nem Motoristas não ganha o RouterKing")
     u3 = {"email": "y", "abas": {"qualidade": {"aovivo": 2}}}
     n = MD.niveis_do_usuario(u3, {"niveis": {"qualidade": 1}})
-    ok(n["routerking"] == 2 and MD.abas_do_usuario(u3, {"niveis": {"qualidade": 1}}, n)["routerking"] == {"aovivo": 2, "historico": 2, "motoristas": 0},
-       "aba Ao vivo da pessoa vira Ao vivo + Histórico no RouterKing")
+    ok(n["routerking"] == 2 and MD.abas_do_usuario(u3, {"niveis": {"qualidade": 1}}, n)["routerking"] == {"aovivo": 2, "historico": 2, "motoristas": 0, "ocorrencias": 2},
+       "aba Ao vivo da pessoa vira Ao vivo + Histórico (+ Ocorrências, v8.6) no RouterKing")
     per4 = {"niveis": {"qualidade": 3, "routerking": 1}}
     n = MD.niveis_do_usuario(u, per4)
     ok(n["routerking"] == 1, "depois que o admin configura o RouterKing, vale o configurado")

@@ -845,11 +845,12 @@ const ICO = {
   aovivo: SV + '<circle cx="12" cy="10" r="3"/><path d="M12 21s-7-6.2-7-11a7 7 0 0114 0c0 4.8-7 11-7 11z"/></svg>',
   conversas: SV + '<path d="M21 11.5a8.4 8.4 0 01-12.3 7.4L3 21l2.1-5.6A8.4 8.4 0 1121 11.5z"/><path d="M8 10h8M8 14h5"/></svg>',
   transportadora: SV + '<path d="M3 21h18M5 21V7l7-4 7 4v14"/><path d="M9 21v-5h6v5M9 10h.01M15 10h.01"/></svg>',
+  ocorrencias: SV + '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>',
   historico: SV + '<path d="M3 12a9 9 0 109-9 9 9 0 00-6.4 2.6L3 8"/><path d="M3 3v5h5M12 7v5l3 3"/></svg>',
   motoristas: SV + '<rect x="1" y="6" width="14" height="10" rx="1"/><path d="M15 9h4l3 4v3h-7"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg>',
   cadastros: SV + '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.6 1.6 0 00-1.8-.3 1.6 1.6 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.6 1.6 0 00-1-1.5 1.6 1.6 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.6 1.6 0 00.3-1.8 1.6 1.6 0 00-1.5-1H3a2 2 0 110-4h.1a1.6 1.6 0 001.5-1 1.6 1.6 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.6 1.6 0 001.8.3H9a1.6 1.6 0 001-1.5V3a2 2 0 114 0v.1a1.6 1.6 0 001 1.5 1.6 1.6 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.6 1.6 0 00-.3 1.8V9a1.6 1.6 0 001.5 1H21a2 2 0 110 4h-.1a1.6 1.6 0 00-1.5 1z"/></svg>',
 };
-const SECOES = RK ? [["aovivo", "Ao vivo"], ["conversas", "Conversas"], ["transportadora", "Transportadora"], ["historico", "Histórico de entregas"], ["motoristas", "Motoristas e app"]]
+const SECOES = RK ? [["aovivo", "Ao vivo"], ["conversas", "Conversas"], ["transportadora", "Transportadora"], ["historico", "Histórico de entregas"], ["ocorrencias", "Ocorrências"], ["motoristas", "Motoristas e app"]]
   : ["grp:Operação", ["pcl", "PCL"], ["montagem", "Montagem do palete"], ["conferencia", "Conferência na doca"], ["retorno", "Retorno"],
      "grp:Administrativo", ["painel", "Painel"], ["gap", "GAP"], ["cadastros", "Cadastros"]];
 const MIN_ABA = { montagem: 2, conferencia: 2, retorno: 2, cadastros: 3, motoristas: 3 };
@@ -896,6 +897,7 @@ async function render() {
     else if (secao === "conversas") await rConversas(c);
     else if (secao === "transportadora") await rTransportadora(c);
     else if (secao === "historico") await rHistorico(c);
+    else if (secao === "ocorrencias") await rOcorrencias(c);
     else if (secao === "motoristas") await rMotoristas(c);
   } catch (e) { c.innerHTML = `<div class="conflito">${esc(e.message)}</div>`; }
 }
@@ -2450,6 +2452,101 @@ async function rTransportadora(c) {
   });
   ordenaveis(c);
   contarChats(d);
+}
+
+// ═══ [v8.6] OCORRÊNCIAS — combinados King × transportadora (homologação; ver ocorrencias.py) ═══
+const API_OCO = "/api/routerking/ocorrencias";
+const OC = { v: "pend", status: "abertas", transp: "", busca: "" };
+const OC_ST = { notificada: ["⏳", "Aguardando ciente da transportadora", "p-warn"], ciente: ["🚚", "Ciente — em execução", "p-azul"],
+  cumprida: ["✅", "Cumprida", "p-ok"], descumprida: ["❌", "Descumprida", "p-bad"] };
+const OC_ORIG = { ativo: "Ativo (carga no chão)", solto: "Caso solto", transportadora: "Transportadora", concierge: "Concierge" };
+const ocPill = o => { const s = OC_ST[o.status] || ["•", o.status, "p-cinza"];
+  return `<span class="pill ${s[2]}" title="${esc(s[1])}">${s[0]} ${esc(s[1].split(" — ")[0])}</span>${o.vencida ? ' <span class="pill p-bad" title="A data combinada passou e a ocorrência continua aberta">⚠️ Vencida</span>' : ""}${o.reincidencia ? ` <span class="pill p-roxo" title="Descumprimento do descumprimento">🔁 ${o.reincidencia}ª</span>` : ""}`; };
+async function rOcorrencias(c) {
+  const d = await api(`${API_OCO}?status=${OC.status}&transp=${encodeURIComponent(OC.transp)}&busca=${encodeURIComponent(OC.busca)}`);
+  const r = d.resumo, pd = d.pode_tratar, url = location.origin + d.portal_url;
+  const cl = d.coleta || {};
+  const coleta = cl.ligada ? `🔄 Coleta do Concierge ligada · última ${horaBR(cl.ultima) || "ainda não rodou"}${cl.erro ? ` · <b style="color:var(--bad)">${esc(cl.erro)}</b>` : cl.resultado ? " · " + esc(cl.resultado) : ""}`
+    : "🔌 Coleta do Concierge desligada (faltam CONCIERGE_EMAIL e CONCIERGE_SENHA no Render). Use “+ Caso solto”.";
+  const tabs = abasInternas([["pend", "Pendências", r.abertas], ["dia", "Realinhados do dia", r.realinhados_hoje.length + r.realinhados_amanha.length], ["rank", "Quem mais dá problema", null]], OC.v, "data-ov2");
+  const linhaOc = o => `<tr data-oc="${esc(o.id)}" style="cursor:pointer"><td>${ocPill(o)}</td><td>${PVB(o.pedido)}<span class="sub">${o.carga ? "Carga " + esc(o.carga) : "—"}</span></td>
+    <td>${esc(o.cliente || "—")}<span class="sub">${esc(o.codigo_cliente || "")}${o.bairro ? " · " + esc(o.bairro) : ""}</span></td><td>${esc(o.transportadora_nome)}</td>
+    <td>${esc(o.motorista || "—")}<span class="sub mono">${esc(o.placa || "")}</span></td><td>${esc(o.tipo_nome)}</td>
+    <td data-ov="${esc(o.data_combinada || "")}"><b>${dataBR(o.data_combinada) || "—"}</b>${o.data_sugerida ? '<span class="sub" title="Data sugerida pelo sistema (próximo dia útil). Confira.">sugerida</span>' : ""}</td>
+    <td><span class="sub">${esc(OC_ORIG[o.origem] || o.origem)}</span></td></tr>`;
+  const tabela = (lst, vazio) => lst.length ? `<div class="tbl-wrap"><table data-ord="oc"><thead><tr><th>Situação</th><th>Pedido</th><th>Cliente</th><th>Transportadora</th><th>Motorista / placa</th><th>Tipo</th><th>Data combinada</th><th>Origem</th></tr></thead><tbody>${lst.map(linhaOc).join("")}</tbody></table></div>` : `<p class="cap">${vazio}</p>`;
+  let corpo = "";
+  if (OC.v === "pend") {
+    corpo = `<div class="q-filtro">${seg2([["abertas", "Abertas"], ["vencidas", "Vencidas"], ["notificada", "Aguardando ciente"], ["ciente", "Em execução"], ["cumprida", "Cumpridas"], ["descumprida", "Descumpridas"], ["todas", "Todas"]], OC.status, "data-ost")}
+      <label>Transportadora <select id="ocTr"><option value="">Todas</option>${d.transportadoras.map(t => `<option value="${esc(t.id)}" ${t.id === OC.transp ? "selected" : ""}>${esc(t.nome)}</option>`).join("")}</select></label>
+      <input type="search" id="ocB" value="${esc(OC.busca)}" placeholder="🔎 Pedido, carga, cliente, motorista" style="flex:1 1 240px;min-width:0"></div>
+      ${tabela(d.ocorrencias, "Nenhuma ocorrência neste filtro.")}`;
+  } else if (OC.v === "dia") {
+    corpo = `<h3>Hoje · ${dataBR(r.hoje)}</h3>${tabela(r.realinhados_hoje, "Nada combinado para hoje.")}<h3>Próximo dia útil · ${dataBR(r.amanha)}</h3>${tabela(r.realinhados_amanha, "Nada combinado para o próximo dia útil.")}`;
+  } else {
+    const rk = (lst, tit) => `<div class="box"><b>${tit}</b><div class="tbl-wrap"><table data-ord="ocr"><thead><tr><th>Nome</th><th class="num">Ocorrências</th><th class="num">Descumprimentos</th><th class="num">Reincidências</th><th class="num">Abertas</th></tr></thead><tbody>
+      ${(lst || []).map(x => `<tr><td>${esc(x.nome)}</td><td class="num">${x.total}</td><td class="num">${x.descumpridas}</td><td class="num">${x.reincidencias}</td><td class="num">${x.abertas}</td></tr>`).join("") || '<tr><td colspan="5" class="cap">Sem dados ainda.</td></tr>'}</tbody></table></div></div>`;
+    corpo = rk(r.ranking.transportadora, "Por transportadora") + rk(r.ranking.motorista, "Por motorista / placa") + rk(r.ranking.tipo, "Por tipo de ocorrência");
+  }
+  c.innerHTML = sec("Ocorrências", "Cada combinado de entrega vira um registro que a King e a transportadora enxergam ao mesmo tempo. Só fecha quando a King confirma: cumprida ou descumprida.",
+    pd ? '<button type="button" class="primary peq" id="ocNovo">+ Caso solto</button>' : "",
+    `<div class="kpis">${kpi("Aguardando ciente", r.aguardando_ciente, "a transportadora ainda não confirmou", "k-bad")}${kpi("Em execução", r.em_execucao, "ciente dada")}${kpi("Vencidas", r.vencidas, "data passou e segue aberta", "k-bad")}${kpi("Cumpridas", r.cumpridas, "", "k-ok")}${kpi("Descumpridas", r.descumpridas, "indicador", "k-roxo")}</div>
+    <p class="cap" style="margin:6px 0">${coleta}</p>
+    <p class="cap" style="margin:0 0 10px">Portal da transportadora: <b class="mono">${esc(url)}</b> <button type="button" class="peq" id="ocCopia">Copiar</button></p>
+    ${tabs}${corpo}`);
+  c.querySelectorAll("[data-ov2]").forEach(b => b.onclick = () => { OC.v = b.dataset.ov2; rOcorrencias(c); });
+  c.querySelectorAll("[data-ost]").forEach(b => b.onclick = () => { OC.status = b.dataset.ost; rOcorrencias(c); });
+  const tr = $("#ocTr", c); if (tr) tr.onchange = () => { OC.transp = tr.value; rOcorrencias(c); };
+  const b = $("#ocB", c); if (b) { let tb = null; b.oninput = () => { clearTimeout(tb); tb = setTimeout(async () => { OC.busca = b.value; await rOcorrencias(c); const n = $("#ocB", c); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 300); }; }
+  $("#ocCopia", c).onclick = () => { try { navigator.clipboard.writeText(url); toast("Endereço copiado."); } catch (_) {} };
+  if ($("#ocNovo", c)) $("#ocNovo", c).onclick = () => ocCasoSolto(d, () => rOcorrencias(c));
+  c.querySelectorAll("[data-oc]").forEach(x => x.onclick = () => ocAbrir(x.dataset.oc, pd, () => rOcorrencias(c)));
+  ordenaveis(c);
+}
+function ocCasoSolto(d, depois) {
+  abrirDlg(`<h3>+ Caso solto</h3><p class="cap">Algo descoberto por acaso (fora do disparo do Ativo). A transportadora passa a ver na hora.</p>
+    <label class="f">Tipo<select id="cTipo">${Object.entries(d.tipos).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("")}</select></label>
+    <label class="f">Transportadora<select id="cTr"><option value="">Escolha…</option>${d.transportadoras.map(t => `<option value="${esc(t.id)}">${esc(t.nome)}</option>`).join("")}</select></label>
+    <label class="f">Pedido<input id="cPed" inputmode="numeric"></label><label class="f">Carga<input id="cCar" inputmode="numeric"></label>
+    <label class="f">Cliente<input id="cCli"></label><label class="f">Código do cliente<input id="cCod"></label>
+    <label class="f">Motorista<input id="cMot"></label><label class="f">Placa<input id="cPl"></label>
+    <label class="f">Data combinada<input type="date" id="cData"></label>
+    <label class="f">O que foi combinado<textarea id="cTxt" maxlength="1000" placeholder="Ex.: cliente só recebe depois das 14h; voltar amanhã com 2 ajudantes"></textarea></label>
+    <div class="acts"><button type="button" id="cCanc">Cancelar</button><button type="button" class="primary" id="cOk">Abrir ocorrência</button></div>`, (el, fechar) => {
+    $("#cCanc", el).onclick = fechar;
+    $("#cOk", el).onclick = async () => {
+      try {
+        await post(API_OCO, { tipo: $("#cTipo", el).value, transportadora: $("#cTr", el).value, pedido: $("#cPed", el).value, carga: $("#cCar", el).value,
+          cliente: $("#cCli", el).value, codigo_cliente: $("#cCod", el).value, motorista: $("#cMot", el).value, placa: $("#cPl", el).value,
+          data_combinada: $("#cData", el).value, combinado: $("#cTxt", el).value });
+        fechar(); toast("Ocorrência aberta. A transportadora já vê."); depois();
+      } catch (e) { toast(e.message, true); }
+    };
+  });
+}
+async function ocAbrir(id, pd, depois) {
+  const d = await api(`${API_OCO}/${encodeURIComponent(id)}`), o = d.ocorrencia, aberta = ["notificada", "ciente"].includes(o.status);
+  const lado = h => h.lado === "transp" ? "🏢" : "👑";
+  abrirDlg(`<h3>${PVB(o.pedido)} · ${esc(o.tipo_nome)}</h3><p>${ocPill(o)}</p>
+    <table class="msgs"><tr><td class="q">Cliente</td><td>${esc(o.cliente || "—")} ${o.codigo_cliente ? "· cód. " + esc(o.codigo_cliente) : ""} ${o.telefone ? "· " + esc(o.telefone) : ""}</td></tr>
+    <tr><td class="q">Carga</td><td>${esc(o.carga || "—")} · ${esc(o.transportadora_nome)} · ${esc(o.motorista || "—")} ${esc(o.placa || "")}</td></tr>
+    <tr><td class="q">Data combinada</td><td><b>${dataBR(o.data_combinada) || "—"}</b>${o.data_sugerida ? " (sugerida pelo sistema — confira)" : ""}</td></tr>
+    <tr><td class="q">Combinado</td><td>${esc(o.combinado || "—")}</td></tr><tr><td class="q">Origem</td><td>${esc(OC_ORIG[o.origem] || o.origem)}</td></tr></table>
+    <h3>Linha do tempo</h3><table class="msgs">${(o.historico || []).map(h => `<tr><td class="h">${horaBR(h.em)}</td><td class="q">${lado(h)} ${esc(h.por)}</td><td>${esc(h.acao)}${h.det ? " — " + esc(h.det) : ""}</td></tr>`).join("")}</table>
+    ${d.anteriores.length ? `<h3>Ocorrências anteriores deste combinado</h3>${d.anteriores.map(a => `<p class="cap">${dataBR(a.criada_em)} · ${esc(a.tipo_nome)} · ${ocPill(a)}</p>`).join("")}` : ""}
+    <div class="acts">${pd ? '<button type="button" id="oNota">✉️ Recado à transportadora</button>' : ""}${pd && aberta ? '<button type="button" id="oDesc">❌ Descumprida</button><button type="button" class="primary" id="oCump">✅ Cumprida</button>' : ""}<button type="button" id="oFecha">Fechar</button></div>`, (el, fechar) => {
+    $("#oFecha", el).onclick = fechar;
+    const feito = async (u, b, msg) => { try { await post(u, b); fechar(); toast(msg); depois(); } catch (e) { toast(e.message, true); } };
+    if ($("#oNota", el)) $("#oNota", el).onclick = async () => { const t = await pedirTexto("Recado à transportadora", "Fica na linha do tempo desta ocorrência; a transportadora vê no portal.", true); if (t) feito(`${API_OCO}/${id}/nota`, { texto: t }, "Recado enviado."); };
+    if ($("#oCump", el)) $("#oCump", el).onclick = async () => { const t = await pedirTexto("Cumprida", "Como foi confirmado? (ex.: cliente confirmou no ticket, foto no app)", false); if (t !== null) feito(`${API_OCO}/${id}/fechar`, { resultado: "cumprida", nota: t }, "Fechada como cumprida."); };
+    if ($("#oDesc", el)) $("#oDesc", el).onclick = () => abrirDlg(`<h3>❌ Descumprida</h3><p class="cap">Conta no indicador e já abre a reentrega ligada a esta (a transportadora não pode recusar).</p>
+      <label class="f">Nova data de reentrega<input type="date" id="dData" min="${HOJE}"></label><label class="f">O que aconteceu<textarea id="dTxt" maxlength="400"></textarea></label>
+      <div class="acts"><button type="button" id="dC">Cancelar</button><button type="button" class="primary" id="dO">Registrar</button></div>`, (e2, f2) => {
+      $("#dC", e2).onclick = f2;
+      $("#dO", e2).onclick = async () => { if (!$("#dData", e2).value) return toast("Informe a nova data.", true);
+        try { await post(`${API_OCO}/${id}/fechar`, { resultado: "descumprida", nova_data: $("#dData", e2).value, nota: $("#dTxt", e2).value }); f2(); toast("Registrado. A reentrega já está com a transportadora."); depois(); } catch (e) { toast(e.message, true); } };
+    });
+  });
 }
 
 // ═══ MOTORISTAS E APP [v5.2] — quem dirige cada placa, palavra por motorista, senha da placa ═══

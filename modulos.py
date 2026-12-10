@@ -161,6 +161,7 @@ MODULOS = [
         "abas": [
             {"id": "aovivo", "nome": "Ao vivo (entregas na rua)"},
             {"id": "historico", "nome": "Histórico de entregas"},
+            {"id": "ocorrencias", "nome": "Ocorrências (combinados com a transportadora)"},   # [v8.6] ocorrencias.py
             {"id": "motoristas", "nome": "Motoristas e app", "min": 3},
         ],
     },
@@ -341,7 +342,8 @@ def passos_legado(usuario: dict, perfil, perfis) -> dict:
 # [v5.9] RouterKing nasceu das abas "aovivo" e "motoristas" da Qualidade. Enquanto o admin não configurar
 # o RouterKing para a pessoa (ou para o perfil dela), vale o que ela tinha nessas abas — ninguém perde
 # nem ganha acesso no dia da mudança. {sistema novo: (sistema antigo, {aba nova: (aba antiga, mínimo)})}
-LEGADO = {"routerking": ("qualidade", {"aovivo": ("aovivo", 1), "historico": ("aovivo", 1), "motoristas": ("motoristas", 3)})}
+LEGADO = {"routerking": ("qualidade", {"aovivo": ("aovivo", 1), "historico": ("aovivo", 1), "motoristas": ("motoristas", 3),
+                                       "ocorrencias": ("aovivo", 1)})}   # [v8.6] Ocorrências segue o Ao vivo até o admin configurar
 
 
 def _configurado(usuario: dict, perfil, mid: str) -> bool:

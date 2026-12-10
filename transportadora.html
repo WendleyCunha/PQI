@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1B2436">
+<title>RouterKing · Transportadora · King Star</title>
+<link rel="icon" href="/motorista/icone-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* [v8.6] Portal da transportadora — mesmo visual do app do motorista (RouterKing). */
+:root{
+  --paper:#F4F6F9; --sheet:#FFFFFF; --ink:#1B2436; --ink-2:#4A5568; --ink-3:#7A8599; --rule:#D9DEE7; --rule-2:#EBEEF3;
+  --steel:#2E4A7A; --steel-soft:#E3EAF5; --amber:#C98A0B; --amber-soft:#FBF1D9; --ok:#2F7D4F; --ok-soft:#E1F2E7;
+  --bad:#B83232; --bad-soft:#F9E2E2; --gold:#E8B04A; --roxo:#6B4BB0; --roxo-soft:#ECE6F8;
+}
+@media (prefers-color-scheme: dark){:root{
+  --paper:#121722; --sheet:#1A2130; --ink:#E6EAF2; --ink-2:#B4BCCB; --ink-3:#8791A3; --rule:#2F384A; --rule-2:#252D3D;
+  --steel:#8FB0E6; --steel-soft:#22304A; --amber:#E8B04A; --amber-soft:#3A2F17; --ok:#6BC28E; --ok-soft:#1D3527; --bad:#EE8080; --bad-soft:#3E2020;
+  --roxo:#B9A2F0; --roxo-soft:#2D2540; color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.45 "IBM Plex Sans",system-ui,Roboto,Arial,sans-serif}
+h1,h2,h3{font-family:"IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif;margin:0;line-height:1.15}
+.mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
+.bar{position:sticky;top:0;z-index:5;background:#1B2436;color:#fff;padding:10px 16px;display:flex;align-items:center;gap:10px}
+.bar .brand{font-family:"IBM Plex Sans Condensed",sans-serif;font-weight:700;font-size:19px;flex:1}
+.bar .brand b{color:var(--gold)}
+.bar button{background:transparent;color:#fff;border:1px solid #ffffff55}
+main{padding:16px;display:grid;gap:12px;max-width:1100px;margin:0 auto}
+.card{background:var(--sheet);border:1px solid var(--rule);border-radius:14px;padding:14px;display:grid;gap:10px}
+.cap{color:var(--ink-3);font-size:13px;margin:0}
+label{display:grid;gap:4px;font-size:13px;color:var(--ink-2)}
+input,select,textarea{font:inherit;padding:9px 10px;border:1px solid var(--rule);border-radius:9px;background:var(--sheet);color:var(--ink);width:100%}
+textarea{min-height:70px}
+button{font:inherit;font-weight:600;padding:8px 14px;border-radius:9px;border:1px solid var(--rule);background:var(--sheet);color:var(--ink);cursor:pointer}
+button.pri{background:var(--steel);border-color:var(--steel);color:#fff}
+button.peq{padding:5px 10px;font-size:13px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.kpi{background:var(--sheet);border:1px solid var(--rule);border-radius:12px;padding:10px 12px}
+.kpi span{font-size:12px;color:var(--ink-3)} .kpi b{display:block;font-size:26px;font-family:"IBM Plex Sans Condensed",sans-serif}
+.kpi.bad b{color:var(--bad)} .kpi.ok b{color:var(--ok)}
+.filtros{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.filtros button[aria-pressed="true"]{background:var(--ink);color:var(--sheet);border-color:var(--ink)}
+.pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600;white-space:nowrap}
+.p-warn{background:var(--amber-soft);color:var(--amber)} .p-azul{background:var(--steel-soft);color:var(--steel)}
+.p-ok{background:var(--ok-soft);color:var(--ok)} .p-bad{background:var(--bad-soft);color:var(--bad)} .p-roxo{background:var(--roxo-soft);color:var(--roxo)}
+.oc{border:1px solid var(--rule);border-left:4px solid var(--steel);border-radius:12px;padding:12px;background:var(--sheet);display:grid;gap:6px}
+.oc.notificada{border-left-color:var(--amber)} .oc.vencida{border-left-color:var(--bad)}
+.oc .top{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center}
+.oc .acts{display:flex;gap:6px;flex-wrap:wrap}
+.hist{font-size:13px;color:var(--ink-2);border-top:1px dashed var(--rule);padding-top:6px;display:none}
+.oc.aberto .hist{display:block}
+.erro{background:var(--bad-soft);color:var(--bad);padding:10px;border-radius:9px}
+dialog{border:1px solid var(--rule);border-radius:14px;background:var(--sheet);color:var(--ink);max-width:520px;width:calc(100% - 24px);padding:16px}
+dialog::backdrop{background:#0008}
+dialog .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+dialog form{display:grid;gap:10px}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#1B2436;color:#fff;padding:10px 16px;border-radius:10px;display:none;z-index:20}
+.login{max-width:380px;margin:40px auto}
+</style>
+</head>
+<body>
+<div class="bar"><span class="brand">Router<b>King</b> · Transportadora</span><span id="quem"></span><button type="button" id="sair" hidden>Sair</button></div>
+<main id="root"><p class="cap">Carregando…</p></main>
+<dialog id="dlg"></dialog>
+<div id="toast"></div>
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const dataBR = iso => iso ? iso.slice(0, 10).split("-").reverse().join("/") : "";
+const horaBR = iso => iso ? `${dataBR(iso)} ${iso.slice(11, 16)}` : "";
+const HOJE = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const ST = { notificada: ["⏳ Aguardando seu ciente", "p-warn"], ciente: ["🚚 Ciente — executar", "p-azul"], cumprida: ["✅ Cumprida", "p-ok"], descumprida: ["❌ Descumprida", "p-bad"] };
+const F = { status: "abertas", busca: "" };
+let ABERTO = new Set();
+function toast(t) { const d = $("#toast"); d.textContent = t; d.style.display = "block"; clearTimeout(d._t); d._t = setTimeout(() => d.style.display = "none", 3500); }
+async function api(url, op = {}) {
+  const r = await fetch("/api/transportadora" + url, { headers: { "Content-Type": "application/json" }, cache: "no-store", ...op });
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401) { telaLogin(); throw new Error(j.detail || "Entre de novo."); }
+  if (r.status === 403 && /senha inicial/i.test(j.detail || "")) { telaSenha(); throw new Error(j.detail); }
+  if (!r.ok) throw new Error(j.detail || `Erro ${r.status}`);
+  return j;
+}
+const post = (u, b) => api(u, { method: "POST", body: JSON.stringify(b || {}) });
+
+function telaLogin(msg) {
+  $("#sair").hidden = true; $("#quem").textContent = "";
+  $("#root").innerHTML = `<form class="card login" id="fL"><h2>Entrar</h2><p class="cap">Acesso da transportadora às ocorrências de entrega combinadas com a King Star.</p>
+    ${msg ? `<div class="erro">${esc(msg)}</div>` : ""}<label>Usuário<input id="lU" autocomplete="username" autocapitalize="none" required></label>
+    <label>Senha<input id="lS" type="password" autocomplete="current-password" required></label><button class="pri">Entrar</button></form>`;
+  $("#fL").onsubmit = async e => { e.preventDefault();
+    try { const r = await post("/login", { usuario: $("#lU").value, senha: $("#lS").value }); r.trocar_senha ? telaSenha() : iniciar(); }
+    catch (x) { telaLogin(x.message); } };
+}
+function telaSenha(msg) {
+  $("#root").innerHTML = `<form class="card login" id="fS"><h2>Crie a sua senha</h2><p class="cap">Primeiro acesso: troque a senha inicial. Mínimo de 6 caracteres.</p>
+    ${msg ? `<div class="erro">${esc(msg)}</div>` : ""}<label>Nova senha<input id="sN" type="password" autocomplete="new-password" required></label>
+    <label>Repita<input id="sR" type="password" autocomplete="new-password" required></label><button class="pri">Salvar e entrar</button></form>`;
+  $("#fS").onsubmit = async e => { e.preventDefault();
+    try { await post("/senha", { nova: $("#sN").value, repetir: $("#sR").value }); toast("Senha criada."); iniciar(); } catch (x) { telaSenha(x.message); } };
+}
+
+async function iniciar() {
+  const me = await api("/me");
+  if (!me.logado) return telaLogin();
+  if (me.trocar_senha) return telaSenha();
+  $("#quem").textContent = me.nome; $("#sair").hidden = false;
+  await render();
+}
+async function render() {
+  let d;
+  try { d = await api(`/ocorrencias?status=${F.status}&busca=${encodeURIComponent(F.busca)}`); } catch (e) { return; }
+  const r = d.resumo;
+  const kpi = (t, v, cls) => `<div class="kpi ${cls || ""}"><span>${t}</span><b>${v}</b></div>`;
+  const filtro = [["abertas", "Abertas"], ["notificada", "Aguardando ciente"], ["vencidas", "Vencidas"], ["cumprida", "Cumpridas"], ["descumprida", "Descumpridas"], ["todas", "Todas"]]
+    .map(([k, t]) => `<button type="button" class="peq" data-f="${k}" aria-pressed="${k === F.status}">${t}</button>`).join("");
+  $("#root").innerHTML = `<div class="kpis">${kpi("Aguardando seu ciente", r.aguardando_ciente, r.aguardando_ciente ? "bad" : "")}${kpi("Em execução", r.em_execucao)}${kpi("Vencidas", r.vencidas, r.vencidas ? "bad" : "")}${kpi("Para hoje", r.realinhados_hoje.length)}${kpi("Próximo dia útil", r.realinhados_amanha.length)}</div>
+    <div class="card"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><h2>Ocorrências</h2><button type="button" class="pri" id="novo">⚠️ Sinalizar ocorrência</button></div>
+      <p class="cap">Cada combinado precisa do seu <b>ciente</b>. Combinado não pode ser recusado: se não for cumprido, vira descumprimento e volta como nova reentrega.</p>
+      <div class="filtros">${filtro}<input type="search" id="busca" value="${esc(F.busca)}" placeholder="🔎 Pedido, carga, cliente, motorista" style="flex:1 1 220px;width:auto"></div></div>
+    ${d.ocorrencias.map(o => cartao(o)).join("") || '<p class="cap">Nenhuma ocorrência neste filtro.</p>'}`;
+  document.querySelectorAll("[data-f]").forEach(b => b.onclick = () => { F.status = b.dataset.f; render(); });
+  const bu = $("#busca"); let t = null; bu.oninput = () => { clearTimeout(t); t = setTimeout(async () => { F.busca = bu.value; await render(); const n = $("#busca"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 350); };
+  $("#novo").onclick = () => sinalizar(d.tipos);
+  document.querySelectorAll("[data-ciente]").forEach(b => b.onclick = async () => { try { await post(`/ocorrencias/${b.dataset.ciente}/ciente`); toast("Ciente registrado."); render(); } catch (e) { toast(e.message); } });
+  document.querySelectorAll("[data-troca]").forEach(b => b.onclick = () => troca(b.dataset.troca));
+  document.querySelectorAll("[data-nota]").forEach(b => b.onclick = () => nota(b.dataset.nota));
+  document.querySelectorAll("[data-hist]").forEach(b => b.onclick = () => { const id = b.dataset.hist; ABERTO.has(id) ? ABERTO.delete(id) : ABERTO.add(id); $(`#oc-${id}`).classList.toggle("aberto"); });
+}
+function cartao(o) {
+  const s = ST[o.status] || [o.status, "p-azul"], aberta = ["notificada", "ciente"].includes(o.status);
+  return `<div class="oc ${o.status}${o.vencida ? " vencida" : ""}${ABERTO.has(o.id) ? " aberto" : ""}" id="oc-${esc(o.id)}">
+    <div class="top"><div><b class="mono">Pedido ${esc(o.pedido)}</b>${o.carga ? ` · Carga ${esc(o.carga)}` : ""} · ${esc(o.tipo_nome)}</div>
+      <div><span class="pill ${s[1]}">${s[0]}</span>${o.vencida ? ' <span class="pill p-bad">⚠️ Vencida</span>' : ""}${o.reincidencia ? ` <span class="pill p-roxo" title="Descumprimento do descumprimento">🔁 ${o.reincidencia}ª reincidência</span>` : ""}</div></div>
+    <div><b>Data combinada: ${dataBR(o.data_combinada) || "—"}</b>${o.data_sugerida ? ' <span class="cap">(sugerida)</span>' : ""} · ${esc(o.cliente || "—")}${o.bairro ? " · " + esc(o.bairro) : ""}</div>
+    <div class="cap">Motorista: ${esc(o.motorista || "—")} ${o.placa ? "· placa " + esc(o.placa) : ""}</div>
+    ${o.combinado ? `<div>📝 ${esc(o.combinado)}</div>` : ""}
+    <div class="acts">${o.status === "notificada" ? `<button type="button" class="pri peq" data-ciente="${esc(o.id)}">✔️ Ciente, vamos executar</button>` : ""}
+      ${aberta ? `<button type="button" class="peq" data-troca="${esc(o.id)}">🔄 Trocar motorista/placa</button>` : ""}
+      <button type="button" class="peq" data-nota="${esc(o.id)}">✉️ Recado à King</button>
+      <button type="button" class="peq" data-hist="${esc(o.id)}">🕓 Linha do tempo</button></div>
+    <div class="hist">${(o.historico || []).map(h => `<div>${horaBR(h.em)} · ${h.lado === "transp" ? "🏢" : "👑"} <b>${esc(h.por)}</b> · ${esc(h.acao)}${h.det ? " — " + esc(h.det) : ""}</div>`).join("")}</div></div>`;
+}
+function dialogo(html, enviar) {
+  const d = $("#dlg"); d.innerHTML = `<form method="dialog" id="fD">${html}<div class="acts"><button type="button" id="dC">Cancelar</button><button class="pri">Enviar</button></div></form>`;
+  d.showModal(); $("#dC").onclick = () => d.close();
+  $("#fD").onsubmit = async e => { e.preventDefault(); try { await enviar(); d.close(); render(); } catch (x) { toast(x.message); } };
+}
+function sinalizar(tipos) {
+  dialogo(`<h3>⚠️ Sinalizar ocorrência</h3><p class="cap">Vale também para pedido baixado como ENTREGUE por engano no app. Sugira a nova data de reentrega.</p>
+    <label>Tipo<select id="sT">${Object.entries(tipos).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("")}</select></label>
+    <label>Pedido<input id="sP" inputmode="numeric" required></label><label>Carga<input id="sC" inputmode="numeric"></label>
+    <label>Motorista<input id="sM"></label><label>Placa<input id="sPl"></label>
+    <label>Nova data de reentrega<input id="sD" type="date" min="${HOJE}"></label><label>O que aconteceu<textarea id="sN" maxlength="1000"></textarea></label>`,
+    async () => { await post("/ocorrencias", { tipo: $("#sT").value, pedido: $("#sP").value, carga: $("#sC").value, motorista: $("#sM").value, placa: $("#sPl").value, nova_data: $("#sD").value, nota: $("#sN").value }); toast("Ocorrência enviada para a King."); });
+}
+function troca(id) {
+  dialogo(`<h3>🔄 Trocar motorista/placa</h3><label>Novo motorista<input id="tM"></label><label>Nova placa<input id="tP"></label><label>Motivo<textarea id="tN" maxlength="400"></textarea></label>`,
+    async () => { await post(`/ocorrencias/${id}/troca`, { motorista: $("#tM").value, placa: $("#tP").value, nota: $("#tN").value }); toast("Troca registrada."); });
+}
+function nota(id) {
+  dialogo(`<h3>✉️ Recado à King</h3><label>Mensagem<textarea id="nT" maxlength="600" required></textarea></label>`,
+    async () => { await post(`/ocorrencias/${id}/nota`, { texto: $("#nT").value }); toast("Recado enviado."); });
+}
+$("#sair").onclick = async () => { await post("/sair"); telaLogin(); };
+iniciar().catch(() => {});
+setInterval(() => { if (document.visibilityState === "visible" && !$("#dlg").open && $("#busca") && document.activeElement !== $("#busca")) render(); }, 60000);
+</script>
+</body>
+</html>
