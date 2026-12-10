@@ -349,11 +349,17 @@ def ler_alinhamentos(op) -> int:
     for (carga, dc), lista in por_carga.items():
         if lidos >= MAX_TICKETS or not dc:
             continue
-        try:
-            tks = _tickets_da_carga(op, dc, carga)
-        except Exception as e:
-            print(f"[raspagem] aviso da carga {carga}: {e}")
-            continue
+        # a tela do aviso abre pela DATA DA CARGA (a chave guarda o dia do aviso): tenta a da carga, depois as vizinhas
+        datas_c = [x for x in [(cargas_rk().get(carga) or {}).get("data_iso"), dc, dia_util_anterior(dc)] if x]
+        tks = {}
+        for dtc in dict.fromkeys(datas_c):
+            try:
+                tks = _tickets_da_carga(op, dtc, carga)
+            except Exception as e:
+                print(f"[raspagem] aviso da carga {carga} ({dtc}): {e}")
+                continue
+            if tks:
+                break
         for o in lista:
             tk = tks.get(str(o.get("pedido")))
             if not tk or lidos >= MAX_TICKETS:
