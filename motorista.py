@@ -1586,7 +1586,7 @@ def _dados_cliente(c: dict, p: dict) -> dict:
     return {"carga": c["numero"], "placa": c.get("placa"), "motorista": ((r.get("saida") or {}).get("nome") or c.get("motorista") or ""),
             "transportadora": c.get("transportadora"), "palavra": palavra_efetiva(c, k),
             "palavra_original": r["palavras"].get(k, ""), "vizinho": (r["pedidos"].get(k) or {}).get("vizinho"), "link": link_do_pedido(c, p),
-            **{x: p.get(x) for x in ("seq", "tipo", "pv", "nf", "serie", "cliente", "nome", "endereco", "compl", "bairro", "cidade", "cep",
+            **{x: p.get(x) for x in ("seq", "tipo", "pv", "nf", "serie", "cliente", "nome", "telefone", "endereco", "compl", "bairro", "cidade", "cep",
                                      "despesas", "troca", "pv_retira", "nf_troca", "protocolo", "obs")},
             "itens": [{"desc": it.get("desc"), "sku": it.get("sku"), "qtd": int(it.get("qtd") or 0)} for it in p.get("entregar") or []],
             "retirar": [{"desc": it.get("desc"), "qtd": int(it.get("qtd") or 0)} for it in p.get("col2") or []],
