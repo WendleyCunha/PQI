@@ -3594,6 +3594,10 @@ mtr.ligar(app)
 import ocorrencias as oco
 oco.ligar(app)
 
+# [v8.7] ROUTERKING · CONFIGURAÇÕES › RASPAGEM — Concierge (Cargas do dia) e SimpliRoute (só leitura); rotas em raspagem.py
+import raspagem as rsp
+rsp.ligar(app)
+
 # [v5.1] PONTO — rotas em ponto.py (mesmo login e permissão por aba)
 import ponto as pto
 pto.ligar(app, usuario_atual=usuario_atual, exigir_aba=_exigir_aba, nivel_aba=_nivel_aba)

@@ -315,7 +315,7 @@ def rota_listar(request: Request, status: str = "abertas", transp: str = "", bus
         todas = list(ocs().values())
         return {"ocorrencias": [publica(o) for o in filtrar(todas, status, transp, busca)][:500], "resumo": resumo(todas),
                 "tipos": TIPOS, "transportadoras": [{"id": k, "nome": v.get("nome") or k} for k, v in sorted(cfg()["usuarios"].items())],
-                "pode_tratar": qld.nivel(request, ABA, MODULO_RK) >= 2, "coleta": dict(COLETA_ESTADO),
+                "pode_tratar": qld.nivel(request, ABA, MODULO_RK) >= 2, "coleta": estado_coleta(),
                 "portal_url": "/transportadora/"}
 
 
@@ -691,7 +691,16 @@ def _laco_coleta(minutos: int) -> None:
         time.sleep(max(10, minutos) * 60)
 
 
+def estado_coleta() -> dict:
+    """[v8.7] A coleta agora é a RASPAGEM do RouterKing (Configurações › Raspagem): um login só lê a programação
+    inteira e as cargas "No chão" viram ocorrência aqui. O estado mostrado na aba vem de lá."""
+    import raspagem as rsp
+    e = rsp.ESTADO["concierge"]
+    return {"ligada": rsp._pode("concierge"), "ultima": e.get("ultima", ""), "resultado": e.get("resultado", ""), "erro": e.get("erro", "")}
+
+
 def iniciar_coleta() -> None:
+    return   # [v8.7] substituída pela raspagem (raspagem.py) — mesmo login, mesma página, um laço só
     if COLETA_ESTADO["ligada"] or not (os.environ.get("CONCIERGE_EMAIL") and os.environ.get("CONCIERGE_SENHA")):
         return
     COLETA_ESTADO["ligada"] = True
