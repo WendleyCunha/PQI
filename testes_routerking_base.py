@@ -291,6 +291,14 @@ def teste():
     ok(r3.headers["x-rk-cache"] == "novo" and p3["desfecho"] == "entregue", "gravou → refaz na hora")
     M.AV_TTL = 8
 
+    print("Motorista cadastrado na placa aparece no card")
+    R.materializar([{"numero": "069950", "data_carga": hoje, "data_entrega": R.dia_util_seguinte(hoje), "transportadora": "KYODAI", "placa": "EFW7255",
+                     "status": "aguardando", "pedidos": [{"seq": "1", "pedido": "770001", "cliente": "X", "bairro": "B", "cidade": "SP"}]}])
+    ok(next(x for x in pq.get("/api/routerking/ao-vivo").json()["cargas"] if x["numero"] == "069950")["motorista"] == "", "sem cadastro: a definir")
+    M.ligar_motorista_placa("Nilton Manoel", "EFW7255", "teste")
+    ok(next(x for x in pq.get("/api/routerking/ao-vivo").json()["cargas"] if x["numero"] == "069950")["motorista"] == "Nilton Manoel",
+       "cadastrado em Configurações: nome no card")
+
     print(f"\n{OK} verificações OK")
 
 

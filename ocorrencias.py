@@ -599,7 +599,7 @@ def _entregas_da_transp(s: dict) -> list:
             peds.append({"seq": p.get("seq"), "pv": p.get("pv"), "nf": p.get("nf"), "nome": p.get("nome"), "bairro": p.get("bairro"),
                          "cidade": p.get("cidade"), "desfecho": ev.get("desfecho") or "", "motivo": ev.get("motivo") or "", "em": ev.get("em") or ""})
         out.append({"numero": c["numero"], "data_iso": c.get("data_iso"), "data_entrega": c.get("data_entrega") or rsp.dia_util_seguinte(c.get("data_iso") or hoje()),
-                    "placa": c.get("placa") or "", "motorista": (r.get("saida") or {}).get("nome") or c.get("motorista") or "",
+                    "placa": c.get("placa") or "", "motorista": mtr.nome_motorista(c),
                     "conc": c.get("conc") or {}, "saida": (r.get("saida") or {}).get("em") or "", "chegada": (r.get("chegada") or {}).get("em") or "",
                     "placa_conferir": bool(c.get("placa_conferir")), "pedidos": peds})
     return sorted(out, key=lambda x: (x["data_entrega"], x["placa"], x["numero"]))
