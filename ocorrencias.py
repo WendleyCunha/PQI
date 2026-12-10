@@ -547,6 +547,57 @@ def rota_portal_listar(request: Request, status: str = "abertas", busca: str = "
                 "tipos": {k: v for k, v in TIPOS.items() if k in ("descumprimento", "baixa_errada", "info_cliente", "outro")}}
 
 
+# ── [v8.8] ENTREGAS: a transportadora vê 100% das entregas dela (base Ativo › Cargas do dia, ontem e hoje)
+#    e ajusta a PLACA e o NOME DO MOTORISTA de cada carga. O desfecho vem do app do motorista (o PQI corrige).
+def _entregas_da_transp(s: dict) -> list:
+    import motorista as mtr
+    import raspagem as rsp
+    desde = rsp.dia_util_anterior(hoje())
+    out = []
+    for c in mtr.rk_todas():
+        if c.get("avulsa") or transp_de(c.get("transportadora")) != s["usuario"] or (c.get("data_iso") or "") < desde:
+            continue
+        r = c.get("rua") or {}
+        evs = r.get("pedidos") or {}
+        peds = []
+        for p in c.get("pedidos") or []:
+            ev = evs.get(qld.num_chave(p.get("pv"))) or {}
+            peds.append({"seq": p.get("seq"), "pv": p.get("pv"), "nf": p.get("nf"), "nome": p.get("nome"), "bairro": p.get("bairro"),
+                         "cidade": p.get("cidade"), "desfecho": ev.get("desfecho") or "", "motivo": ev.get("motivo") or "", "em": ev.get("em") or ""})
+        out.append({"numero": c["numero"], "data_iso": c.get("data_iso"), "data_entrega": c.get("data_entrega") or rsp.dia_util_seguinte(c.get("data_iso") or hoje()),
+                    "placa": c.get("placa") or "", "motorista": (r.get("saida") or {}).get("nome") or c.get("motorista") or "",
+                    "conc": c.get("conc") or {}, "saida": (r.get("saida") or {}).get("em") or "", "chegada": (r.get("chegada") or {}).get("em") or "",
+                    "pedidos": peds})
+    return sorted(out, key=lambda x: (x["data_entrega"], x["placa"], x["numero"]))
+
+
+@portal_api.get("/entregas")
+def rota_portal_entregas(request: Request):
+    import motorista as mtr
+    s = sessao(request)
+    with mtr.TRAVA:   # mesma trava das cargas do RouterKing (não a das ocorrências)
+        return {"nome": s["nome"], "hoje": hoje(), "cargas": _entregas_da_transp(s)}
+
+
+class PlacaTransp(BaseModel):
+    placa: str
+    motorista: Optional[str] = ""
+    motivo: Optional[str] = ""
+
+
+@portal_api.put("/entregas/{numero}/placa")
+def rota_portal_placa(numero: str, payload: PlacaTransp, request: Request):
+    import motorista as mtr
+    s = sessao(request)
+    if not str(payload.motorista or "").strip():
+        raise HTTPException(400, "Informe o nome do motorista.")
+    c = mtr.rk_carga(numero)
+    if transp_de(c.get("transportadora")) != s["usuario"]:
+        raise HTTPException(404, "Carga não encontrada.")
+    return mtr.trocar_placa_rk(numero, payload.placa, payload.motorista, payload.motivo or "",
+                               {"por": f"{s['nome']} (transportadora)", "email": f"transp:{s['usuario']}"})
+
+
 @portal_api.post("/ocorrencias/{oid}/ciente")
 def rota_ciente(oid: str, request: Request):
     s = sessao(request)

@@ -48,6 +48,8 @@ ABA = "motoristas"           # a aba "Motoristas e app" virou "Configurações" 
 DOC_CFG = "rk_raspagem"
 COL_PROG = "rk_programacao"
 COL_SIMPLI = "rk_simpliroute"
+COL_CARGAS_RK = "rk_cargas"     # [v8.8] carga do Concierge que virou carga do RouterKing (app, Ao vivo, transportadora)
+DIAS_CARGAS = 10                # memória: cargas do Concierge dos últimos 10 dias
 SIMPLI_API = (os.environ.get("SIMPLIROUTE_API") or "https://api.simpliroute.com").rstrip("/")
 
 CFG_PADRAO = {
@@ -57,7 +59,7 @@ CFG_PADRAO = {
 }
 ESTADO: dict = {"concierge": {"rodando": False, "ultima": "", "resultado": "", "erro": "", "proxima": ""},
                 "simpliroute": {"rodando": False, "ultima": "", "resultado": "", "erro": "", "proxima": ""}}
-MEM: dict = {"cfg": None, "prog": {}, "simpli": {}}
+MEM: dict = {"cfg": None, "prog": {}, "simpli": {}, "cargas": None}
 TRAVA = threading.RLock()
 _ACORDA = {"concierge": threading.Event(), "simpliroute": threading.Event()}
 _LACOS = {"ligados": False}
@@ -229,6 +231,8 @@ def raspar_concierge(datas: Optional[list] = None, por: str = "Raspagem automát
         _fs_set(COL_PROG, d, doc)
         MEM["prog"][d] = doc
         casos += oco.ler_cargas_html(pagina, d)
+        m = materializar(cargas, por)
+        tot["novas"] = tot.get("novas", 0) + m["novas"]
         tot["dias"].append(d)
         tot["cargas"] += len(cargas)
         tot["pedidos"] += sum(len(c["pedidos"]) for c in cargas)
@@ -237,6 +241,77 @@ def raspar_concierge(datas: Optional[list] = None, por: str = "Raspagem automát
         r = oco.receber_casos(casos, "Coleta do Concierge")
         tot["ocorrencias_novas"] = r.get("criadas", 0)
     return tot
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# [v8.8] BASE DO ROUTERKING = Ativo › Cargas do dia
+#   Cada carga lida vira uma carga do RouterKing (rk_cargas/<numero>) no MESMO formato das cargas da Qualidade,
+#   para o app do motorista, o Ao vivo, o histórico e o portal da transportadora funcionarem igual.
+#   A raspagem atualiza só o que vem do Concierge (status, pedidos, transportadora, placa); o que acontece na
+#   rua (rua.*), a placa/motorista que a transportadora ou o PQI ajustaram e o histórico nunca são apagados.
+#   Se a mesma carga existir na Qualidade (Mapa importado), a da Qualidade manda (é mais completa).
+# ══════════════════════════════════════════════════════════════════════════
+def cargas_rk() -> dict:
+    if MEM["cargas"] is None:
+        desde = (date.fromisoformat(hoje()) - timedelta(days=DIAS_CARGAS)).isoformat()
+        try:
+            docs = qld._fs_periodo(COL_CARGAS_RK, "data_iso", desde, "9999-12-31")
+        except Exception as e:   # sem banco (teste/arranque): começa vazio, a raspagem enche
+            print(f"[raspagem] cargas do RouterKing: {e}")
+            docs = []
+        MEM["cargas"] = {c["numero"]: c for c in docs if c and c.get("numero")}
+    return MEM["cargas"]
+
+
+def gravar_carga(c: dict) -> None:
+    c["atualizado_em"] = agora()
+    _fs_set(COL_CARGAS_RK, c["numero"], c)
+    cargas_rk()[c["numero"]] = c
+
+
+def _ped_rk(p: dict, antigo: Optional[dict]) -> dict:
+    base = dict(antigo or {})
+    base.update({"seq": p.get("seq"), "pv": p.get("pedido"), "nf": p.get("nf"), "nome": p.get("cliente"), "telefone": p.get("telefone"),
+                 "bairro": p.get("bairro"), "cidade": p.get("cidade")})
+    base.setdefault("cliente", "")
+    base.setdefault("entregar", [])
+    base.setdefault("col2", [])
+    base.setdefault("obs", [])
+    return base
+
+
+def materializar(cargas: list, por: str = "Raspagem do Concierge") -> dict:
+    """Programação lida → cargas do RouterKing (cria as novas; atualiza as existentes sem apagar o que foi feito)."""
+    novas = mudadas = 0
+    with TRAVA:
+        memo = cargas_rk()
+        for cc in cargas:
+            num = str(cc.get("numero") or "")
+            if not num:
+                continue
+            c = memo.get(num)
+            antes = json.dumps(c, sort_keys=True, default=str) if c else ""
+            if not c:
+                c = {"numero": num, "fonte": "concierge", "status": "validada", "historico": [], "rua": {},
+                     "criado_em": agora(), "criado_por": por}
+                novas += 1
+            antigos = {qld.num_chave(p.get("pv")): p for p in c.get("pedidos") or []}
+            c.update({"data_iso": cc.get("data_carga"), "data_mapa": cc.get("data_carga"), "data_entrega": cc.get("data_entrega"),
+                      "transportadora": cc.get("transportadora") or c.get("transportadora", ""),
+                      "pedidos": [_ped_rk(p, antigos.get(qld.num_chave(p.get("pedido")))) for p in cc.get("pedidos") or []],
+                      "conc": {k: cc.get(k) for k in ("status", "status_txt", "hora", "n_pedidos", "n_pontos", "kg", "valor", "retiradas",
+                                                      "motivo", "motivo_por", "motivo_em")}})
+            if not c.get("placa_editada"):
+                c["placa"] = cc.get("placa") or c.get("placa", "")
+                c["placa_concierge"] = cc.get("placa") or ""
+            else:
+                c["placa_concierge"] = cc.get("placa") or ""
+            if json.dumps(c, sort_keys=True, default=str) != antes:
+                if antes:
+                    mudadas += 1
+                c["lido_em"] = agora()
+                gravar_carga(c)
+    return {"novas": novas, "atualizadas": mudadas}
 
 
 def programacao(data_carga: str) -> Optional[dict]:

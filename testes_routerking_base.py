@@ -1,0 +1,197 @@
+"""
+testes_routerking_base.py — [v8.8] Base do RouterKing = Ativo › Cargas do dia (Concierge), SEM Firestore.
+
+Cobre: cargas do Concierge viram cargas do RouterKing (sem apagar o que a rua fez), entram no Ao vivo, o motorista
+entra pela placa e dá baixa, o PQI corrige a baixa (com registro de quem e do que era), a transportadora vê 100% das
+entregas dela e ajusta placa + motorista (a raspagem seguinte não desfaz), placas do Concierge aparecem em Motoristas.
+"""
+import copy
+import os
+import sys
+
+os.environ["RK_RASPAGEM_DESLIGADA"] = "1"
+os.environ["RK_CHAVE_RECEBER"] = "chave-teste"
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import qualidade as Q  # noqa: E402
+import motorista as M  # noqa: E402
+import ocorrencias as O  # noqa: E402
+import raspagem as R  # noqa: E402
+from fastapi import FastAPI, HTTPException, Request  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+
+BANCO: dict = {}
+
+
+def _get(col, i):
+    return copy.deepcopy(BANCO.get(col, {}).get(i))
+
+
+def _set(col, i, d):
+    BANCO.setdefault(col, {})[i] = copy.deepcopy(d)
+
+
+def _periodo(col, campo, de, ate):
+    return [copy.deepcopy(v) for v in BANCO.get(col, {}).values() if de <= v.get(campo, "") <= ate]
+
+
+def _abertos(col):
+    return [copy.deepcopy(v) for v in BANCO.get(col, {}).values() if v.get("aberta")]
+
+
+def _listar(col):
+    return [copy.deepcopy(v) for v in BANCO.get(col, {}).values()]
+
+
+def ligar_memoria():
+    BANCO.clear()
+    Q._fs_get, Q._fs_set, Q._fs_periodo, Q._fs_status_abertos = _get, _set, _periodo, _abertos
+    M._fs_get, M._fs_set = _get, _set
+    O._fs_get, O._fs_set, O._fs_listar = _get, _set, _listar
+    Q.buscar_na_carteira = lambda pvs: {}
+    Q.CARGAS.clear()
+    Q._CARREGADO.update(ok=False, desde="")
+    for k in Q.CAD:
+        Q.CAD[k] = None
+    M.APP["dados"] = None
+    M.GPS.clear()
+    O.MEM["ocs"] = None
+    O.CFG["dados"] = None
+    R.MEM["cargas"] = None
+    import seguranca as seg
+    seg._falhas.clear()
+
+
+USUARIO = {"email": "pcl@ks", "nome": "Ana PCL", "abas": {"aovivo": 3, "motoristas": 3, "ocorrencias": 3, "configuracoes": 3}}
+
+
+def usuario_atual(request: Request):
+    return USUARIO
+
+
+def nivel_aba(request, mod, aba):
+    return int(USUARIO["abas"].get(aba, 0))
+
+
+def exigir_aba(request, mod, abas, minimo, acao):
+    abas = [abas] if isinstance(abas, str) else abas
+    if not any(nivel_aba(request, mod, a) >= minimo for a in abas):
+        raise HTTPException(403, f"{acao}: sem permissão")
+
+
+def montar():
+    app = FastAPI()
+    Q.ligar(app, usuario_atual=usuario_atual, exigir_aba=exigir_aba, nivel_aba=nivel_aba)
+    O.ligar(app)
+    M.ligar(app)
+    return app
+
+
+OK = 0
+
+
+def ok(cond, txt):
+    global OK
+    assert cond, txt
+    OK += 1
+    print("  ✓", txt)
+
+
+def prog(hoje, placa="FTN6E69", status="embarcada"):
+    ontem = R.dia_util_anterior(hoje)
+    return [
+        {"numero": "069813", "data_carga": ontem, "data_entrega": hoje, "transportadora": "TRANSPORTADORA ITIBAN LTDA", "placa": placa,
+         "status": status, "hora": "07:43", "pedidos": [
+             {"seq": "000020", "pedido": "751892", "nf": "548655", "cliente": "MARIA QUITERIA", "telefone": "11946126949", "bairro": "Jd Sao Bernardino", "cidade": "SUZANO/SP"},
+             {"seq": "000005", "pedido": "753097", "nf": "548652", "cliente": "PAULO ALBERTO", "telefone": "979541002", "bairro": "Jd Imperador", "cidade": "SUZANO/SP"}]},
+        {"numero": "069900", "data_carga": hoje, "data_entrega": R.dia_util_seguinte(hoje), "transportadora": "KYODAI TRANSPORTES", "placa": "KYO1A23",
+         "status": "aguardando", "pedidos": [{"seq": "1", "pedido": "760001", "nf": "1", "cliente": "JOSE", "bairro": "Centro", "cidade": "SP"}]},
+    ]
+
+
+def teste():
+    ligar_memoria()
+    app = montar()
+    pq, mot, tr = TestClient(app), TestClient(app), TestClient(app)
+    hoje = R.hoje()
+
+    print("Concierge → cargas do RouterKing")
+    r = R.materializar(prog(hoje))
+    ok(r["novas"] == 2 and r["atualizadas"] == 0, "duas cargas novas")
+    ok(R.materializar(prog(hoje)) == {"novas": 0, "atualizadas": 0}, "raspar de novo não duplica nem regrava")
+    c = M.rk_carga("069813")
+    ok(c["fonte"] == "concierge" and c["placa"] == "FTN6E69" and len(c["pedidos"]) == 2, "carga com placa e pedidos")
+    ok(c["pedidos"][0]["pv"] == "751892" and c["pedidos"][0]["cidade"] == "SUZANO/SP", "pedido no formato do RouterKing")
+    ok(any(x["numero"] == "069813" for x in M.rk_todas()), "entra na lista única de cargas")
+    ok(M.rk_carga("069813")["numero"] == "069813" and BANCO["rk_cargas"]["069813"]["data_entrega"] == hoje, "gravada no banco com a data de entrega")
+    try:
+        M.rk_carga("999999")
+        ok(False, "carga inexistente")
+    except HTTPException as e:
+        ok(e.status_code == 404, "carga inexistente → 404")
+
+    print("Motoristas: placas do Concierge")
+    d = pq.get("/api/routerking/motoristas").json()
+    pls = {p["placa"]: p for p in d.get("placas") or []}
+    ok("FTN6E69" in pls and "KYO1A23" in pls, "placas do Concierge aparecem em Motoristas")
+
+    print("App do motorista na carga do Concierge")
+    r = mot.post("/api/motorista/login", json={"placa": "FTN6E69", "senha": M.SENHA_INICIAL})
+    ok(r.status_code == 200, "entra pela placa da carga do Concierge")
+    mot.post("/api/motorista/senha", json={"nova": "rota2026", "repetir": "rota2026"})
+    ok(mot.get("/api/motorista/me").json().get("logado"), "sessão do app aberta (o nome do motorista vem do PQI/transportadora)")
+    vivo = pq.get("/api/routerking/ao-vivo").json()
+    nums = [x["numero"] for x in vivo.get("cargas") or []]
+    ok("069813" in nums, "carga do Concierge aparece no Ao vivo")
+    cv = next(x for x in vivo["cargas"] if x["numero"] == "069813")
+    ok(cv.get("fonte") == "concierge" and cv.get("data_entrega") == hoje, "Ao vivo sabe a fonte e a data de entrega")
+
+    print("PQI corrige a baixa do app")
+    c = M.rk_carga("069813")
+    M.rua(c)["pedidos"]["751892"] = {"desfecho": "entregue", "em": "2026-12-10T10:00:00", "por": "Daniel Marques", "fonte": "app"}
+    M.rk_gravar(c)
+    ok(pq.put("/api/routerking/cargas/069813/pedido/751892/desfecho", json={"desfecho": "xx"}).status_code == 400, "desfecho inválido recusa")
+    ok(pq.put("/api/routerking/cargas/069813/pedido/751892/desfecho", json={"desfecho": "retorno"}).status_code == 400, "retorno sem motivo recusa")
+    r = pq.put("/api/routerking/cargas/069813/pedido/751892/desfecho", json={"desfecho": "retorno", "motivo": "Cliente ausente"})
+    ok(r.status_code == 200 and r.json()["desfecho"] == "retorno", "PQI muda entregue → retorno")
+    ev = M.rua(M.rk_carga("069813"))["pedidos"]["751892"]
+    ok(ev["fonte"] == "pqi" and "(PQI)" in ev["por"] and ev["corrigidos"][0]["desfecho"] == "entregue", "fica quem corrigiu e o que era")
+    ok(BANCO["rk_cargas"]["069813"]["rua"]["pedidos"]["751892"]["desfecho"] == "retorno", "correção gravada na carga do Concierge")
+    r = pq.put("/api/routerking/cargas/069813/pedido/751892/desfecho", json={"desfecho": "pendente"})
+    ok(r.status_code == 200 and not M.rua(M.rk_carga("069813"))["pedidos"]["751892"].get("desfecho"), "volta a pendente")
+    USUARIO["abas"]["aovivo"] = 1
+    ok(pq.put("/api/routerking/cargas/069813/pedido/751892/desfecho", json={"desfecho": "entregue"}).status_code == 403, "só visualizar não corrige")
+    USUARIO["abas"]["aovivo"] = 3
+
+    print("Portal da transportadora: 100% das entregas + placa e motorista")
+    ok(tr.get("/api/transportadora/entregas").status_code == 401, "sem login não vê")
+    tr.post("/api/transportadora/login", json={"usuario": "itiban", "senha": O.SENHA_INICIAL})
+    tr.post("/api/transportadora/senha", json={"nova": "itiban2026", "repetir": "itiban2026"})
+    d = tr.get("/api/transportadora/entregas").json()
+    nums = [x["numero"] for x in d["cargas"]]
+    ok(nums == ["069813"], "vê só as cargas dela (ontem e hoje)")
+    ok(len(d["cargas"][0]["pedidos"]) == 2, "vê todos os pedidos da carga")
+    ok(tr.put("/api/transportadora/entregas/069900/placa", json={"placa": "ABC1D23", "motorista": "X"}).status_code == 404, "não mexe na carga de outra")
+    ok(tr.put("/api/transportadora/entregas/069813/placa", json={"placa": "ABC1D23", "motorista": ""}).status_code == 400, "pede o nome do motorista")
+    r = tr.put("/api/transportadora/entregas/069813/placa", json={"placa": "abc-1d23", "motorista": "Carlos Souza", "motivo": "troca de caminhão"})
+    ok(r.status_code == 200 and r.json()["placa"] == "ABC1D23" and r.json()["motorista"] == "Carlos Souza", "troca placa e motorista")
+    c = M.rk_carga("069813")
+    ok(c["placa_editada"] and c["trocas_placa"][-1]["por"].endswith("(transportadora)"), "fica registrado que foi a transportadora")
+    ok(not M.rua(c).get("saida"), "placa nova: o motorista entra de novo no app")
+    R.materializar(prog(hoje, status="em_rota"))
+    c = M.rk_carga("069813")
+    ok(c["placa"] == "ABC1D23" and c["placa_concierge"] == "FTN6E69" and c["conc"]["status"] == "em_rota",
+       "raspagem seguinte atualiza o status mas não desfaz a placa ajustada")
+    ok(tr.get("/api/transportadora/entregas").json()["cargas"][0]["motorista"] == "Carlos Souza", "portal mostra o motorista novo")
+    r = mot.post("/api/motorista/login", json={"placa": "ABC1D23", "senha": M.SENHA_INICIAL})
+    ok(r.status_code == 200, "motorista entra com a placa nova")
+
+    print("PQI troca a placa da carga do Concierge")
+    r = pq.put("/api/routerking/cargas/069900/placa", json={"placa": "KYO9Z99", "motorista": "Lucas", "motivo": "teste"})
+    ok(r.status_code == 200 and M.rk_carga("069900")["placa"] == "KYO9Z99", "PQI troca placa e motorista")
+
+    print(f"\n{OK} verificações OK")
+
+
+if __name__ == "__main__":
+    teste()

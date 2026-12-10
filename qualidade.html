@@ -528,6 +528,135 @@ button.q-okb{background:var(--ok);border-color:var(--ok);color:#fff}
 dialog .q-dlg h3{font-size:22px}
 @media (max-width:860px){ dialog{padding:16px 14px} }
 @media (max-width:640px){ .bar-in{flex-wrap:nowrap} .who{min-width:0} .who span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .q-longo{display:none} }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   [v8.8] ROUTERKING — visual próprio (base: Aurora do DEV). Só vale em /routerking (html.rk); a Qualidade não muda.
+   Escuro por padrão, com a opção clara do PQI (data-theme="light").
+   ═══════════════════════════════════════════════════════════════════════════ */
+html.rk{
+  --paper:#070A12; --sheet:rgba(17,22,36,.72); --ink:#EEF1F8; --ink-2:#B9C1D3; --ink-3:#8790A6;
+  --rule:rgba(148,163,184,.16); --rule-2:rgba(148,163,184,.09); --steel:#A5B4FC; --steel-soft:rgba(129,140,248,.14);
+  --amber:#FBBF24; --amber-soft:rgba(251,191,36,.13); --ok:#34D399; --ok-soft:rgba(52,211,153,.13); --bad:#FB7185; --bad-soft:rgba(251,113,133,.13);
+  --prog:#22D3EE; --prog-soft:rgba(34,211,238,.13); --block:#C4B5FD; --block-soft:rgba(196,181,253,.13); --idle:#64748B; --idle-soft:rgba(100,116,139,.18);
+  --rk-vidro:linear-gradient(145deg,rgba(23,29,47,.82),rgba(12,16,28,.78)); --rk-borda:rgba(148,163,184,.14); --rk-brilho:0 18px 50px -24px rgba(0,0,0,.8);
+  --rk-ouro:linear-gradient(135deg,#F5D06F,#E8B33D 55%,#C98A0B); --rk-neon:linear-gradient(135deg,#22D3EE,#818CF8 60%,#C084FC);
+  color-scheme:dark;
+}
+html.rk[data-theme="light"]{
+  --paper:#EEF1F8; --sheet:rgba(255,255,255,.86); --ink:#111827; --ink-2:#374151; --ink-3:#6B7280; --rule:rgba(15,23,42,.10); --rule-2:rgba(15,23,42,.06);
+  --steel:#4F46E5; --steel-soft:rgba(79,70,229,.10); --ok:#059669; --bad:#E11D48; --amber:#B45309; --prog:#0891B2;
+  --rk-vidro:linear-gradient(145deg,rgba(255,255,255,.92),rgba(248,250,255,.86)); --rk-borda:rgba(15,23,42,.08); --rk-brilho:0 18px 40px -26px rgba(15,23,42,.35); color-scheme:light;
+}
+html.rk body{font:14.5px/1.55 "Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--paper);min-height:100vh;
+  background-image:radial-gradient(1100px 600px at 8% -10%,rgba(129,140,248,.20),transparent 60%),radial-gradient(900px 520px at 100% 0%,rgba(34,211,238,.13),transparent 60%),radial-gradient(800px 600px at 50% 110%,rgba(232,179,61,.10),transparent 60%);background-attachment:fixed}
+html.rk[data-theme="light"] body{background-image:radial-gradient(1000px 600px at 0% -10%,rgba(129,140,248,.18),transparent 60%),radial-gradient(900px 500px at 100% 0%,rgba(34,211,238,.14),transparent 60%)}
+html.rk h1,html.rk h2,html.rk h3,html.rk h4,html.rk .cond{font-family:"Space Grotesk","Inter",system-ui,sans-serif;letter-spacing:-.01em}
+html.rk .bar{background:rgba(7,10,18,.62);backdrop-filter:blur(18px) saturate(140%);-webkit-backdrop-filter:blur(18px) saturate(140%);border-bottom:1px solid var(--rk-borda)}
+html.rk[data-theme="light"] .bar{background:rgba(238,241,248,.75)}
+html.rk .wrap{padding:22px 26px 60px;max-width:1680px;margin:0 auto}
+html.rk .side-rg{background:var(--rk-vidro);border:1px solid var(--rk-borda);border-radius:22px;box-shadow:var(--rk-brilho);backdrop-filter:blur(16px);padding:14px 8px;width:96px;position:sticky;top:76px}
+html.rk .side-btn{border-radius:14px;color:var(--ink-3);font-size:11.5px;transition:.2s}
+html.rk .side-btn:hover{background:rgba(148,163,184,.08);color:var(--ink)}
+html.rk .side-btn.ativo{background:linear-gradient(145deg,rgba(129,140,248,.28),rgba(34,211,238,.16));color:#fff;border-color:rgba(165,180,252,.45);box-shadow:0 0 24px -6px rgba(129,140,248,.7)}
+html.rk[data-theme="light"] .side-btn.ativo{color:#312E81}
+html.rk .side-btn .n{background:#FB7185;box-shadow:0 0 10px #FB7185}
+html.rk section{background:var(--rk-vidro);border:1px solid var(--rk-borda);border-radius:24px;padding:20px 22px;box-shadow:var(--rk-brilho);backdrop-filter:blur(14px)}
+html.rk section>header h2{font-size:24px;margin:0}
+html.rk .box{background:var(--rk-vidro);border:1px solid var(--rk-borda);border-radius:18px;box-shadow:var(--rk-brilho)}
+html.rk button,html.rk .btn{border-radius:11px;background:rgba(148,163,184,.08);border-color:var(--rk-borda);color:var(--ink);transition:.18s}
+html.rk button:hover,html.rk .btn:hover{border-color:rgba(165,180,252,.5);background:rgba(129,140,248,.12)}
+html.rk button.primary{background:var(--rk-neon);border:0;color:#0B1020;font-weight:700;box-shadow:0 8px 24px -10px rgba(129,140,248,.9)}
+html.rk button.warn{color:var(--bad)}
+html.rk input,html.rk select,html.rk textarea{background:rgba(148,163,184,.07);border:1px solid var(--rk-borda);border-radius:11px;color:var(--ink)}
+html.rk input:focus,html.rk select:focus,html.rk textarea:focus{border-color:rgba(165,180,252,.6);box-shadow:0 0 0 3px rgba(129,140,248,.18);outline:0}
+html.rk .pill{border:1px solid currentColor;border-color:color-mix(in srgb,currentColor 35%,transparent)}
+html.rk table{border-collapse:separate;border-spacing:0}
+html.rk th{background:transparent!important;color:var(--ink-3);font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+html.rk td{border-color:var(--rule-2)!important}
+html.rk tr.clic:hover td{background:rgba(129,140,248,.07)}
+html.rk .tbl-wrap{border-radius:16px;border:1px solid var(--rk-borda);overflow:auto}
+html.rk dialog{background:linear-gradient(160deg,rgba(20,26,42,.97),rgba(9,12,22,.97));border:1px solid rgba(165,180,252,.25);border-radius:26px;box-shadow:0 40px 120px -30px rgba(0,0,0,.9),0 0 0 1px rgba(255,255,255,.03) inset;color:var(--ink)}
+html.rk[data-theme="light"] dialog{background:linear-gradient(160deg,#fff,#F5F7FF)}
+html.rk dialog::backdrop{background:rgba(3,6,14,.62);backdrop-filter:blur(6px)}
+html.rk dialog .acts{background:transparent;border-top-color:var(--rule)}
+html.rk .toasts>*{border-radius:14px!important;backdrop-filter:blur(12px)}
+/* Ao vivo novo */
+.rk-av{display:flex;flex-direction:column;gap:16px}
+.rk-hero{display:grid;grid-template-columns:minmax(260px,1.15fr) auto minmax(320px,1.6fr);gap:22px;align-items:center;padding:24px 26px;border-radius:28px;
+  background:radial-gradient(500px 240px at 0% 0%,rgba(129,140,248,.30),transparent 70%),radial-gradient(420px 260px at 100% 100%,rgba(34,211,238,.18),transparent 70%),var(--rk-vidro);
+  border:1px solid rgba(165,180,252,.22);box-shadow:var(--rk-brilho)}
+.rk-hero h2{font-size:clamp(24px,2.4vw,34px);margin:6px 0 4px;line-height:1.1}
+.rk-hero p{margin:0 0 14px;color:var(--ink-3);font-size:13px;max-width:60ch}
+.rk-eyebrow{display:inline-flex;align-items:center;gap:8px;font:700 11px "Space Grotesk",sans-serif;letter-spacing:.18em;color:var(--steel)}
+.rk-live{width:8px;height:8px;border-radius:50%;background:#34D399;box-shadow:0 0 0 0 rgba(52,211,153,.7);animation:rkPulso 1.8s infinite}
+@keyframes rkPulso{70%{box-shadow:0 0 0 10px rgba(52,211,153,0)}100%{box-shadow:0 0 0 0 rgba(52,211,153,0)}}
+.rk-seg{display:inline-flex;gap:4px;padding:4px;border-radius:14px;background:rgba(148,163,184,.08);border:1px solid var(--rk-borda)}
+.rk-seg button{border:0;background:none;border-radius:10px;padding:8px 14px;font-weight:600;color:var(--ink-3)}
+.rk-seg button.on{background:var(--rk-neon);color:#0B1020;box-shadow:0 6px 20px -8px rgba(129,140,248,.9)}
+.rk-seg em,.rk-chips em{font-style:normal;opacity:.75;margin-left:4px;font-weight:700}
+.rk-anel{filter:drop-shadow(0 0 18px rgba(34,211,238,.25))}
+.rk-anel-v{font:700 26px "Space Grotesk",sans-serif;fill:var(--ink)} .rk-anel-l{font:600 10px Inter,sans-serif;fill:var(--ink-3);letter-spacing:.08em;text-transform:uppercase}
+.rk-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.rk-tile{--c:#818CF8;position:relative;overflow:hidden;text-align:left;display:block;padding:12px 14px!important;border-radius:16px!important;background:rgba(148,163,184,.06)!important;border:1px solid var(--rk-borda)!important}
+.rk-tile::after{content:"";position:absolute;right:-26px;top:-26px;width:80px;height:80px;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--c) 45%,transparent),transparent 70%)}
+.rk-tile:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--c) 55%,transparent)!important;box-shadow:0 0 26px -10px var(--c)}
+.rk-tile small{display:block;font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3)}
+.rk-tile b{display:block;font:700 26px/1.1 "Space Grotesk",sans-serif;color:var(--c);margin-top:6px}
+.rk-tile span{display:block;font-size:11.5px;color:var(--ink-3);margin-top:2px}
+.rk-ferr{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.rk-ferr input{flex:1 1 340px;min-width:0;padding:12px 16px;border-radius:14px;font-size:14.5px}
+.rk-chips{display:flex;gap:6px;flex-wrap:wrap}
+.rk-chips button{border-radius:999px;padding:7px 13px;font-size:12.5px;font-weight:600;color:var(--ink-2)}
+.rk-chips button.on{background:rgba(129,140,248,.22);border-color:rgba(165,180,252,.6);color:var(--ink)}
+.rk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(258px,1fr));gap:12px}
+.rk-card{--c:#818CF8;position:relative;display:flex!important;flex-direction:column;align-items:stretch!important;gap:6px;text-align:left;padding:15px 16px 14px!important;border-radius:20px!important;
+  background:linear-gradient(160deg,color-mix(in srgb,var(--c) 12%,transparent),transparent 55%),var(--rk-vidro)!important;border:1px solid var(--rk-borda)!important;box-shadow:var(--rk-brilho);overflow:hidden;cursor:pointer;font:inherit!important}
+.rk-card::before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:3px;border-radius:0 3px 3px 0;background:var(--c);box-shadow:0 0 14px var(--c)}
+.rk-card:hover{transform:translateY(-3px);border-color:color-mix(in srgb,var(--c) 55%,transparent)!important;box-shadow:0 22px 50px -24px color-mix(in srgb,var(--c) 70%,transparent)}
+.rk-card-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.rk-placa{display:inline-block;font:700 15px "Space Grotesk",monospace;letter-spacing:.08em;padding:4px 10px;border-radius:9px;color:#0B1020;background:var(--rk-ouro);box-shadow:0 6px 16px -8px rgba(232,179,61,.9)}
+.rk-placa.grande{font-size:22px;padding:6px 14px;vertical-align:middle}
+.rk-tag{--t:#94A3B8;display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;padding:3px 10px;border-radius:999px;color:var(--t);background:color-mix(in srgb,var(--t) 14%,transparent);border:1px solid color-mix(in srgb,var(--t) 40%,transparent);white-space:nowrap}
+.rk-mot{font:600 15.5px "Space Grotesk",sans-serif;color:var(--ink);margin-top:4px} .rk-mot i{font-style:normal;color:var(--amber);font-size:12px}
+.rk-sub{font-size:12px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rk-barra{display:flex;height:7px;border-radius:99px;overflow:hidden;background:rgba(148,163,184,.14);margin-top:6px}
+.rk-barra i{display:block;height:100%;transition:width .6s ease}
+.rk-nums{display:flex;gap:12px;align-items:center;font-size:12.5px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.rk-nums b{margin-left:auto;font:700 17px "Space Grotesk",sans-serif;color:var(--c)}
+.rk-motivo{font-size:12px;color:#FDA4AF;margin:0}
+.rk-card-badges{position:absolute;right:12px;bottom:40px;display:flex;gap:4px}
+.rk-badge{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(251,191,36,.16);color:#FBBF24;border:1px solid rgba(251,191,36,.4)}
+.rk-pulse{animation:rkPisca 1.4s ease-in-out infinite} @keyframes rkPisca{50%{opacity:.45}}
+.rk-vazio{grid-column:1/-1;padding:40px;text-align:center;color:var(--ink-3);border:1px dashed var(--rk-borda);border-radius:20px}
+.rk-duo{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:14px}
+.rk-vidro{background:var(--rk-vidro);border:1px solid var(--rk-borda);border-radius:22px;box-shadow:var(--rk-brilho);overflow:hidden}
+.rk-mapa #avMapa{height:380px} .rk-mapa .cap{margin:8px 14px}
+.rk-feed{padding:14px 16px;max-height:430px;overflow:auto} .rk-feed h3{margin:0 0 8px}
+/* painel largo da carga */
+dialog.rk-pop{width:min(1440px,97vw);max-width:none;max-height:94vh;padding:0;overflow:auto}
+.rk-pop-cab{--c:#818CF8;display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;padding:24px 28px;position:sticky;top:0;z-index:2;
+  background:radial-gradient(520px 220px at 0% 0%,color-mix(in srgb,var(--c) 30%,transparent),transparent 70%),linear-gradient(160deg,rgba(20,26,42,.98),rgba(12,16,28,.98));border-bottom:1px solid var(--rk-borda)}
+html.rk[data-theme="light"] .rk-pop-cab{background:radial-gradient(520px 220px at 0% 0%,color-mix(in srgb,var(--c) 22%,transparent),transparent 70%),#fff}
+.rk-pop-cab h2{margin:8px 0 6px;font-size:26px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.rk-pop-cab p{margin:0;color:var(--ink-3)}
+.rk-pop-dir{display:flex;gap:16px;align-items:center}
+.rk-pop-acts{display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+.rk-btn{border-radius:12px!important;padding:10px 16px!important;font-weight:700!important;background:var(--rk-neon)!important;color:#0B1020!important;border:0!important}
+.rk-btn.fantasma{background:rgba(148,163,184,.1)!important;color:var(--ink)!important;border:1px solid var(--rk-borda)!important}
+.rk-mini{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;padding:16px 28px 0}
+.rk-mini div{--c:#818CF8;padding:10px 14px;border-radius:14px;background:color-mix(in srgb,var(--c) 10%,transparent);border:1px solid color-mix(in srgb,var(--c) 30%,transparent)}
+.rk-mini small{display:block;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3);font-weight:700}
+.rk-mini b{font:700 22px "Space Grotesk",sans-serif;color:var(--c)}
+.rk-tabela{padding:16px 28px 28px} .rk-tabela>div:first-child{display:none!important}
+.rk-fonte{font-size:10px;font-weight:800;letter-spacing:.06em;padding:1px 6px;border-radius:6px;background:rgba(34,211,238,.14);color:#22D3EE;vertical-align:middle}
+.rk-fonte.pqi{background:rgba(251,191,36,.16);color:#FBBF24}
+.rk-corr{border-color:rgba(165,180,252,.45)!important;color:var(--steel)!important}
+.rk-opcoes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0 14px}
+.rk-opcoes label{--c:#818CF8;display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;border:1px solid var(--rk-borda);cursor:pointer;font-weight:600}
+.rk-opcoes label:has(input:checked){border-color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent);box-shadow:0 0 20px -8px var(--c)}
+.rk-opcoes input{width:18px;height:18px;accent-color:var(--c)}
+@media (max-width:1180px){.rk-hero{grid-template-columns:1fr auto}.rk-tiles{grid-column:1/-1}.rk-duo{grid-template-columns:1fr}.rk-mini{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:640px){.rk-hero{grid-template-columns:1fr;padding:18px}.rk-hero .rk-anel{justify-self:center}.rk-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.rk-pop-cab,.rk-tabela{padding:16px}.rk-mini{padding:12px 16px 0;grid-template-columns:repeat(2,minmax(0,1fr))}html.rk .wrap{padding:12px}}
 </style>
 </head>
 <body>
@@ -545,6 +674,7 @@ dialog .q-dlg h3{font-size:22px}
   <footer class="doc-foot">Qualidade · Mapa de Entregas do Protheus, sem papel: PCL → montagem do palete → conferência na doca → retorno → GAP. Cada registro fica no login de quem fez.</footer>
 </div>
 <div class="toasts" id="toasts" aria-live="polite"></div>
+<dialog id="dlgRK" class="rk-pop"><div id="dlgRKCorpo"></div></dialog>
 <dialog id="dlg"><div id="dlgCorpo"></div></dialog>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
@@ -1954,7 +2084,7 @@ async function rAoVivo(c) {
   desenharAoVivo(c, d);
   AV.timer = setInterval(async () => {
     if (secao !== "aovivo" || document.visibilityState !== "visible" || $("#dlg").open) return;
-    try { if (RK) await carregarProg(); const n = await api(`${API_RUA}/ao-vivo?data=${AV.data}`); AV.ultimo = n; desenharAoVivo($("#root"), n, true); } catch (_) {}
+    try { const n = await api(`${API_RUA}/ao-vivo?data=${AV.data}`); AV.ultimo = n; desenharAoVivo($("#root"), n, true); if (RK && AV.pop && $("#dlgRK").open) abrirCargaRK(AV.pop, true); } catch (_) {}
   }, 20000);
 }
 function desenharAoVivo(c, d, silencioso) {
@@ -1972,6 +2102,7 @@ function desenharAoVivo(c, d, silencioso) {
   if (AV.sel && !d.cargas.some(g => g.numero === AV.sel)) AV.sel = null;
   const sel = d.cargas.find(g => g.numero === AV.sel);
   const scroll = window.scrollY;
+  if (RK) return desenharRK(c, d, silencioso, { chats, libs, pode, scroll });
   c.innerHTML = sec("Ao vivo — entregas na rua", `O motorista registra no app; aqui aparece na hora. Atualiza sozinho a cada 20 s · ${horaBR(d.servidor)}`,
       `<input type="date" id="avData" value="${d.data}" style="width:auto;padding:5px 8px">`,
     `<div class="kpis">${kpi("Na rua", int(k.na_rua), `${int(k.aguardando_saida)} liberada(s) aguardando saída · ${int(k.chegaram)} já no CD`, "k-warn")}
@@ -1979,8 +2110,37 @@ function desenharAoVivo(c, d, silencioso) {
       ${kpi("Sem baixa no ERP", int(k.sem_baixa_erp), "entregues que o PCL ainda não lançou no Protheus", k.sem_baixa_erp ? "k-bad" : "k-cinza")}
       ${kpi("Retornos informados", int(k.retornos), `${int(k.pecas_a_receber)} peça(s) ainda a receber no CD`, "k-roxo")}
       ${kpi("Liberações sem palavra", int(k.liberacoes), "motorista esperando o PCL", k.liberacoes ? "kpi-destaque" : "k-cinza")}</div>
-    ${RK ? blocoProg() : ""}
-    ${(() => { const vs = []; d.cargas.forEach(g => g.pedidos.forEach(p => { if ((p.validar_palavra || {}).status === "pendente") vs.push({ g, p }); }));
+
+    ${alertasAV(d, chats, libs, pode)}
+    <div class="q-et" style="grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)"><div class="box" style="margin:0;padding:0;overflow:hidden"><div id="avMapa" style="height:360px;background:var(--rule-2)"></div>
+      <p class="cap" style="margin:6px 10px">Caminhão = última posição do app (só com o app aberto). Pontos: onde cada registro foi feito.</p></div>
+      <div class="box" style="margin:0;max-height:400px;overflow:auto"><b>Últimos registros</b>${feedAoVivo(d)}</div></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0"><input type="search" id="avBusca" value="${esc(AV.busca)}" placeholder="🔎 Buscar carga, PV, cliente, código, NF, placa, motorista, palavra…" style="flex:1 1 320px;min-width:0">${seg2([["todas", "Todas"], ["rua", "Na rua"], ["aguardando", "Aguardando saída"], ["chegou", "No CD"], ["baixa", "Sem baixa no ERP"], ["receber", "Peças a receber"]], AV.filtro, "data-avf")}</div>
+    <div class="tbl-wrap"><table data-ord="av"><thead><tr><th>Carga</th><th>Placa · motorista</th><th>Situação</th><th class="num">Pedidos</th><th class="num">Entregues</th><th class="num">Retorno</th><th class="num">Pendentes</th><th class="num">Sem baixa ERP</th><th class="num">Peças CD</th><th>Posição</th></tr></thead><tbody>
+      ${lista.map(g => `<tr class="clic" data-avc="${esc(g.numero)}" style="cursor:pointer${g.numero === AV.sel ? ";background:var(--amber-soft)" : ""}"><td><b>${esc(g.numero)}</b><span class="sub">Mapa ${dataBR(g.data_iso)}</span></td>
+        <td>${esc(g.placa)}<span class="sub">${esc(g.motorista || "—")}${g.palavra_ligada ? ' · <b style="color:var(--amber)">palavra</b>' : ""}</span></td>
+        <td data-ov="${esc((FASE[g.fase] || [g.fase])[0])}"><span class="pill ${(FASE[g.fase] || ["", "p-cinza"])[1]}">${(FASE[g.fase] || [g.fase])[0]}</span><span class="sub">${g.saida ? "saiu " + hora(g.saida.em) : ""}${g.chegada ? " · chegou " + hora(g.chegada.em) : ""}</span></td>
+        <td class="num">${g.cont.total}</td><td class="num">${g.cont.entregue}</td><td class="num">${g.cont.retorno + g.cont.parcial}</td><td class="num">${g.cont.pendente}</td>
+        <td class="num">${g.cont.sem_baixa_erp ? `<b style="color:var(--bad)">${g.cont.sem_baixa_erp}</b>` : "0"}</td>
+        <td class="num">${g.cont.pecas_recebidas}/${g.cont.pecas_esperadas}</td><td>${g.fase === "rua" ? posTxt(g) : "—"}</td></tr>`).join("") ||
+        '<tr><td colspan="10" class="muted" style="text-align:center;padding:20px">Nenhuma carga nesta situação.</td></tr>'}</tbody></table></div>
+    ${sel ? detalheAoVivo(sel, pode) : '<p class="cap">Clique numa carga para ver os pedidos, a palavra, a foto e marcar a baixa no ERP.</p>'}`);
+  if (silencioso) window.scrollTo(0, scroll);
+  $("#avData", c).onchange = e => { AV.data = e.target.value || HOJE; rAoVivo($("#root")); };
+  c.querySelectorAll("[data-avf]").forEach(b => b.onclick = () => { AV.filtro = b.dataset.avf; desenharAoVivo(c, d); });
+  const ab = $("#avBusca", c); if (ab) {
+    ab.oninput = () => { AV.busca = ab.value; const pos = ab.selectionStart; desenharAoVivo(c, d, true); const n = $("#avBusca", c); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (_) {} } };
+    if (AV.focoBusca) { ab.focus(); try { ab.setSelectionRange(ab.value.length, ab.value.length); } catch (_) {} }
+    ab.onfocus = () => { AV.focoBusca = true; }; ab.onblur = () => { AV.focoBusca = false; };
+  }
+  c.querySelectorAll("[data-avc]").forEach(r => r.onclick = () => { AV.sel = AV.sel === r.dataset.avc ? null : r.dataset.avc; desenharAoVivo(c, d); });
+  ligarAV(c);
+  ordenaveis(c);
+  contarChats(d);
+  mapaAoVivo(d);
+}
+function alertasAV(d, chats, libs, pode) {
+  return `${(() => { const vs = []; d.cargas.forEach(g => g.pedidos.forEach(p => { if ((p.validar_palavra || {}).status === "pendente") vs.push({ g, p }); }));
       return vs.length ? `<div class="box" style="border-color:var(--bad)"><b>🔑 Entrega feita SEM SINAL — a palavra não conferiu (${vs.length})</b><span class="sub">O motorista entregou sem conexão e a palavra digitada não bateu. Confira com o cliente: valide a entrega ou reabra para o motorista registrar de novo.</span>
         ${vs.map(({ g, p }) => `<div class="q-pend-l" style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">
           <span>${PCOT(p.cotacao)} <b>${esc(p.nome)}</b> · ${PVB(p.pv)} · carga ${esc(g.numero)} · ${esc(g.motorista)}<span class="sub">digitou “${esc(p.validar_palavra.digitada || "—")}” · palavra certa <span class="palavra">${esc(p.palavra || "—")}</span> · registrado sem sinal às ${esc(String(p.validar_palavra.offline_em || "").slice(11, 16))}</span></span>
@@ -1996,54 +2156,31 @@ function desenharAoVivo(c, d, silencioso) {
         <button type="button" class="primary peq" data-chat="${esc(g.numero)}|${esc(p.pv)}">Abrir conversa</button></div>`).join("")}</div>` : ""}
     ${libs.length ? `<div class="box" style="border-color:var(--bad)"><b>Motorista esperando liberação</b>${libs.map(({ g, p }) => `<div class="q-pend-l" style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;padding:8px 0;border-bottom:1px solid var(--rule-2)">
         <span><b>${esc(p.nome)}</b> · ${PVB(p.pv)} · carga ${esc(g.numero)} · ${esc(g.placa)} · ${esc(g.motorista)}<span class="sub">${esc(p.liberacao.motivo || "")} · pediu às ${esc(hora(p.liberacao.pedido_em))} · ${p.tentativas} tentativa(s) erradas · palavra certa: <b>${esc(p.palavra || "—")}</b></span></span>
-        ${pode ? `<span style="display:flex;gap:6px"><button type="button" class="primary peq" data-lib="${esc(g.numero)}|${esc(p.pv)}|liberar">Liberar sem palavra</button><button type="button" class="peq warn" data-lib="${esc(g.numero)}|${esc(p.pv)}|negar">Negar</button></span>` : ""}</div>`).join("")}</div>` : ""}
-    <div class="q-et" style="grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)"><div class="box" style="margin:0;padding:0;overflow:hidden"><div id="avMapa" style="height:360px;background:var(--rule-2)"></div>
-      <p class="cap" style="margin:6px 10px">Caminhão = última posição do app (só com o app aberto). Pontos: onde cada registro foi feito.</p></div>
-      <div class="box" style="margin:0;max-height:400px;overflow:auto"><b>Últimos registros</b>${feedAoVivo(d)}</div></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0"><input type="search" id="avBusca" value="${esc(AV.busca)}" placeholder="🔎 Buscar carga, PV, cliente, código, NF, placa, motorista, palavra…" style="flex:1 1 320px;min-width:0">${seg2([["todas", "Todas"], ["rua", "Na rua"], ["aguardando", "Aguardando saída"], ["chegou", "No CD"], ["baixa", "Sem baixa no ERP"], ["receber", "Peças a receber"]], AV.filtro, "data-avf")}</div>
-    <div class="tbl-wrap"><table data-ord="av"><thead><tr><th>Carga</th><th>Placa · motorista</th><th>Situação</th><th class="num">Pedidos</th><th class="num">Entregues</th><th class="num">Retorno</th><th class="num">Pendentes</th><th class="num">Sem baixa ERP</th><th class="num">Peças CD</th><th>Posição</th></tr></thead><tbody>
-      ${lista.map(g => `<tr class="clic" data-avc="${esc(g.numero)}" style="cursor:pointer${g.numero === AV.sel ? ";background:var(--amber-soft)" : ""}"><td><b>${esc(g.numero)}</b><span class="sub">Mapa ${dataBR(g.data_iso)}</span></td>
-        <td>${esc(g.placa)}<span class="sub">${esc(g.motorista || "—")}${g.palavra_ligada ? ' · <b style="color:var(--amber)">palavra</b>' : ""}</span></td>
-        <td data-ov="${esc((FASE[g.fase] || [g.fase])[0])}"><span class="pill ${(FASE[g.fase] || ["", "p-cinza"])[1]}">${(FASE[g.fase] || [g.fase])[0]}</span><span class="sub">${g.saida ? "saiu " + hora(g.saida.em) : ""}${g.chegada ? " · chegou " + hora(g.chegada.em) : ""}</span></td>
-        <td class="num">${g.cont.total}</td><td class="num">${g.cont.entregue}</td><td class="num">${g.cont.retorno + g.cont.parcial}</td><td class="num">${g.cont.pendente}</td>
-        <td class="num">${g.cont.sem_baixa_erp ? `<b style="color:var(--bad)">${g.cont.sem_baixa_erp}</b>` : "0"}</td>
-        <td class="num">${g.cont.pecas_recebidas}/${g.cont.pecas_esperadas}</td><td>${g.fase === "rua" ? posTxt(g) : "—"}</td></tr>`).join("") ||
-        '<tr><td colspan="10" class="muted" style="text-align:center;padding:20px">Nenhuma carga nesta situação.</td></tr>'}</tbody></table></div>
-    ${sel ? detalheAoVivo(sel, pode) : '<p class="cap">Clique numa carga para ver os pedidos, a palavra, a foto e marcar a baixa no ERP.</p>'}`);
-  if (silencioso) window.scrollTo(0, scroll);
-  if (RK) ligarProg();
-  $("#avData", c).onchange = e => { AV.data = e.target.value || HOJE; rAoVivo($("#root")); };
-  c.querySelectorAll("[data-avf]").forEach(b => b.onclick = () => { AV.filtro = b.dataset.avf; desenharAoVivo(c, d); });
-  const ab = $("#avBusca", c); if (ab) {
-    ab.oninput = () => { AV.busca = ab.value; const pos = ab.selectionStart; desenharAoVivo(c, d, true); const n = $("#avBusca", c); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (_) {} } };
-    if (AV.focoBusca) { ab.focus(); try { ab.setSelectionRange(ab.value.length, ab.value.length); } catch (_) {} }
-    ab.onfocus = () => { AV.focoBusca = true; }; ab.onblur = () => { AV.focoBusca = false; };
-  }
-  c.querySelectorAll("[data-avc]").forEach(r => r.onclick = () => { AV.sel = AV.sel === r.dataset.avc ? null : r.dataset.avc; desenharAoVivo(c, d); });
+        ${pode ? `<span style="display:flex;gap:6px"><button type="button" class="primary peq" data-lib="${esc(g.numero)}|${esc(p.pv)}|liberar">Liberar sem palavra</button><button type="button" class="peq warn" data-lib="${esc(g.numero)}|${esc(p.pv)}|negar">Negar</button></span>` : ""}</div>`).join("")}</div>` : ""}`;
+}
+function ligarAV(c) {
   c.querySelectorAll("[data-lib]").forEach(b => b.onclick = async () => {
     const [num, pv, acao] = b.dataset.lib.split("|");
     const nota = acao === "negar" ? prompt("Por que negar? (o motorista vê que foi negado)") : "";
     if (acao === "negar" && nota === null) return;
-    try { await put(`${API_RUA}/cargas/${num}/liberacao/${encodeURIComponent(pv)}`, { acao, nota: nota || "" }); toast(acao === "liberar" ? "Liberado: o motorista já pode registrar." : "Negado."); rAoVivo($("#root")); }
+    try { await put(`${API_RUA}/cargas/${num}/liberacao/${encodeURIComponent(pv)}`, { acao, nota: nota || "" }); toast(acao === "liberar" ? "Liberado: o motorista já pode registrar." : "Negado."); recarregarAV(); }
     catch (e) { toast(e.message, true); } });
   c.querySelectorAll("[data-erp]").forEach(b => b.onclick = async () => {
     const [num, pv, f] = b.dataset.erp.split("|");
-    try { await put(`${API_RUA}/cargas/${num}/baixa-erp/${encodeURIComponent(pv)}`, { feito: f === "1" }); rAoVivo($("#root")); } catch (e) { toast(e.message, true); } });
+    try { await put(`${API_RUA}/cargas/${num}/baixa-erp/${encodeURIComponent(pv)}`, { feito: f === "1" }); recarregarAV(); } catch (e) { toast(e.message, true); } });
   c.querySelectorAll("[data-vpal]").forEach(b => b.onclick = async ev => { ev.stopPropagation(); const [n, pv, acao] = b.dataset.vpal.split("|");
-    try { await put(`${API_RUA}/cargas/${encodeURIComponent(n)}/validar-palavra/${encodeURIComponent(pv)}`, { acao }); toast(acao === "aceitar" ? "Entrega validada." : "Reaberto: o motorista registra de novo."); rAoVivo($("#root")); }
+    try { await put(`${API_RUA}/cargas/${encodeURIComponent(n)}/validar-palavra/${encodeURIComponent(pv)}`, { acao }); toast(acao === "aceitar" ? "Entrega validada." : "Reaberto: o motorista registra de novo."); recarregarAV(); }
     catch (e) { toast(e.message, true); } });
   c.querySelectorAll("[data-cli]").forEach(tr => tr.onclick = ev => { if (ev.target.closest("button")) return; const [n, pv] = tr.dataset.cli.split("|"); abrirCliente(n, pv); });
   c.querySelectorAll("[data-chat]").forEach(b => b.onclick = () => { const [n, pv] = b.dataset.chat.split("|"); abrirConversa(n, pv); });
-  c.querySelectorAll("[data-tplaca]").forEach(b => b.onclick = () => { const [num, pl] = b.dataset.tplaca.split("|"); trocarPlaca(num, pl, () => rAoVivo($("#root"))); });
+  c.querySelectorAll("[data-tplaca]").forEach(b => b.onclick = () => { const [num, pl] = b.dataset.tplaca.split("|"); trocarPlaca(num, pl, () => recarregarAV()); });
   c.querySelectorAll("[data-reab]").forEach(b => b.onclick = async () => {
     const [num, pv] = b.dataset.reab.split("|");
     const nota = prompt("Por que reabrir o registro do motorista? Ele vai poder registrar de novo."); if (!nota) return;
-    try { await post(`${API_RUA}/cargas/${num}/pedido/${encodeURIComponent(pv)}/reabrir`, { nota }); rAoVivo($("#root")); } catch (e) { toast(e.message, true); } });
+    try { await post(`${API_RUA}/cargas/${num}/pedido/${encodeURIComponent(pv)}/reabrir`, { nota }); recarregarAV(); } catch (e) { toast(e.message, true); } });
   c.querySelectorAll("[data-foto]").forEach(b => b.onclick = () => abrirDlg(`<h3>Foto do retorno</h3><img src="${fotoUrl(b.dataset.foto)}" alt="foto da peça" style="max-width:100%;border-radius:8px"><div class="acts"><button type="button" id="fF">Fechar</button></div>`, (el, f) => { $("#fF", el).onclick = f; }));
-  ligarLinks(c);   // [v6.6]
-  ordenaveis(c);
-  contarChats(d);
-  mapaAoVivo(d);
+  ligarLinks(c);
+  c.querySelectorAll("[data-corr]").forEach(b => b.onclick = ev => { ev.stopPropagation(); const [n, pv, atual] = b.dataset.corr.split("|"); corrigirEntrega(n, pv, atual); });
 }
 const hora = iso => iso ? String(iso).slice(11, 16) : "";
 function feedAoVivo(d) {
@@ -2064,9 +2201,9 @@ function detalheAoVivo(g, pode) {
       <span><span class="pill ${(FASE[g.fase] || ["", "p-cinza"])[1]}">${(FASE[g.fase] || [g.fase])[0]}</span> ${pillStatus(g.status)} ${pode && g.fase !== "chegou" ? `<button type="button" class="peq" data-tplaca="${esc(g.numero)}|${esc(g.placa)}">🚚 Trocar placa</button>` : ""} ${RK ? "" : `<button type="button" class="peq" onclick="abrirDetalhe('${esc(g.numero)}')">Abrir a carga</button>`}</span></div>
     <p class="cap">A baixa da entrega no Protheus pode ser feita assim que o motorista registra. A peça que volta só entra no estoque pelo <b>Retorno</b>, no CD (etiqueta e triagem).</p>
     <div class="tbl-wrap"><table data-ord="avp"><thead><tr><th>Seq</th><th>Pedido · cliente</th><th title="Distância em linha reta do caminhão até o endereço">Distância</th><th>Desfecho</th><th>Hora · quem</th><th>Palavra</th><th>Link do cliente</th><th>Baixa no ERP</th><th>Peças no CD</th><th></th></tr></thead><tbody>
-      ${g.pedidos.map(p => `<tr class="clic" data-cli="${esc(g.numero)}|${esc(p.pv)}" title="Ver o cliente completo e o chat"${AV.busca && semAcento([p.pv, p.nome, p.cliente, p.nf, p.bairro, p.palavra].join(" ")).includes(semAcento(AV.busca).trim()) ? ' style="background:var(--amber-soft)"' : ""}><td>${esc(p.seq)}</td><td>${PCOT(p.cotacao)} <b>${esc(p.nome)}</b> ${p.chat && p.chat.aberto ? `<span class="pill ${p.chat.nao_lidas ? "p-bad" : "p-warn"}">💬 ${esc(p.chat.motivo)}${p.chat.nao_lidas ? " · " + p.chat.nao_lidas + " nova(s)" : ""}</span>` : ""}<span class="sub">${PVB(p.pv)} · ${esc(p.bairro)}${p.troca ? " · troca" : ""} · <u>ver tudo</u></span>${p.vizinho && !p.desfecho ? VIZ(p) : ""}</td>
+      ${g.pedidos.map(p => `<tr class="clic" data-cli="${esc(g.numero)}|${esc(p.pv)}" title="Ver o cliente completo e o chat"${AV.busca && semAcento([p.pv, p.nome, p.cliente, p.nf, p.bairro, p.palavra].join(" ")).includes(semAcento(AV.busca).trim()) ? ' style="background:var(--amber-soft)"' : ""}><td>${esc(p.seq)}</td><td>${PCOT(p.cotacao)} <b>${esc(p.nome)}</b> ${p.chat && p.chat.aberto ? `<span class="pill ${p.chat.nao_lidas ? "p-bad" : "p-warn"}">💬 ${esc(p.chat.motivo)}${p.chat.nao_lidas ? " · " + p.chat.nao_lidas + " nova(s)" : ""}</span>` : ""}<span class="sub">${PVB(p.pv)}${p.nf ? " · NF " + esc(p.nf) : ""} · ${esc(p.bairro)}${p.cidade ? " · " + esc(p.cidade) : ""}${p.telefone ? " · ☎ " + esc(p.telefone) : ""}${p.troca ? " · troca" : ""} · <u>ver tudo</u></span>${p.vizinho && !p.desfecho ? VIZ(p) : ""}</td>
         <td data-ov="${p.km == null ? 9999 : p.km}">${KM(p)}</td>
-        <td>${p.desfecho ? `<span class="pill ${DESF[p.desfecho][1]}">${DESF[p.desfecho][0]}</span>` : (p.liberacao || {}).status === "pendente" ? '<span class="pill p-aco">Esperando liberação</span>' : p.chegou ? pillChegou(p.chegou) : '<span class="pill p-cinza">Sem registro</span>'}
+        <td>${p.desfecho ? `<span class="pill ${DESF[p.desfecho][1]}">${DESF[p.desfecho][0]}</span>${RK && p.fonte ? ` <span class="rk-fonte ${p.fonte === "pqi" ? "pqi" : ""}" title="${p.fonte === "pqi" ? "Corrigido no PQI" : "Registrado no app do motorista"}">${p.fonte === "pqi" ? "PQI" : "app"}</span>` : ""}` : (p.liberacao || {}).status === "pendente" ? '<span class="pill p-aco">Esperando liberação</span>' : p.chegou ? pillChegou(p.chegou) : '<span class="pill p-cinza">Sem registro</span>'}
           ${p.motivo ? `<span class="sub">${esc(p.motivo)}${p.linhas.length ? " · voltou: " + p.linhas.map(l => `${l.qtd}× ${esc(l.desc)}`).join(", ") : ""}</span>` : ""}${p.obs ? `<span class="sub">${esc(p.obs)}</span>` : ""}
           ${p.foto ? `<button type="button" class="peq" data-foto="${esc(p.foto)}">📷 foto</button>` : ""}${p.corrigidos ? `<span class="sub">corrigido ${p.corrigidos}×</span>` : ""}</td>
         <td>${p.em ? `${hora(p.em)}<span class="sub">${esc(p.por)}</span>` : "—"}</td>
@@ -2075,10 +2212,144 @@ function detalheAoVivo(g, pode) {
         <td>${["entregue", "parcial"].includes(p.desfecho) ? (p.baixa_erp ? `<span class="pill p-ok">Baixado</span><span class="sub">${esc(p.baixa_erp.por)} · ${hora(p.baixa_erp.em)}</span>${pode ? `<button type="button" class="peq" data-erp="${esc(g.numero)}|${esc(p.pv)}|0">desfazer</button>` : ""}`
             : pode ? `<button type="button" class="primary peq" data-erp="${esc(g.numero)}|${esc(p.pv)}|1">Marcar baixado</button>` : '<span class="pill p-warn">Pendente</span>') : "—"}</td>
         <td>${p.retorno_esperado ? `<span class="pill ${p.retorno_recebido >= p.retorno_esperado ? "p-ok" : "p-warn"}">${p.retorno_recebido}/${p.retorno_esperado} recebida(s)</span>` : "—"}</td>
-        <td>${pode && p.desfecho ? `<button type="button" class="peq warn" data-reab="${esc(g.numero)}|${esc(p.pv)}" title="Apaga o registro do motorista para ele registrar de novo">Reabrir</button>` : ""}
+        <td>${RK && pode ? `<button type="button" class="peq rk-corr" data-corr="${esc(g.numero)}|${esc(p.pv)}|${esc(p.desfecho || "")}" title="Corrigir a entrega (fica registrado no PQI)">✎ Corrigir</button>` : ""}
+          ${pode && p.desfecho ? `<button type="button" class="peq warn" data-reab="${esc(g.numero)}|${esc(p.pv)}" title="Apaga o registro do motorista para ele registrar de novo">Reabrir</button>` : ""}
           ${pode && !p.desfecho && (p.liberacao || {}).status !== "liberada" ? `<button type="button" class="peq" data-lib="${esc(g.numero)}|${esc(p.pv)}|liberar" title="O motorista registra a entrega sem a palavra-chave">🔓 Liberar sem palavra</button>` : ""}
           ${(p.liberacao || {}).status === "liberada" && !p.desfecho ? '<span class="pill p-aco">Liberado sem palavra</span>' : ""}
           ${(p.validar_palavra || {}).status === "pendente" && pode ? `<button type="button" class="peq primary" data-vpal="${esc(g.numero)}|${esc(p.pv)}|aceitar">✓ Validar entrega</button><button type="button" class="peq warn" data-vpal="${esc(g.numero)}|${esc(p.pv)}|reabrir">Reabrir</button>` : ""}</td></tr>`).join("")}</tbody></table></div></div>`;
+}
+
+// ═══ [v8.8] ROUTERKING · AO VIVO NOVO — a base é o Ativo › Cargas do dia (ontem = entregas de hoje · hoje = próxima saída) ═══
+// O app do motorista é a 1ª fonte da verdade; quem tem acesso ao PQI corrige (✎ Corrigir). Cada carga abre um painel largo.
+const CONC_ST = { aguardando: ["Aguardando", "#94A3B8"], atrasada: ["Atrasada", "#F59E0B"], embarcada: ["Embarcada", "#22D3EE"], no_chao: ["No chão", "#FB7185"] };
+const recarregarAV = () => { if (secao === "aovivo") rAoVivo($("#root")).then(() => { if (AV.pop) abrirCargaRK(AV.pop, true); }); };
+const entregaDe = g => g.data_entrega || g.data_iso || HOJE;
+const grupoDe = g => entregaDe(g) > HOJE ? "proxima" : "hoje";
+const pctRK = (a, b) => b ? Math.round(100 * a / b) : 0;
+function anel(v, cor, tam = 132) {
+  const r = 52, cfn = 2 * Math.PI * r, off = cfn * (1 - Math.max(0, Math.min(100, v)) / 100);
+  return `<svg class="rk-anel" width="${tam}" height="${tam}" viewBox="0 0 120 120"><defs><linearGradient id="rkg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22D3EE"/><stop offset="1" stop-color="${cor}"/></linearGradient></defs>
+    <circle cx="60" cy="60" r="${r}" fill="none" stroke="rgba(148,163,184,.16)" stroke-width="10"/>
+    <circle cx="60" cy="60" r="${r}" fill="none" stroke="url(#rkg)" stroke-width="10" stroke-linecap="round" stroke-dasharray="${cfn}" stroke-dashoffset="${off}" transform="rotate(-90 60 60)"/>
+    <text x="60" y="58" text-anchor="middle" class="rk-anel-v">${v}%</text><text x="60" y="78" text-anchor="middle" class="rk-anel-l">concluído</text></svg>`;
+}
+function corCarga(g) {
+  const k = g.cont, conc = (g.conc || {}).status;
+  if (conc === "no_chao") return "#FB7185";
+  if (g.fase === "chegou" || (k.total && !k.pendente)) return k.retorno + k.parcial ? "#F59E0B" : "#34D399";
+  if (g.fase === "rua") return "#22D3EE";
+  if (conc === "atrasada") return "#F59E0B";
+  return "#818CF8";
+}
+function faseRK(g) {
+  const conc = (g.conc || {}).status;
+  if (conc === "no_chao") return ["No chão", "#FB7185"];
+  if (g.fase === "chegou") return ["Voltou ao CD", "#34D399"];
+  if (g.fase === "rua") return ["Na rua", "#22D3EE"];
+  if (g.cont.total && !g.cont.pendente) return ["Concluída", "#34D399"];
+  return [conc ? CONC_ST[conc][0] : "Aguardando saída", conc ? CONC_ST[conc][1] : "#818CF8"];
+}
+function cardRK(g) {
+  const k = g.cont, feitos = k.entregue + k.retorno + k.parcial, [ft, fc] = faseRK(g), cor = corCarga(g);
+  const chat = k.chats_nao_lidos ? `<span class="rk-badge rk-pulse">💬 ${k.chats_nao_lidos}</span>` : k.chats_abertos ? `<span class="rk-badge">💬 ${k.chats_abertos}</span>` : "";
+  return `<button type="button" class="rk-card" data-rkc="${esc(g.numero)}" style="--c:${cor}">
+    <span class="rk-card-top"><span class="rk-placa">${esc(g.placa || "SEM PLACA")}</span><span class="rk-tag" style="--t:${fc}">${ft}</span></span>
+    <span class="rk-mot">${esc(g.motorista || "Motorista a definir")}${g.placa_editada ? ' <i title="Placa/motorista ajustados">✎</i>' : ""}</span>
+    <span class="rk-sub">Carga ${esc(g.numero)} · ${esc(String(g.transportadora || "").replace(/TRANSPORTADORA|TRANSPORTES|LTDA|EIRELI|\bME\b/gi, "").trim() || "—")}${(g.conc || {}).hora ? " · " + esc(g.conc.hora) : ""}</span>
+    <span class="rk-barra"><i style="width:${pctRK(k.entregue, k.total)}%;background:#34D399"></i><i style="width:${pctRK(k.parcial, k.total)}%;background:#F59E0B"></i><i style="width:${pctRK(k.retorno, k.total)}%;background:#FB7185"></i></span>
+    <span class="rk-nums"><span title="Entregues">✓ ${k.entregue}</span><span title="Retorno / parcial">↩ ${k.retorno + k.parcial}</span><span title="Pendentes">◷ ${k.pendente}</span><b>${pctRK(feitos, k.total)}%</b></span>
+    ${(g.conc || {}).motivo ? `<span class="rk-motivo">⚠ ${esc(g.conc.motivo)}</span>` : ""}${chat ? `<span class="rk-card-badges">${chat}${k.liberacoes ? `<span class="rk-badge rk-pulse">🔓 ${k.liberacoes}</span>` : ""}</span>` : ""}
+  </button>`;
+}
+function desenharRK(c, d, silencioso, x) {
+  AV.grupo = AV.grupo || "hoje";
+  const termo = semAcento(AV.busca).trim();
+  const casa = g => !termo || semAcento([g.numero, g.placa, g.motorista, g.transportadora].join(" ")).includes(termo) ||
+    g.pedidos.some(p => semAcento([p.pv, p.nome, p.cliente, p.nf, p.bairro, p.cidade, p.telefone].join(" ")).includes(termo));
+  const doGrupo = d.cargas.filter(g => grupoDe(g) === AV.grupo);
+  const F = { todas: () => true, rua: g => g.fase === "rua", aguardando: g => g.fase === "aguardando" && (g.conc || {}).status !== "no_chao",
+    concluidas: g => g.cont.total && !g.cont.pendente, problemas: g => g.cont.retorno + g.cont.parcial > 0 || ["no_chao", "atrasada"].includes((g.conc || {}).status),
+    chat: g => g.cont.chats_abertos > 0, baixa: g => g.cont.sem_baixa_erp > 0 };
+  const lista = doGrupo.filter(F[AV.filtro] || F.todas).filter(casa).sort((a, b) => (b.fase === "rua") - (a.fase === "rua") || String(a.placa).localeCompare(String(b.placa)));
+  const soma = k => doGrupo.reduce((a, g) => a + (g.cont[k] || 0), 0);
+  const tot = soma("total"), ent = soma("entregue"), ret = soma("retorno") + soma("parcial"), pen = soma("pendente");
+  const noChao = doGrupo.filter(g => (g.conc || {}).status === "no_chao").length, naRua = doGrupo.filter(g => g.fase === "rua").length;
+  const nH = d.cargas.filter(g => grupoDe(g) === "hoje").length, nP = d.cargas.filter(g => grupoDe(g) === "proxima").length;
+  const prox = d.cargas.map(entregaDe).filter(x => x > HOJE).sort()[0];
+  const tile = (rot, v, sub, cor, f) => `<button type="button" class="rk-tile" data-rkf="${f || ""}" style="--c:${cor}"><small>${rot}</small><b>${v}</b><span>${sub}</span></button>`;
+  c.innerHTML = `<div class="rk-av">
+    <header class="rk-hero">
+      <div class="rk-hero-txt"><span class="rk-eyebrow"><i class="rk-live"></i> AO VIVO · ${horaBR(d.servidor)}</span>
+        <h2>${AV.grupo === "hoje" ? "Entregas de hoje" : "Próxima saída" + (prox ? " · " + dataBR(prox) : "")}</h2>
+        <p>Base: <b>Ativo › Cargas do dia</b> do Concierge (${AV.grupo === "hoje" ? "cargas do dia útil anterior" : "cargas montadas hoje"}). O app do motorista registra; o PQI corrige quando precisar.</p>
+        <div class="rk-seg"><button type="button" data-rkg="hoje" class="${AV.grupo === "hoje" ? "on" : ""}">Entregas de hoje <em>${nH}</em></button><button type="button" data-rkg="proxima" class="${AV.grupo === "proxima" ? "on" : ""}">Próxima saída <em>${nP}</em></button></div></div>
+      ${anel(pctRK(ent + ret, tot), "#34D399")}
+      <div class="rk-tiles">${tile("Cargas", int(doGrupo.length), `${naRua} na rua`, "#818CF8", "todas")}${tile("Pedidos", int(tot), `${int(pen)} pendente(s)`, "#22D3EE", "aguardando")}
+        ${tile("Entregues", int(ent), pctRK(ent, tot) + "% do total", "#34D399", "concluidas")}${tile("Retorno / parcial", int(ret), "voltam ao CD", "#F59E0B", "problemas")}
+        ${tile("No chão", int(noChao), "no Concierge", noChao ? "#FB7185" : "#64748B", "problemas")}${tile("Sem baixa ERP", int(soma("sem_baixa_erp")), "entregues sem lançar", soma("sem_baixa_erp") ? "#FB7185" : "#64748B", "baixa")}</div>
+    </header>
+    ${alertasAV(d, x.chats, x.libs, x.pode)}
+    <div class="rk-ferr"><input type="search" id="avBusca" value="${esc(AV.busca)}" placeholder="🔎  Placa, motorista, carga, pedido, cliente, NF, telefone, bairro…">
+      <div class="rk-chips">${[["todas", "Todas"], ["rua", "Na rua"], ["aguardando", "Aguardando"], ["concluidas", "Concluídas"], ["problemas", "Com problema"], ["chat", "Com chat"], ["baixa", "Sem baixa ERP"]]
+        .map(([k, r]) => `<button type="button" data-avf="${k}" class="${(AV.filtro || "todas") === k ? "on" : ""}">${r} <em>${doGrupo.filter(F[k]).length}</em></button>`).join("")}</div></div>
+    <div class="rk-grid">${lista.map(cardRK).join("") || `<div class="rk-vazio">Nenhuma carga ${termo ? "com essa busca" : "neste filtro"}. ${d.cargas.length ? "" : "A raspagem do Concierge ainda não trouxe cargas — veja Configurações › 🔌 Raspagem."}</div>`}</div>
+    <div class="rk-duo"><div class="rk-vidro rk-mapa"><div id="avMapa"></div><p class="cap">Caminhão = última posição do app (com o app aberto). Pontos: onde cada registro foi feito.</p></div>
+      <div class="rk-vidro rk-feed"><h3>Últimos registros</h3>${feedAoVivo(d)}</div></div>
+  </div>`;
+  if (silencioso) window.scrollTo(0, x.scroll);
+  c.querySelectorAll("[data-rkg]").forEach(b => b.onclick = () => { AV.grupo = b.dataset.rkg; desenharRK(c, d, false, x); });
+  c.querySelectorAll("[data-avf]").forEach(b => b.onclick = () => { AV.filtro = b.dataset.avf; desenharRK(c, d, false, x); });
+  c.querySelectorAll("[data-rkf]").forEach(b => b.onclick = () => { AV.filtro = b.dataset.rkf || "todas"; desenharRK(c, d, false, x); });
+  c.querySelectorAll("[data-rkc]").forEach(b => b.onclick = () => abrirCargaRK(b.dataset.rkc));
+  const ab = $("#avBusca", c); if (ab) {
+    ab.oninput = () => { AV.busca = ab.value; const pos = ab.selectionStart; desenharRK(c, d, true, x); const n = $("#avBusca", c); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (_) {} } };
+    if (AV.focoBusca) { ab.focus(); try { ab.setSelectionRange(ab.value.length, ab.value.length); } catch (_) {} }
+    ab.onfocus = () => { AV.focoBusca = true; }; ab.onblur = () => { AV.focoBusca = false; };
+  }
+  ligarAV(c);
+  contarChats(d);
+  mapaAoVivo(d);
+}
+function abrirCargaRK(num, silencioso) {
+  const g = (AV.ultimo || { cargas: [] }).cargas.find(x => x.numero === num);
+  const dlg = $("#dlgRK");
+  if (!g) { if (dlg.open) dlg.close(); AV.pop = null; return; }
+  AV.pop = num;
+  const k = g.cont, feitos = k.entregue + k.retorno + k.parcial, [ft, fc] = faseRK(g), podeT = pode("aovivo", 2), conc = g.conc || {};
+  const corpo = $("#dlgRKCorpo"), rolagem = corpo.scrollTop;
+  corpo.innerHTML = `<header class="rk-pop-cab" style="--c:${corCarga(g)}">
+      <div><span class="rk-eyebrow">CARGA ${esc(g.numero)} · ENTREGA ${dataBR(entregaDe(g))}${g.fonte === "concierge" ? " · CONCIERGE" : " · MAPA"}</span>
+        <h2><span class="rk-placa grande">${esc(g.placa || "SEM PLACA")}</span> ${esc(g.motorista || "Motorista a definir")}</h2>
+        <p>${esc(g.transportadora || "—")}${conc.hora ? " · montada " + esc(conc.hora) : ""}${conc.kg ? " · " + int(conc.kg) + " kg" : ""}${conc.valor ? " · R$ " + int(conc.valor) : ""}${conc.retiradas ? " · " + conc.retiradas + " retirada(s)" : ""}${g.saida ? " · saiu " + hora(g.saida.em) : ""}${g.chegada ? " · voltou " + hora(g.chegada.em) : ""}</p>
+        ${conc.motivo ? `<p class="rk-motivo">⚠ ${esc(conc.status_txt || "")}: ${esc(conc.motivo)} — ${esc(conc.motivo_por || "")} ${esc(conc.motivo_em || "")}</p>` : ""}</div>
+      <div class="rk-pop-dir">${anel(pctRK(feitos, k.total), "#34D399", 104)}
+        <div class="rk-pop-acts"><span class="rk-tag" style="--t:${fc}">${ft}</span>${conc.status ? `<span class="rk-tag" style="--t:${CONC_ST[conc.status] ? CONC_ST[conc.status][1] : "#94A3B8"}">Concierge: ${esc(conc.status_txt || conc.status)}</span>` : ""}
+          ${podeT && g.fase !== "chegou" ? `<button type="button" class="rk-btn" data-tplaca="${esc(g.numero)}|${esc(g.placa)}">🚚 Placa / motorista</button>` : ""}
+          <button type="button" class="rk-btn fantasma" id="rkFechar">✕ Fechar</button></div></div>
+    </header>
+    <div class="rk-mini">${[["Pedidos", k.total, "#818CF8"], ["Entregues", k.entregue, "#34D399"], ["Parcial", k.parcial, "#F59E0B"], ["Retorno", k.retorno, "#FB7185"], ["Pendentes", k.pendente, "#94A3B8"], ["Sem baixa ERP", k.sem_baixa_erp, k.sem_baixa_erp ? "#FB7185" : "#64748B"]]
+      .map(([r, v, cor]) => `<div style="--c:${cor}"><small>${r}</small><b>${v}</b></div>`).join("")}</div>
+    ${detalheAoVivo(g, podeT).replace('<div class="box">', '<div class="rk-tabela">')}`;
+  corpo.scrollTop = silencioso ? rolagem : 0;
+  if (!dlg.open) dlg.showModal();
+  dlg.onclose = () => { AV.pop = null; };
+  $("#rkFechar", corpo).onclick = () => dlg.close();
+  ligarAV(corpo);
+  ordenaveis(corpo);
+}
+function corrigirEntrega(num, pv, atual) {
+  const O = [["entregue", "✓ Entregue", "#34D399"], ["parcial", "½ Parcial", "#F59E0B"], ["retorno", "↩ Retorno", "#FB7185"], ["pendente", "◷ Pendente (apagar registro)", "#94A3B8"]];
+  abrirDlg(`<h3>Corrigir a entrega · pedido ${esc(pv)}</h3><p class="cap">O app do motorista é a 1ª fonte da verdade. A correção fica registrada no seu nome, com o que estava antes (${esc(atual ? (DESF[atual] || [atual])[0] : "sem registro")}).</p>
+    <div class="rk-opcoes">${O.map(([k, r, cor]) => `<label style="--c:${cor}"><input type="radio" name="rkD" value="${k}" ${k === (atual || "pendente") ? "checked" : ""}><span>${r}</span></label>`).join("")}</div>
+    <label class="f">Motivo <span class="muted">(obrigatório para retorno e parcial)</span><input id="rkM" maxlength="200" list="rkML"><datalist id="rkML">${(AV.ultimo?.motivos || []).map(m => `<option value="${esc(m)}">`).join("")}</datalist></label>
+    <label class="f">Observação<textarea id="rkO" maxlength="500"></textarea></label>
+    <div class="acts"><button type="button" id="rkC">Cancelar</button><button type="button" class="primary" id="rkOk">Salvar correção</button></div>`, (el, fechar) => {
+    $("#rkC", el).onclick = fechar;
+    $("#rkOk", el).onclick = async () => {
+      const desf = (el.querySelector('input[name="rkD"]:checked') || {}).value;
+      try { await put(`${API_RUA}/cargas/${encodeURIComponent(num)}/pedido/${encodeURIComponent(pv)}/desfecho`, { desfecho: desf, motivo: $("#rkM", el).value, obs: $("#rkO", el).value });
+        toast("Entrega corrigida."); fechar(); recarregarAV(); } catch (e) { toast(e.message, true); } };
+  });
 }
 // ═══ [v5.9] HISTÓRICO DE ENTREGAS (RouterKing) — todos os clientes, conversas e o PDF do caso ═══
 const HIST = { busca: "" };
@@ -2575,9 +2846,9 @@ async function rMotoristas(c) {
         '<tr><td colspan="5" class="muted" style="text-align:center;padding:16px">Nenhum motorista ainda. Os nomes de Cadastros → placa entram aqui sozinhos.</td></tr>'}</tbody></table></div>
     ${ed ? `<div class="q-form" style="align-items:end"><label class="f">Novo motorista<input id="nmNome" placeholder="Nome completo"></label><label class="f">Placas<input id="nmPl" class="mono" placeholder="ABC1D23, XYZ9K87"></label>
       <label class="f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="nmPal" style="width:20px;height:20px"> Palavra ligada</label><button type="button" class="primary" id="nmOk">Cadastrar</button></div>` : ""}
-    <h3>Placas no app</h3>
-    <div class="tbl-wrap"><table data-ord="placas"><thead><tr><th>Placa</th><th>Motorista no cadastro</th><th>Senha</th><th>Último acesso</th><th></th></tr></thead><tbody>
-      ${d.placas.map(p => `<tr><td class="mono"><b>${esc(p.placa)}</b></td><td>${esc(p.cadastro || "—")}</td>
+    <h3>Placas no app <span class="sub" style="display:inline">· todas as placas das cargas do Concierge, do cadastro da Qualidade e dos motoristas</span></h3>
+    <div class="tbl-wrap"><table data-ord="placas"><thead><tr><th>Placa</th><th>Motorista no cadastro</th><th>Transportadora</th><th>Senha</th><th>Último acesso</th><th></th></tr></thead><tbody>
+      ${d.placas.map(p => `<tr><td class="mono"><b>${esc(p.placa)}</b></td><td>${esc(p.cadastro || "—")}</td><td>${esc(p.transportadora || "—")}</td>
         <td><span class="pill ${ACESSO[p.acesso][1]}">${ACESSO[p.acesso][0]}</span>${p.bloqueada ? ' <span class="pill p-bad">Bloqueada por tentativas</span>' : ""}</td>
         <td>${p.ultimo_acesso ? horaBR(p.ultimo_acesso) : "—"}</td>
         <td>${ed && p.acesso !== "sem" ? `<button type="button" class="peq warn" data-reset="${esc(p.placa)}">Resetar senha</button>` : ""}</td></tr>`).join("")}</tbody></table></div>
