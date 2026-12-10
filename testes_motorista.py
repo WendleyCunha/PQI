@@ -53,6 +53,7 @@ def ligar_memoria():
     for k in Q.CAD:
         Q.CAD[k] = None
     M.APP["dados"] = None
+    M.AV_TTL = 0   # o teste mexe direto na memória (simula o tempo passando): sem o Ao vivo guardado
     M.GPS.clear()
     import seguranca as seg
     seg._falhas.clear()

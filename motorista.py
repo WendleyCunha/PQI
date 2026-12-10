@@ -191,7 +191,11 @@ def rk_carga(numero) -> dict:
     return qld.carga(numero)   # procura no banco da Qualidade (404 se não existir)
 
 
+VERSAO = [0]   # [v8.15] muda a cada gravação de carga: o Ao vivo guardado deixa de valer na hora
+
+
 def rk_gravar(c: dict) -> None:
+    VERSAO[0] += 1
     if c.get("fonte") == "concierge":
         rsp.gravar_carga(c)
     else:
@@ -246,6 +250,7 @@ def _padronizar(A: dict) -> bool:
 
 
 def app_salvar() -> None:
+    VERSAO[0] += 1   # [v8.15] motoristas/placas/configuração mudaram: o Ao vivo guardado não vale mais
     _fs_set(qld.COL_CAD, DOC_APP, app_cfg())
 
 
@@ -1353,6 +1358,24 @@ def rota_ao_vivo(request: Request, data: str = ""):
     rk_exigir(request, ["aovivo"], 1, "Ver o painel ao vivo")
     dia = qld.iso_ok(data, qld.hoje())
     com_palavra = rk_nivel(request, "aovivo") >= 1
+    chave = (dia, com_palavra, VERSAO[0], rsp.VERSAO[0], (rsp.MEM.get("simpli", {}).get(dia) or {}).get("lida_em", ""))
+    gu = AV_CACHE.get(chave)
+    if gu and time.time() - gu[0] < AV_TTL:
+        lista = gu[1]
+    else:
+        lista = _lista_ao_vivo(dia, com_palavra)
+        AV_CACHE.clear()
+        AV_CACHE[chave] = (time.time(), lista)
+    return _resp_ao_vivo(request, dia, lista)
+
+
+# [v8.15] o Ao vivo é a rota mais pedida (Ao vivo a cada 20 s, Conversas a cada 8 s, Transportadora, várias pessoas):
+#   o cálculo fica guardado por alguns segundos e é refeito na hora quando qualquer carga é gravada.
+AV_CACHE: dict = {}
+AV_TTL = 8
+
+
+def _lista_ao_vivo(dia: str, com_palavra: bool) -> list:
     with TRAVA:
         qld._carregar()
         cs = []
@@ -1367,7 +1390,10 @@ def rota_ao_vivo(request: Request, data: str = ""):
                 if garantir_palavras(c) | garantir_links(c):
                     rk_gravar(c)
                 cs.append(c)
-        lista = [_carga_viva(c, com_palavra) for c in sorted(cs, key=lambda x: (x.get("data_iso") or "", x.get("numero") or ""))]
+        return [_carga_viva(c, com_palavra) for c in sorted(cs, key=lambda x: (x.get("data_iso") or "", x.get("numero") or ""))]
+
+
+def _resp_ao_vivo(request: Request, dia: str, lista: list) -> dict:
     soma = lambda k: sum(x["cont"][k] for x in lista)
     q = qld.quem(request)
     return {"data": dia, "servidor": agora(), "pode_tratar": rk_nivel(request, "aovivo") >= 2, "km_laranja": KM_LARANJA, "km_vermelho": KM_VERMELHO,

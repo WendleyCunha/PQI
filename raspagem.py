@@ -396,7 +396,11 @@ def cargas_rk() -> dict:
     return MEM["cargas"]
 
 
+VERSAO = [0]
+
+
 def gravar_carga(c: dict) -> None:
+    VERSAO[0] += 1
     c["atualizado_em"] = agora()
     _fs_set(COL_CARGAS_RK, c["numero"], c)
     cargas_rk()[c["numero"]] = c
@@ -575,6 +579,15 @@ def visita_do_pedido(c: dict, p: dict) -> Optional[dict]:
         return None
     num = re.sub(r"\D", "", str(c.get("numero") or "")).zfill(6)
     nome = _chave_nome(p.get("nome") or p.get("cliente"))
+    memo = s.setdefault("memo", {})   # [v8.15] a mesma leitura do SimpliRoute não é recalculada a cada consulta
+    if (num, nome) in memo:
+        return memo[(num, nome)]
+    r = _visita(s, num, nome)
+    memo[(num, nome)] = r
+    return r
+
+
+def _visita(s: dict, num: str, nome: str) -> Optional[dict]:
     vs = s["por_cli"].get((num, nome))
     if not vs and nome:   # nome com letra trocada/abreviado: o mais parecido NA MESMA CARGA, se for claro
         import difflib

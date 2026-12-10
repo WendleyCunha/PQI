@@ -781,6 +781,18 @@ html.rk .wa-lista,html.rk .wa-msgs{overscroll-behavior:contain}
 .rk-pend-sw input{width:20px;height:20px;flex:none;margin-top:2px;accent-color:#F59E0B}
 .rk-pend-sw small{display:block;color:var(--ink-3);font-size:12.5px;margin-top:2px}
 .rk-pend{display:grid;gap:8px;padding:10px 0 0}
+/* [v8.15] Conversas sem sobra embaixo; janela do cliente nunca esconde o "Chamar"; bloco de chamar compacto */
+html.rk.rk-topo .doc-foot{display:none!important}
+html.rk.rk-topo .wa{min-height:0}
+html.rk section.rk-atend{flex:1 0 auto}
+html.rk .rk-chat{flex:1 0 auto;min-height:540px}
+html.rk .wa-chamar{gap:6px;padding:10px 14px}
+html.rk .wa-chamar>b{font-size:14px}
+html.rk .wa-chamar label.f{display:flex!important;flex-direction:row!important;align-items:center;justify-content:flex-start;gap:10px;margin:0;font-size:13px;text-align:left}
+html.rk .wa-chamar label.f select{flex:1;max-width:460px;padding:7px 10px}
+html.rk .wa-chamar>.cap{font-size:12px;margin:0}
+html.rk .wa-chamar .wa-comp{padding:2px 0 0}
+html.rk .wa-chamar+.rk-tools,html.rk .wa-chamar .rk-tools{padding:2px 0 0}
 </style>
 </head>
 <body>
@@ -2786,7 +2798,7 @@ function conversaWA(el, num, pv, op = {}) {
   const parar = () => { if (!vivo) return; vivo = false; clearInterval(timer); post(url + "/presenca", { sair: true }).catch(() => {}); };
   const autoAltura = t => { t.style.height = "auto"; t.style.height = Math.min(140, t.scrollHeight + 2) + "px"; };
   const desenhar = () => {
-    const a = d.chat.atual, primeiro = (d.motorista || "o motorista").split(" ")[0];
+    const a = d.chat.atual, primeiro = d.motorista ? d.motorista.split(" ")[0] : "o motorista";
     const rasc = ($("#waTxt", el) || {}).value || "";
     el.dataset.estado = a ? a.id : "-";
     el.innerHTML = `<div class="wa-conv">
@@ -2873,10 +2885,9 @@ async function rConversas(c) {
 function ajustarAltura(el) {
   if (!el) return;
   const f = () => { if (!el.isConnected) return removeEventListener("resize", f);
-    let h = Math.max(420, innerHeight - el.getBoundingClientRect().top - 18); el.style.height = h + "px";
-    const sobra = document.scrollingElement.scrollHeight - innerHeight;   // o que ainda passa da tela (rodapé, espaçamento)
-    if (sobra > 0) el.style.height = Math.max(420, h - sobra) + "px"; };
-  f(); addEventListener("resize", f);
+    const topo = el.getBoundingClientRect().top + scrollY;   // posição real na página (não importa a rolagem)
+    el.style.height = Math.max(420, innerHeight - topo - 44) + "px"; };
+  scrollTo(0, 0); requestAnimationFrame(f); addEventListener("resize", f);
 }
 function listaConversas() {
   const L = $("#cvL"), d = CONV.d; if (!L || !d) return;
