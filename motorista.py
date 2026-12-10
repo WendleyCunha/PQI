@@ -1136,10 +1136,20 @@ def km_ate(pos: Optional[dict], dest: Optional[dict]) -> Optional[float]:
     return round(distancia_m(pos["lat"], pos["lng"], dest["lat"], dest["lng"]) / 1000, 1)
 
 
+def km_faixas() -> tuple:
+    """[v8.20] (laranja, vermelho) em km — ajustável em Configurações › Regras do app (padrão 7 e 2)."""
+    try:
+        cf = app_cfg()["cfg"]
+        return float(cf.get("km_laranja") or KM_LARANJA), float(cf.get("km_vermelho") or KM_VERMELHO)
+    except Exception:
+        return KM_LARANJA, KM_VERMELHO
+
+
 def cor_km(km: Optional[float]) -> str:
     if km is None:
         return ""
-    return "vermelho" if km < KM_VERMELHO else "laranja" if km < KM_LARANJA else "normal"
+    lar, ver = km_faixas()
+    return "vermelho" if km < ver else "laranja" if km < lar else "normal"
 
 
 def sinal_pub(placa) -> Optional[dict]:
@@ -1425,7 +1435,7 @@ def _lista_ao_vivo(dia: str, com_palavra: bool, geral: bool = False) -> list:
 def _resp_ao_vivo(request: Request, dia: str, lista: list) -> dict:
     soma = lambda k: sum(x["cont"][k] for x in lista)
     q = qld.quem(request)
-    return {"data": dia, "servidor": agora(), "pode_tratar": rk_nivel(request, "aovivo") >= 2, "km_laranja": KM_LARANJA, "km_vermelho": KM_VERMELHO,
+    return {"data": dia, "servidor": agora(), "pode_tratar": rk_nivel(request, "aovivo") >= 2, "km_laranja": km_faixas()[0], "km_vermelho": km_faixas()[1],
             "eu": {"por": q["por"], "email": str(q.get("email") or "").lower()}, "motivos": motivos_chat(), "motivo_frota": FROTA_MOTIVO,
             "kpi": {"na_rua": sum(1 for x in lista if x["fase"] == "rua"), "aguardando_saida": sum(1 for x in lista if x["fase"] == "aguardando"),
                     "chegaram": sum(1 for x in lista if x["fase"] == "chegou"), "entregues": soma("entregue"), "retornos": soma("retorno") + soma("parcial"),
@@ -2116,10 +2126,12 @@ def rota_motoristas(request: Request):
         for pl, v in sorted(placas_conhecidas().items()):
             reg = A["placas"].get(pl) or {}
             placas.append({"placa": pl, "cadastro": v.get("motorista") or "", "transportadora": v.get("transportadora") or "", "acesso": "sem" if not reg else ("inicial" if reg.get("trocar") else "propria"),
-                           "ultimo_acesso": reg.get("ultimo_acesso") or "", "bloqueada": bool(bloq.get(f"placa:{pl}") or bloq.get(pl))})
+                           "ultimo_acesso": reg.get("ultimo_acesso") or "", "bloqueada": bool(bloq.get(f"placa:{pl}") or bloq.get(pl)),
+                           "senha_por": reg.get("senha_por") or "", "senha_em": reg.get("senha_em") or ""})
         mots = sorted([{"id": k, **{x: m.get(x) for x in ("nome", "placas", "palavra", "ativo", "em", "por")}} for k, m in A["motoristas"].items()],
                       key=lambda m: (not m.get("ativo", True), m["nome"]))
-        return {"motoristas": mots, "placas": placas, "cfg": A["cfg"], "app_url": "/motorista/",
+        return {"motoristas": mots, "placas": placas, "app_url": "/motorista/",
+                "cfg": {**A["cfg"], "raio_chegada_m": raio_chegada(), "km_laranja": km_faixas()[0], "km_vermelho": km_faixas()[1]},
                 "pode_editar": rk_nivel(request, "motoristas") >= 3}
 
 
@@ -2215,6 +2227,9 @@ def rota_resetar(placa: str, request: Request):
 class CfgIn(BaseModel):
     tentativas: Optional[int] = None
     chat_minutos: Optional[int] = None
+    raio_chegada_m: Optional[int] = None      # [v8.20] regras do app como no WROUTER
+    km_laranja: Optional[float] = None
+    km_vermelho: Optional[float] = None
     cotacao: Optional[dict] = None   # [v5.11] {"ufs_locais": ["SP"], "enderecos": [{"rua", "numero"}]}
     motivos_chat: Optional[list] = None
 
@@ -2226,6 +2241,15 @@ def rota_cfg(payload: CfgIn, request: Request):
         raise HTTPException(400, "Tentativas entre 3 e 10.")
     if payload.chat_minutos is not None and not 1 <= payload.chat_minutos <= 120:
         raise HTTPException(400, "Prazo do atendimento entre 1 e 120 minutos.")
+    if payload.raio_chegada_m is not None and not 50 <= payload.raio_chegada_m <= 2000:
+        raise HTTPException(400, "Raio do 'Chegou no cliente' entre 50 e 2000 m.")
+    lar = payload.km_laranja if payload.km_laranja is not None else None
+    ver = payload.km_vermelho if payload.km_vermelho is not None else None
+    if lar is not None or ver is not None:
+        l0, v0 = km_faixas()
+        lar, ver = (lar if lar is not None else l0), (ver if ver is not None else v0)
+        if not (0.1 <= ver < lar <= 100):
+            raise HTTPException(400, "Distâncias: o 'bem perto' (vermelho) precisa ser menor que o 'se aproximando' (laranja), entre 0,1 e 100 km.")
     cot = None
     if payload.cotacao is not None:
         ufs = sorted({str(u).strip().upper()[:2] for u in payload.cotacao.get("ufs_locais") or [] if re.fullmatch(r"[A-Za-z]{2}", str(u).strip())})
@@ -2256,5 +2280,35 @@ def rota_cfg(payload: CfgIn, request: Request):
             app_cfg()["cfg"]["chat_minutos"] = int(payload.chat_minutos)
         if cot is not None:
             app_cfg()["cfg"]["cotacao"] = cot
+        if payload.raio_chegada_m is not None:
+            app_cfg()["cfg"]["raio_chegada_m"] = int(payload.raio_chegada_m)
+        if lar is not None:
+            app_cfg()["cfg"]["km_laranja"], app_cfg()["cfg"]["km_vermelho"] = round(float(lar), 2), round(float(ver), 2)
         app_salvar()
-        return app_cfg()["cfg"]
+        return {**app_cfg()["cfg"], "raio_chegada_m": raio_chegada(), "km_laranja": km_faixas()[0], "km_vermelho": km_faixas()[1]}
+
+
+class SenhaPlaca(BaseModel):
+    senha: str
+    trocar: Optional[bool] = False
+
+
+@painel_api.put("/placas/{placa}/senha")
+def rota_senha_placa(placa: str, payload: SenhaPlaca, request: Request):
+    """[v8.20] O PQI define a senha da placa (como "Editar" do WROUTER). O celular logado sai e entra com a senha nova."""
+    rk_exigir(request, "motoristas", 3, "Editar a senha da placa")
+    q = qld.quem(request)
+    pl = norm_placa(placa)
+    senha = str(payload.senha or "")
+    if len(pl) < 3:
+        raise HTTPException(400, "Placa inválida.")
+    if len(senha) < 6 or senha.strip() != senha:
+        raise HTTPException(400, "A senha precisa de pelo menos 6 caracteres, sem espaço no começo ou no fim.")
+    with TRAVA:
+        A = app_cfg()
+        reg = A["placas"].get(pl) or {}
+        A["placas"][pl] = {**reg, "hash": seg.gerar_hash(senha), "trocar": bool(payload.trocar), "versao": int(reg.get("versao", 0)) + 1,
+                           "senha_em": agora(), "senha_por": q["por"]}
+        app_salvar()
+    seg.limpar_falhas(f"placa:{pl}")
+    return {"ok": True, "placa": pl, "trocar": bool(payload.trocar)}
