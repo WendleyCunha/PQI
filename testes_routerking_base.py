@@ -339,6 +339,24 @@ def teste():
     ok(r["raio_chegada_m"] == 300 and r["km_laranja"] == 5 and M.cor_km(4) == "laranja" and M.cor_km(1) == "vermelho" and M.raio_chegada() == 300,
        "raio e faixas de distância valem na hora")
 
+    print("Link do cliente: mapa quando o motorista está perto")
+    pq.put("/api/routerking/cfg", json={"km_laranja": 7, "km_vermelho": 2, "cliente_mapa": True})
+    cm = M.rk_carga("069813"); pv0 = cm["pedidos"][0]["pv"]; k0 = M.chave_pv(pv0)
+    M.rua(cm)["pedidos"].pop(k0, None)
+    M.rua(cm)["saida"] = {"em": hoje + "T08:00:00", "nome": "Carlos Souza"}
+    M.rua(cm).setdefault("geo", {})[k0] = {"lat": -23.55, "lng": -46.63, "fonte": "endereço"}
+    M.rk_gravar(cm)
+    tok = next(t for t, v in M.rua(cm)["links"].items() if k0 in v["pvs"])
+    M.GPS[M.norm_placa(cm["placa"])] = {"lat": -23.50, "lng": -46.63, "prec": 10, "em": M.agora(), "t": M.time.time(), "fonte": "gps"}
+    d1 = TestClient(app).get(f"/api/entrega/{tok}").json()
+    ok(d1["km"] and d1["km"] > 2 and d1["mapa"] and d1["mapa"]["destino"]["lat"] == -23.55, "na faixa laranja o cliente recebe o mapa")
+    M.GPS[M.norm_placa(cm["placa"])] = {"lat": -23.20, "lng": -46.63, "prec": 10, "em": M.agora(), "t": M.time.time(), "fonte": "gps"}
+    ok(TestClient(app).get(f"/api/entrega/{tok}").json()["mapa"] is None, "longe: sem mapa, só o km")
+    pq.put("/api/routerking/cfg", json={"cliente_mapa": False})
+    M.GPS[M.norm_placa(cm["placa"])] = {"lat": -23.50, "lng": -46.63, "prec": 10, "em": M.agora(), "t": M.time.time(), "fonte": "gps"}
+    ok(TestClient(app).get(f"/api/entrega/{tok}").json()["mapa"] is None, "regra desligada: sem mapa")
+    pq.put("/api/routerking/cfg", json={"cliente_mapa": True})
+
     print(f"\n{OK} verificações OK")
 
 
