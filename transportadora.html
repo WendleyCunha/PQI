@@ -250,7 +250,9 @@ function cartao(o) {
   return `<div class="oc ${o.status}${o.vencida ? " vencida" : ""}${ABERTO.has(o.id) ? " aberto" : ""}" id="oc-${esc(o.id)}">
     <div class="top"><div><b class="mono">Pedido ${esc(o.pedido)}</b>${o.carga ? ` · Carga ${esc(o.carga)}` : ""} · ${esc(o.tipo_nome)}</div>
       <div><span class="pill ${s[1]}">${s[0]}</span>${o.vencida ? ' <span class="pill p-bad">⚠️ Vencida</span>' : ""}${o.reincidencia ? ` <span class="pill p-roxo" title="Descumprimento do descumprimento">🔁 ${o.reincidencia}ª reincidência</span>` : ""}</div></div>
-    <div><b>Data combinada: ${dataBR(o.data_combinada) || "—"}</b>${o.data_sugerida ? ' <span class="cap">(sugerida)</span>' : ""} · ${esc(o.cliente || "—")}${o.bairro ? " · " + esc(o.bairro) : ""}</div>
+    <div>${(o.alinhamento || {}).status === "aguardando" ? '<span class="pill p-warn">⏳ Aguardando alinhamento com o cliente</span>'
+      : (o.alinhamento || {}).status === "combinada" ? `<b>Data combinada: ${dataBR(o.data_combinada)}</b> <span class="pill p-ok">✓ ${esc(o.alinhamento.origem)}</span>`
+      : `<b>Data: ${dataBR(o.data_combinada) || "—"}</b>${o.data_sugerida ? ' <span class="cap">(sugerida — o cliente ainda não confirmou)</span>' : ""}`} · ${esc(o.cliente || "—")}${o.bairro ? " · " + esc(o.bairro) : ""}</div>
     <div class="cap">Motorista: ${esc(o.motorista || "—")} ${o.placa ? "· placa " + esc(o.placa) : ""}</div>
     ${o.combinado ? `<div>📝 ${esc(o.combinado)}</div>` : ""}
     <div class="acts">${o.status === "notificada" ? `<button type="button" class="pri peq" data-ciente="${esc(o.id)}">✔️ Ciente, vamos executar</button>` : ""}

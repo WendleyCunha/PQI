@@ -2839,6 +2839,13 @@ function conversaWA(el, num, pv, op = {}) {
   carregar(true);
   return { parar, recarregar: () => carregar(true) };
 }
+// [v8.14] data da ocorrência: combinada (com a origem) · aguardando o atendimento · sugerida (cliente ainda não respondeu)
+function dataOc(o) {
+  const a = o.alinhamento || {};
+  if (a.status === "aguardando") return '<span class="pill p-warn" title="O cliente pediu para falar com a equipe. Quem atende registra no ticket a nota DATA COMBINADA: dd/mm">⏳ Aguardando alinhamento</span>';
+  if (a.status === "combinada") return `<b>${dataBR(o.data_combinada)}</b><span class="sub" title="Lida do ticket do Concierge">✓ ${esc(a.origem)}</span>`;
+  return `<b>${dataBR(o.data_combinada) || "—"}</b>${o.data_sugerida ? '<span class="sub" title="Data do aviso; o cliente ainda não respondeu">sugerida · sem resposta do cliente</span>' : ""}`;
+}
 const CONV = { sel: null, filtro: "abertas", busca: "", timer: null, ch: null, d: null };
 function pararConversas() { clearInterval(CONV.timer); CONV.timer = null; if (CONV.ch) { CONV.ch.parar(); CONV.ch = null; } }
 function abrirConversa(num, pv) { CONV.sel = `${num}|${pv}`; if (secao === "conversas") selConversa(num, pv); else ir("conversas"); }
@@ -2963,7 +2970,7 @@ async function rOcorrencias(c) {
   const linhaOc = o => `<tr data-oc="${esc(o.id)}" style="cursor:pointer"><td>${ocPill(o)}</td><td>${PVB(o.pedido)}<span class="sub">${o.carga ? "Carga " + esc(o.carga) : "—"}</span></td>
     <td>${esc(o.cliente || "—")}<span class="sub">${esc(o.codigo_cliente || "")}${o.bairro ? " · " + esc(o.bairro) : ""}</span></td><td>${esc(o.transportadora_nome)}</td>
     <td>${esc(o.motorista || "—")}<span class="sub mono">${esc(o.placa || "")}</span></td><td>${esc(o.tipo_nome)}</td>
-    <td data-ov="${esc(o.data_combinada || "")}"><b>${dataBR(o.data_combinada) || "—"}</b>${o.data_sugerida ? '<span class="sub" title="Data sugerida pelo sistema (próximo dia útil). Confira.">sugerida</span>' : ""}</td>
+    <td data-ov="${esc(o.data_combinada || "")}">${dataOc(o)}</td>
     <td><span class="sub">${esc(OC_ORIG[o.origem] || o.origem)}</span></td></tr>`;
   const tabela = (lst, vazio) => lst.length ? `<div class="tbl-wrap"><table data-ord="oc"><thead><tr><th>Situação</th><th>Pedido</th><th>Cliente</th><th>Transportadora</th><th>Motorista / placa</th><th>Tipo</th><th>Data combinada</th><th>Origem</th></tr></thead><tbody>${lst.map(linhaOc).join("")}</tbody></table></div>` : `<p class="cap">${vazio}</p>`;
   let corpo = "";
@@ -3021,7 +3028,7 @@ async function ocAbrir(id, pd, depois) {
   abrirDlg(`<h3>${PVB(o.pedido)} · ${esc(o.tipo_nome)}</h3><p>${ocPill(o)}</p>
     <table class="msgs"><tr><td class="q">Cliente</td><td>${esc(o.cliente || "—")} ${o.codigo_cliente ? "· cód. " + esc(o.codigo_cliente) : ""} ${o.telefone ? "· " + esc(o.telefone) : ""}</td></tr>
     <tr><td class="q">Carga</td><td>${esc(o.carga || "—")} · ${esc(o.transportadora_nome)} · ${esc(o.motorista || "—")} ${esc(o.placa || "")}</td></tr>
-    <tr><td class="q">Data combinada</td><td><b>${dataBR(o.data_combinada) || "—"}</b>${o.data_sugerida ? " (sugerida pelo sistema — confira)" : ""}</td></tr>
+    <tr><td class="q">Data combinada</td><td>${dataOc(o)}${(o.alinhamento || {}).ticket ? ` <span class="sub">ticket #${esc(o.alinhamento.ticket)} no Concierge</span>` : ""}</td></tr>
     <tr><td class="q">Combinado</td><td>${esc(o.combinado || "—")}</td></tr><tr><td class="q">Origem</td><td>${esc(OC_ORIG[o.origem] || o.origem)}</td></tr></table>
     <h3>Linha do tempo</h3><table class="msgs">${(o.historico || []).map(h => `<tr><td class="h">${horaBR(h.em)}</td><td class="q">${lado(h)} ${esc(h.por)}</td><td>${esc(h.acao)}${h.det ? " — " + esc(h.det) : ""}</td></tr>`).join("")}</table>
     ${d.anteriores.length ? `<h3>Ocorrências anteriores deste combinado</h3>${d.anteriores.map(a => `<p class="cap">${dataBR(a.criada_em)} · ${esc(a.tipo_nome)} · ${ocPill(a)}</p>`).join("")}` : ""}

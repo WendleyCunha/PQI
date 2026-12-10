@@ -244,6 +244,33 @@ def teste():
     r = tr.put("/api/transportadora/entregas/069813/placa", json={"placa": "ABC1D23", "motorista": "Carlos Souza"}).json()
     ok(r["conferir"] is False, "placa cadastrada não pede conferência")
 
+    print("Data combinada lida do ticket do Concierge")
+    def bloco(quem, hora, txt, nota=False):
+        return (f'<div {"data-nota-interna=\"1\"" if nota else ""} style="x"><p class="muted">\n <b style="color:inherit;">{quem}</b>\n · 10/12 {hora} {"· NOTA INTERNA" if nota else ""}\n </p>\n'
+                f'<p style="margin:0;white-space:pre-line;">{txt}</p></div>\n')
+    aviso = bloco("daniel@ks", "10:49", "Olá! ... A nova data é <b>11/12/2026</b>. Se esse dia não funcionar...")
+    pag = lambda corpo: f'<div id="ks-card-conversa">{corpo}</div><div id="ks-card-responder">4. Falar com a equipe DATA COMBINADA: 01/01</div>'
+    L = lambda corpo: R.ler_alinhamento(R._texto_html(R._so_conversa(pag(corpo))), "2026-12-10")
+    ok(L(aviso)["status"] == "sugerida" and L(aviso)["data"] == "2026-12-11", "só o aviso: data sugerida")
+    ok(L(aviso + bloco("JONATHAN (cliente)", "11:00", "Posso receber"))["status"] == "combinada", "cliente aceitou: combinada")
+    bot = aviso + bloco("Julio (cliente)", "10:53", "Preciso de outra data") + bloco("Atendimento automático", "10:53", "Escolha:\n1. Sábado, 12/12\n4. Falar com a equipe") \
+        + bloco("Julio (cliente)", "10:54", "Quarta, 16/12") + bloco("Atendimento automático", "10:54", "Cliente escolheu a nova data 16/12/2026 pelo bot. FALTA ALTERAR A DATA NO PROTHEUS.", True)
+    ok(L(bot)["data"] == "2026-12-16" and "bot" in L(bot)["origem"], "escolha do bot: 16/12")
+    falar = aviso + bloco("SILVIA (cliente)", "10:51", "Falar com a equipe") + bloco("SILVIA (cliente)", "10:51", "Bom dia")
+    ok(L(falar)["status"] == "aguardando", "falar com a equipe: aguardando")
+    eq = L(falar + bloco("ana@ks", "12:00", "DATA COMBINADA: 18/12", True))
+    ok(eq["status"] == "combinada" and eq["data"] == "2026-12-18" and "equipe" in eq["origem"], "nota DATA COMBINADA: 18/12")
+    o = O.nova({"tipo": "reentrega", "pedido": "750813", "carga": "069871", "transportadora": "itiban", "data_combinada": "2026-12-11",
+                "data_sugerida": True, "origem": "ativo", "chave": "ativo:069871:750813:2026-12-09"}, "king", "Coleta")
+    O.gravar(o)
+    ok(O.aplicar_alinhamento(o["id"], {**L(bot), "ticket": "343139"}) and O.ocs()[o["id"]]["data_combinada"] == "2026-12-16"
+       and not O.ocs()[o["id"]]["data_sugerida"], "ocorrência recebe a data real")
+    ok(not O.aplicar_alinhamento(o["id"], {**L(bot), "ticket": "343139"}), "mesma leitura não regrava")
+    O.aplicar_alinhamento(o["id"], {**L(falar), "ticket": "343139"})
+    ok(not O.vencida(O.ocs()[o["id"]]), "aguardando alinhamento não vence")
+    oc = next(x for x in tr.get("/api/transportadora/ocorrencias?status=todas").json()["ocorrencias"] if x["id"] == o["id"])
+    ok(oc["alinhamento"]["status"] == "aguardando", "portal da transportadora vê o alinhamento")
+
     print(f"\n{OK} verificações OK")
 
 

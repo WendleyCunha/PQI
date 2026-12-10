@@ -212,8 +212,38 @@ def nova(dados: dict, lado: str, por: str) -> dict:
     return o
 
 
+def data_br(iso: str) -> str:
+    return f"{iso[8:10]}/{iso[5:7]}/{iso[:4]}" if iso and len(iso) >= 10 else str(iso or "")
+
+
 def vencida(o: dict) -> bool:
+    if (o.get("alinhamento") or {}).get("status") == "aguardando":
+        return False   # [v8.14] ainda sem data: o cliente está alinhando com o atendimento
     return o["status"] in ABERTOS and bool(o.get("data_combinada")) and o["data_combinada"] < hoje()
+
+
+def aplicar_alinhamento(oid: str, al: dict) -> bool:
+    """[v8.14] Data REAL lida do ticket do Concierge → ocorrência (só muda se mudou; fica no histórico)."""
+    with TRAVA:
+        o = ocs().get(oid)
+        if not o:
+            return False
+        ant = o.get("alinhamento") or {}
+        novo = {k: al.get(k) or "" for k in ("status", "data", "origem", "sugerida", "ticket")}
+        if all(ant.get(k) == novo[k] for k in novo):
+            return False
+        novo["lido_em"] = agora()
+        o["alinhamento"] = novo
+        if novo["status"] == "combinada" and novo["data"]:
+            if o.get("data_combinada") != novo["data"] or o.get("data_sugerida"):
+                hist(o, "king", "Concierge", "Data combinada", f"{data_br(novo['data'])} · {novo['origem']} · ticket #{novo['ticket']}")
+            o["data_combinada"], o["data_sugerida"] = novo["data"], False
+        elif novo["status"] == "aguardando":
+            if ant.get("status") != "aguardando":
+                hist(o, "king", "Concierge", "Aguardando alinhamento", f"o cliente pediu para falar com a equipe · ticket #{novo['ticket']}")
+            o["data_sugerida"] = True
+        gravar(o)
+        return True
 
 
 def publica(o: dict) -> dict:

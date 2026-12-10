@@ -240,7 +240,134 @@ def raspar_concierge(datas: Optional[list] = None, por: str = "Raspagem automát
     if casos:
         r = oco.receber_casos(casos, "Coleta do Concierge")
         tot["ocorrencias_novas"] = r.get("criadas", 0)
+    try:   # [v8.14] data REAL combinada com o cliente (ticket do aviso no Concierge) — nunca derruba a raspagem
+        tot["alinhadas"] = ler_alinhamentos(op)
+    except Exception as e:
+        print(f"[raspagem] alinhamentos: {e}")
+        tot["alinhadas"] = 0
     return tot
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# [v8.14] DATA COMBINADA — o aviso de "carga no chão" abre um ticket por pedido no Concierge.
+#   No ticket (só LEITURA):
+#     · "A nova data é 11/12/2026"                                → a data SUGERIDA no aviso
+#     · cliente responde "Posso receber"                           → a sugerida vira COMBINADA (cliente aceitou)
+#     · nota "Cliente escolheu a nova data 16/12/2026 pelo bot"    → COMBINADA (bot)
+#     · nota da equipe "DATA COMBINADA: 18/12"                     → COMBINADA (equipe) — regra para quem atende
+#     · cliente escolhe "Falar com a equipe" e ainda não há nota   → AGUARDANDO alinhamento
+#   Vale o último acontecimento do ticket.
+# ══════════════════════════════════════════════════════════════════════════
+MAX_TICKETS = 120
+
+
+def _texto_html(h: str) -> str:
+    import html as _h
+    h = re.sub(r"(?is)<(script|style|noscript|svg)\b.*?</\1>", " ", h)
+    h = re.sub(r"(?i)<br\s*/?>|</(p|div|li|tr|h\d|section|article)>", "\n", h)
+    t = _h.unescape(re.sub(r"<[^>]+>", " ", h))
+    return "\n".join(" ".join(l.split()) for l in t.splitlines() if l.strip())
+
+
+def _so_conversa(h: str) -> str:
+    """Só o quadro "Conversa" do ticket (o resto da página — respostas prontas, menus — não conta)."""
+    i = h.find('id="ks-card-conversa"')
+    if i < 0:
+        return h
+    j = h.find('id="ks-card-responder"', i)
+    return h[i:j if j > 0 else None]
+
+
+def _data_br(txt: str, ref: Optional[str] = None) -> str:
+    m = re.match(r"\s*(\d{1,2})/(\d{1,2})(?:/(\d{2,4}))?", str(txt or ""))
+    if not m:
+        return ""
+    d, mes, a = int(m.group(1)), int(m.group(2)), m.group(3)
+    base = date.fromisoformat(ref or hoje())
+    try:
+        if a:
+            return date(int(a) + (2000 if len(a) == 2 else 0), mes, d).isoformat()
+        x = date(base.year, mes, d)
+        if x < base - timedelta(days=60):   # "05/01" lido em dezembro é do ano que vem
+            x = date(base.year + 1, mes, d)
+        return x.isoformat()
+    except ValueError:
+        return ""
+
+
+def ler_alinhamento(texto: str, ref: Optional[str] = None) -> dict:
+    """Texto do ticket → {status: combinada|aguardando|sugerida, data, origem, sugerida, em}."""
+    t = texto or ""
+    m = re.search(r"A nova data (?:é|e)\s*\*?(\d{1,2}/\d{1,2}/\d{2,4})", t, re.I)
+    sug = _data_br(m.group(1), ref) if m else ""
+    ev = []   # (posição, tipo, data)
+    for m in re.finditer(r"\(cliente\)[^\n]*(?:\n[^\n]*){0,2}?\n\s*(Posso receber|Falar com a equipe)\s*(?:\n|$)", t, re.I):
+        ev.append((m.start(), "aceite" if m.group(1).lower().startswith("posso") else "falar", sug))
+    for m in re.finditer(r"escolheu a nova data (\d{1,2}/\d{1,2}/\d{2,4}) pelo bot", t, re.I):
+        ev.append((m.start(), "bot", _data_br(m.group(1), ref)))
+    for m in re.finditer(r"DATA\s+COMBINADA\s*[:\-]\s*(\d{1,2}/\d{1,2}(?:/\d{2,4})?)", t, re.I):
+        ev.append((m.start(), "equipe", _data_br(m.group(1), ref)))
+    ev.sort()
+    if not ev:
+        return {"status": "sugerida", "data": sug, "origem": "", "sugerida": sug}
+    _, tipo, dt = ev[-1]
+    if tipo == "falar":
+        return {"status": "aguardando", "data": "", "origem": "cliente pediu para falar com a equipe", "sugerida": sug}
+    if not dt:
+        return {"status": "sugerida", "data": sug, "origem": "", "sugerida": sug}
+    origem = {"aceite": "cliente aceitou a data do aviso", "bot": "cliente escolheu pelo bot", "equipe": "combinada pela equipe (nota DATA COMBINADA)"}[tipo]
+    return {"status": "combinada", "data": dt, "origem": origem, "sugerida": sug}
+
+
+def _tickets_da_carga(op, data_carga: str, numero: str) -> dict:
+    """Tela "Avisar clientes desta carga" → {pedido: ticket}."""
+    r = op.open(f"{url_concierge()}/operacao/cargas/avisar?data={data_carga}&carga={urllib.parse.quote(numero)}", timeout=30)
+    if "/operacao/login" in r.geturl():
+        raise RuntimeError("a sessão do Concierge caiu")
+    h = r.read().decode("utf-8", "replace")
+    out = {}
+    for tr in re.findall(r"(?is)<tr\b.*?</tr>", h):
+        tk = re.search(r"/operacao/caixa/(\d+)", tr)
+        ped = re.search(r"<td[^>]*>\s*(?:<[^>]+>\s*)*(\d{5,8})\s*<", tr)
+        if tk and ped:
+            out[ped.group(1)] = tk.group(1)
+    return out
+
+
+def ler_alinhamentos(op) -> int:
+    """Para cada ocorrência ABERTA vinda do Ativo (carga no chão): lê o ticket do aviso e aplica a data combinada."""
+    import ocorrencias as oco
+    with oco.TRAVA:
+        abertas = [o for o in oco.ocs().values() if o.get("origem") == "ativo" and o.get("status") in oco.ABERTOS and o.get("carga")]
+    if not abertas:
+        return 0
+    por_carga: dict = {}
+    for o in abertas:
+        dc = (str(o.get("chave") or "").split(":") + [""] * 4)[3]   # ativo:<carga>:<pedido>:<dia do aviso>
+        por_carga.setdefault((o["carga"], dc), []).append(o)
+    lidos, mudou = 0, 0
+    for (carga, dc), lista in por_carga.items():
+        if lidos >= MAX_TICKETS or not dc:
+            continue
+        try:
+            tks = _tickets_da_carga(op, dc, carga)
+        except Exception as e:
+            print(f"[raspagem] aviso da carga {carga}: {e}")
+            continue
+        for o in lista:
+            tk = tks.get(str(o.get("pedido")))
+            if not tk or lidos >= MAX_TICKETS:
+                continue
+            try:
+                r = op.open(f"{url_concierge()}/operacao/caixa/{tk}?modal=1", timeout=30)
+                lidos += 1
+                al = ler_alinhamento(_texto_html(_so_conversa(r.read().decode("utf-8", "replace"))))
+            except Exception as e:
+                print(f"[raspagem] ticket {tk}: {e}")
+                continue
+            if oco.aplicar_alinhamento(o["id"], {**al, "ticket": tk}):
+                mudou += 1
+    return mudou
 
 
 # ══════════════════════════════════════════════════════════════════════════
