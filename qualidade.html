@@ -710,6 +710,72 @@ html.rk.rk-topo .bar .side-sep,html.rk.rk-topo .bar .side-grp{display:none}
 html.rk.rk-topo .shell-item{display:block}
 html.rk.rk-topo .conteudo-item{width:100%}
 @media (max-width:760px){html.rk.rk-topo .bar-in{padding:8px 10px;flex-wrap:wrap}html.rk.rk-topo .bar #menu{order:3;flex-basis:100%}html.rk.rk-topo .bar .side-btn span:not(.n){display:none}}
+/* [v8.12] RouterKing: sem barra de rolagem visível; só o ✕ do canto; sem "Painel de Sistemas" na barra */
+html.rk,html.rk *{scrollbar-width:none}
+html.rk ::-webkit-scrollbar{width:0;height:0;display:none}
+html.rk.rk-topo #btPainel{display:none!important}
+html.rk.rk-topo .wrap{padding-bottom:18px}
+html.rk dialog.rk-pop>.pqi-x,html.rk dialog#dlg.cheia>.pqi-x{position:fixed;top:16px;right:20px;z-index:20;width:42px;height:42px;font-size:19px;
+  background:rgba(148,163,184,.14);color:var(--ink);border:1px solid var(--rk-borda);backdrop-filter:blur(10px)}
+html.rk dialog.rk-pop>.pqi-x:hover,html.rk dialog#dlg.cheia>.pqi-x:hover{background:#E11D48;color:#fff;border-color:#E11D48}
+html.rk .rk-pop-cab{padding-right:clamp(80px,7vw,110px)!important}
+html.rk dialog#dlg.cheia .cli-cab{padding-right:clamp(80px,7vw,110px)}
+/* janela do cliente no padrão WROUTER */
+html.rk dialog#dlg.cheia #dlgCorpo{height:100dvh;min-height:0}
+html.rk dialog#dlg.cheia{overflow:hidden}
+html.rk dialog#dlg.cheia .q-dlg{min-height:0;height:100%}
+.cli-tit{display:flex;align-items:center;gap:14px}
+.cli-ic{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;font-size:20px;background:rgba(167,139,250,.16);border:1px solid rgba(167,139,250,.35)}
+html.rk dialog#dlg.cheia .cli-corpo.rk-cli{display:flex;flex-direction:column;align-items:stretch;gap:12px;min-height:0;flex:1;overflow:auto}
+html.rk section.rk-atend{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px;padding:16px;border-radius:22px;border:2px solid rgba(251,146,60,.75);
+  background:linear-gradient(180deg,rgba(251,146,60,.07),transparent 40%);box-shadow:0 0 0 4px rgba(251,146,60,.08),0 20px 50px -30px rgba(251,146,60,.5)}
+.rk-atend-cab{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.rk-atend-cab>b{color:#FB923C;letter-spacing:.06em;font:700 15px "Space Grotesk",sans-serif}
+.rk-atend-sub{color:var(--ink-3);font-size:12.5px}
+.rk-atend-acts{margin-left:auto;display:flex;gap:6px}
+.rk-hist{max-height:170px;overflow:auto;border-radius:14px;border:1px solid var(--rk-borda);padding:8px 12px;font-size:12.5px;background:rgba(148,163,184,.06)}
+.rk-hist div{padding:4px 0;border-bottom:1px solid var(--rule-2)} .rk-hist span{color:var(--ink-3);margin-right:8px} .rk-hist i{color:var(--ink-3)}
+.rk-4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.rk-c{border-radius:18px;padding:12px 14px;background:var(--rk-vidro);border:1px solid var(--rk-borda);min-width:0}
+.rk-c h4{margin:0 0 6px;font:700 12.5px "Space Grotesk",sans-serif;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-2)}
+.rk-c p{margin:3px 0;font-size:13.5px;line-height:1.45;word-break:break-word} .rk-c-sub{color:var(--ink-3);font-size:12.5px!important}
+.rk-c-link{font-size:12.5px}
+.rk-chat{flex:1;min-height:320px;display:flex;flex-direction:column;border-radius:18px;padding:12px 14px;background:var(--rk-vidro);border:1px solid var(--rk-borda)}
+.rk-chat h4{margin:2px 2px 8px;font:700 15px "Space Grotesk",sans-serif}
+html.rk .rk-chat .wa-dlg{flex:1;height:auto;min-height:0;margin:0;border:0;border-radius:14px}
+.rk-atalhos{margin:8px 0 0;text-align:center;font-size:12px;color:var(--ink-3)}
+kbd{font:600 11px Inter,sans-serif;padding:1px 6px;border-radius:6px;border:1px solid var(--rk-borda,var(--rule));background:rgba(148,163,184,.1)}
+@media (max-width:1100px){.rk-4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:620px){.rk-4{grid-template-columns:1fr} html.rk dialog#dlg.cheia #dlgCorpo{height:auto;min-height:100dvh} html.rk dialog#dlg.cheia{overflow:auto}}
+/* conversa no padrão WROUTER: balões lilás, compositor largo com botão dourado, emoji e negrito */
+html.rk .wa{border:1px solid var(--rk-borda);border-radius:22px;background:var(--rk-vidro);box-shadow:var(--rk-brilho)}
+html.rk .wa-lado{border-right-color:var(--rk-borda)}
+html.rk .wa-conv{background:transparent}
+html.rk .wa-top{background:transparent;border-bottom-color:var(--rk-borda)}
+html.rk .wa-msgs{background-image:none;padding:16px 18px;gap:6px}
+html.rk .wa-b{max-width:min(70%,560px);background:rgba(148,163,184,.1);border:1px solid var(--rk-borda);border-radius:16px;padding:9px 14px 8px;box-shadow:none;font-size:15px}
+html.rk .wa-b.eu{background:rgba(167,139,250,.16);border-color:rgba(167,139,250,.45)}
+html.rk .wa-b.primeiro,html.rk .wa-b.eu.primeiro{border-radius:16px;margin-top:10px}
+html.rk .wa-b .q{font-size:11.5px;font-weight:600;color:var(--ink-3)!important;margin-bottom:3px}
+html.rk .wa-b .h{float:none;display:inline-block;margin:0 0 0 10px;font-size:11px}
+html.rk .wa-b a{color:var(--steel);text-decoration:underline}
+html.rk .wa-sis{background:none;box-shadow:none;color:var(--ink-3);font-size:12.5px}
+html.rk .wa-sis b{font-size:15px}
+html.rk .wa-comp{background:transparent;border-top:0;padding:10px 14px 4px;align-items:stretch}
+html.rk .wa-comp textarea{border-radius:16px;border:2px solid rgba(251,191,36,.45);background:rgba(148,163,184,.06);font-size:15px;padding:12px 16px;min-height:50px}
+html.rk .wa-comp textarea:focus{border-color:#FBBF24;box-shadow:0 0 0 3px rgba(251,191,36,.18)}
+html.rk .wa-env{width:auto;height:auto;min-height:50px;border-radius:16px;padding:0 22px;font:700 15px "Space Grotesk",sans-serif;color:#1F1300;
+  background:linear-gradient(135deg,#FDE68A,#FBBF24 55%,#F59E0B);box-shadow:0 10px 24px -12px rgba(245,158,11,.9)}
+html.rk .wa-chamar{background:transparent;border-top:1px solid var(--rk-borda)}
+.rk-tools{display:flex;align-items:center;gap:6px;padding:4px 14px 10px;position:relative;flex-wrap:wrap}
+.rk-tb{min-width:38px;height:34px;padding:0 10px!important;border-radius:11px!important;font-size:15px}
+.rk-tb.larga{font-size:13px}
+.rk-tdica{font-size:12px;color:var(--ink-3)}
+.rk-emos{position:absolute;bottom:44px;left:14px;z-index:6;display:grid;grid-template-columns:repeat(8,36px);gap:4px;padding:8px;border-radius:16px;
+  background:var(--paper);border:1px solid var(--rk-borda);box-shadow:0 20px 40px -16px #000}
+.rk-emos button{width:36px;height:36px;padding:0!important;border:0!important;background:none!important;font-size:20px;border-radius:10px!important}
+.rk-emos button:hover{background:rgba(148,163,184,.16)!important}
+html.rk .wa-lista,html.rk .wa-msgs{overscroll-behavior:contain}
 </style>
 </head>
 <body>
@@ -2388,7 +2454,7 @@ function abrirCargaRK(num, silencioso) {
         <div class="rk-pop-acts"><span class="rk-tag" style="--t:${fc}">${ft}</span>${conc.status ? `<span class="rk-tag" style="--t:${CONC_ST[conc.status] ? CONC_ST[conc.status][1] : "#94A3B8"}">Concierge: ${esc(conc.status_txt || conc.status)}</span>` : ""}
           ${podeT && g.fase !== "chegou" ? `<button type="button" class="rk-btn" data-tplaca="${esc(g.numero)}|${esc(g.placa)}">🚚 Placa / motorista</button>` : ""}
           ${podeT && g.placa_conferir ? `<button type="button" class="rk-btn fantasma" data-pconf="${esc(g.numero)}">🪪 Conferir placa ${esc(g.placa_conferir.placa)}</button>` : ""}
-          <button type="button" class="rk-btn fantasma" id="rkFechar">✕ Fechar</button></div></div>
+</div></div>
     </header>
     <div class="rk-mini">${[["Pedidos", k.total, "#818CF8"], ["Entregues", k.entregue, "#34D399"], ["Parcial", k.parcial, "#F59E0B"], ["Retorno", k.retorno, "#FB7185"], ["Pendentes", k.pendente, "#94A3B8"], ["Sem baixa ERP", k.sem_baixa_erp, k.sem_baixa_erp ? "#FB7185" : "#64748B"]]
       .map(([r, v, cor]) => `<div style="--c:${cor}"><small>${r}</small><b>${v}</b></div>`).join("")}</div>
@@ -2396,7 +2462,6 @@ function abrirCargaRK(num, silencioso) {
   corpo.scrollTop = silencioso ? rolagem : 0;
   if (!dlg.open) dlg.showModal();
   dlg.onclose = () => { AV.pop = null; };
-  $("#rkFechar", corpo).onclick = () => dlg.close();
   ligarAV(corpo);
   ordenaveis(corpo);
 }
@@ -2508,7 +2573,52 @@ const msgsChat = a => (a.msgs || []).map(m => m.de === "sistema" ? (/ abriu o ch
     : `<div class="chat-s">${esc(m.txt)} · ${horaBR(m.em)}</div>`)
   : `<div class="chat-m ${m.de === "frota" ? "fr" : ""}"><small>${m.de === "frota" ? "Frota · " : "🚚 "}${esc(m.nome)} · ${horaBR(m.em)}</small>${m.foto ? `<a href="${fotoUrl(m.foto)}" target="_blank" rel="noopener"><img src="${fotoUrl(m.foto)}" alt="foto do motorista" loading="lazy" style="display:block;max-width:240px;width:100%;border-radius:8px;margin:4px 0"></a>${m.txt && m.txt !== "📷 Foto" ? esc(m.txt) : ""}` : esc(m.txt)}</div>`).join("");   // [v6.1] foto do chat (com marca d'água)
 let CLI_TIMER = null;
+// [v8.12] RouterKing: a janela do cliente no padrão do WROUTER (DEV) — tela cheia, 4 cartões e a conversa ocupando o resto
+async function abrirClienteRK(num, pv) {
+  let d;
+  try { d = await api(`${API_RUA}/cargas/${encodeURIComponent(num)}/pedido/${encodeURIComponent(pv)}`); } catch (e) { return toast(e.message, true); }
+  const ev = d.evento || {}, pr = d.protocolo;
+  const end = [d.endereco, d.compl].filter(Boolean).join(", "), lugar = [d.bairro, d.cidade].filter(Boolean).join(" · ");
+  const mapa = [d.endereco, d.bairro, d.cidade, d.cep].filter(Boolean).join(", ");
+  const hist = d.historico || [];
+  abrirDlg(`<header class="cli-cab"><div class="cli-tit"><span class="cli-ic">👤</span><h3>Pedido ${esc(d.pv)} · ${esc(d.nome)}</h3></div></header>
+    <div class="cli-corpo rk-cli">
+      ${d.cotacao ? `<div class="faixa-cot"><b>📦 COTAÇÃO</b>${esc(d.cotacao.motivo)}</div>` : ""}
+      <section class="rk-atend">
+        <div class="rk-atend-cab"><b>🚚 ATENDIMENTO DO MOTORISTA</b><span class="rk-atend-sub">Carga ${esc(d.carga)} · seq ${esc(d.seq)} · NF ${esc(d.nf || "—")}${d.cliente ? " · cliente " + esc(d.cliente) : ""}${d.troca ? " · troca" : ""}</span>
+          <span class="rk-atend-acts">${hist.length ? `<button type="button" class="rk-tb larga" id="cliHist" title="Linha do tempo">🕘 Linha do tempo (${hist.length})</button>` : ""}</span></div>
+        <div class="rk-hist" id="cliHistL" hidden>${hist.slice().reverse().map(h => `<div><span>${esc(String(h.em || "").slice(8, 10))}/${esc(String(h.em || "").slice(5, 7))} ${esc(hora(h.em))}</span><b>${esc(h.acao || "")}</b> ${esc(h.det || "")} <i>${esc(h.por || "")}</i></div>`).join("")}</div>
+        <div class="rk-4">
+          <div class="rk-c"><h4>📍 Endereço</h4><p>${esc(end) || "—"}${lugar ? `<br>${esc(lugar)}` : ""}${d.cep ? ` · CEP ${esc(d.cep)}` : ""}</p>
+            ${d.telefone ? `<p class="rk-c-sub">📞 ${esc(d.telefone)}</p>` : ""}${mapa ? `<a class="rk-c-link" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapa)}" target="_blank" rel="noopener">🧭 abrir no mapa</a>` : ""}</div>
+          <div class="rk-c"><h4>🔑 ${d.vizinho ? "Palavra (vizinho)" : "Palavra-chave"}</h4><p>${d.palavra ? `<span class="palavra">${esc(d.palavra)}</span>` : "—"}</p>
+            <p class="rk-c-sub">${ev.palavra_ok === true ? "conferida pelo motorista" : ev.palavra_ok === false ? "liberado pelo PCL" : ev.tentativas ? ev.tentativas + " erro(s)" : ""}</p>
+            ${d.vizinho ? VIZ(d) : ""}${d.link ? `<p style="margin:6px 0 0">${BTLINK(null, { link: d.link, nome: d.nome })}</p>` : ""}</div>
+          <div class="rk-c"><h4>🚚 Carga ${esc(d.carga)}</h4><p>${esc(d.placa || "—")} · ${esc(d.motorista || "motorista a definir")}</p>
+            <p>${ev.desfecho ? `<span class="pill ${DESF[ev.desfecho][1]}">${DESF[ev.desfecho][0]}</span> ${ev.fonte === "simpli" ? '<span class="rk-fonte simpli">Simpli</span>' : ev.fonte === "pqi" ? '<span class="rk-fonte pqi">PQI</span>' : ""}` : ev.chegou ? pillChegou(ev.chegou) : '<span class="pill p-cinza">Sem registro</span>'}</p>
+            <p class="rk-c-sub">${ev.em ? esc(hora(ev.em)) + " · " + esc(ev.por || "") : ""}${ev.motivo ? " · " + esc(ev.motivo) : ""}</p>
+            ${ev.foto ? `<button type="button" class="rk-tb" data-foto="${esc(ev.foto)}" title="Foto da entrega">📷</button>` : ""}</div>
+          <div class="rk-c"><h4>📦 Peças (${(d.itens || []).reduce((a, i) => a + (i.qtd || 0), 0)})</h4>
+            ${(d.itens || []).map(i => `<p>${i.qtd}× ${esc(i.desc)}</p>`).join("") || '<p class="rk-c-sub">Sem itens na base do Concierge.</p>'}
+            ${(d.retirar || []).length ? `<p class="rk-c-sub">${d.troca ? "Retirar" : "Montagem"}: ${d.retirar.map(i => `${i.qtd}× ${esc(i.desc)}`).join(" · ")}</p>` : ""}
+            ${(d.obs || []).length ? `<p class="rk-c-sub">Obs.: ${d.obs.map(esc).join(" · ")}</p>` : ""}${pr ? `<p class="rk-c-sub">Protocolo ${esc(pr.numero)} · ${esc(pr.motivo || "")}</p>` : ""}</div>
+        </div>
+        <div class="rk-chat"><h4>💬 Conversa com o motorista</h4><div class="wa-host wa-dlg" id="cliWA"></div>
+          <p class="rk-atalhos">Atalhos: <kbd>Enter</kbd> envia · <kbd>Shift</kbd> + <kbd>Enter</kbd> quebra a linha</p></div>
+      </section>
+    </div>
+    <div class="acts"><button type="button" id="cliPdf">📄 PDF do caso</button><button type="button" id="cliF">Fechar</button></div>`, (el, fechar) => {
+    el.querySelectorAll("[data-foto]").forEach(b => b.onclick = () => window.open(fotoUrl(b.dataset.foto), "_blank"));
+    ligarLinks(el);
+    const hb = $("#cliHist", el); if (hb) hb.onclick = () => { const l = $("#cliHistL", el); l.hidden = !l.hidden; };
+    const cv = conversaWA($("#cliWA", el), num, pv, { dlg: true });
+    $("#cliPdf", el).onclick = () => dossie(num, pv);
+    $("#cliF", el).onclick = () => { cv.parar(); fechar(); if (secao === "aovivo") rAoVivo($("#root")); };
+    $("#dlg").onclose = () => cv.parar();
+  }, { cheia: true });
+}
 async function abrirCliente(num, pv) {
+  if (RK) return abrirClienteRK(num, pv);
   let d;
   try { d = await api(`${API_RUA}/cargas/${encodeURIComponent(num)}/pedido/${encodeURIComponent(pv)}`); } catch (e) { return toast(e.message, true); }
   const ev = d.evento || {}, end = [d.endereco, d.compl, d.bairro, d.cidade].filter(Boolean).join(", ");
@@ -2624,6 +2734,25 @@ function contarChats(d) {   // bolinha no menu: mensagens novas dos motoristas
   const n = int((d.kpi || {}).chats_nao_lidos);
   if (CONT.conversas !== n) { CONT.conversas = n; menu(); }
 }
+// [v8.12] texto do chat: *negrito* e links clicáveis (o resto escapado)
+function fmtChat(t) {
+  return esc(t).replace(/\*([^*\n]+)\*/g, "<b>$1</b>")
+    .replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+}
+const EMOJIS = ["😀","😊","🙏","👍","👏","✅","⚠️","❗","🚚","📦","🛏️","🏠","📍","📞","⏰","🕒","🔑","📷","💬","❌","↩️","🙂","😉","🤝"];
+function ferramentasChat(el) {
+  const t = $("#waTxt", el); if (!t) return;
+  const box = document.createElement("div"); box.className = "rk-tools";
+  box.innerHTML = `<button type="button" class="rk-tb" data-t="emo" title="Emoji">😊</button><button type="button" class="rk-tb" data-t="neg" title="Negrito (*texto*)"><b>B</b></button>
+    <span class="rk-tdica">*negrito* · links ficam clicáveis</span><div class="rk-emos" hidden>${EMOJIS.map(e => `<button type="button" data-e="${e}">${e}</button>`).join("")}</div>`;
+  const comp = t.closest(".wa-comp"); comp.after(box);
+  const ins = (a, b = "") => { const i = t.selectionStart, f = t.selectionEnd, v = t.value; t.value = v.slice(0, i) + a + v.slice(i, f) + b + v.slice(f);
+    t.focus(); t.selectionStart = i + a.length; t.selectionEnd = f + a.length; t.dispatchEvent(new Event("input")); };
+  const emos = $(".rk-emos", box);
+  $('[data-t="emo"]', box).onclick = () => { emos.hidden = !emos.hidden; };
+  emos.querySelectorAll("[data-e]").forEach(b => b.onclick = () => { ins(b.dataset.e); emos.hidden = true; });
+  $('[data-t="neg"]', box).onclick = () => ins("*", "*");
+}
 function msgsWA(ats, eu) {
   let ant = "";
   return (ats || []).flatMap(a => a.msgs || []).map(m => {
@@ -2631,7 +2760,7 @@ function msgsWA(ats, eu) {
       return p ? `<div class="wa-sis">${esc(p[0])} abriu o chat · ${horaBR(m.em)}<b>${esc(p[1])}</b></div>` : `<div class="wa-sis">${esc(m.txt)} · ${horaBR(m.em)}</div>`; }
     const quem = m.de === "frota" ? "f:" + m.nome : "m:" + m.nome, prim = quem !== ant; ant = quem;
     const nome = m.de === "frota" ? (eu && m.nome === eu.por ? "" : m.nome) : "🚚 " + m.nome;
-    const corpo = m.foto ? `<a href="${fotoUrl(m.foto)}" target="_blank" rel="noopener"><img src="${fotoUrl(m.foto)}" alt="foto do motorista" loading="lazy"></a>${m.txt && m.txt !== "📷 Foto" ? esc(m.txt) : ""}` : esc(m.txt);
+    const corpo = m.foto ? `<a href="${fotoUrl(m.foto)}" target="_blank" rel="noopener"><img src="${fotoUrl(m.foto)}" alt="foto do motorista" loading="lazy"></a>${m.txt && m.txt !== "📷 Foto" ? fmtChat(m.txt) : ""}` : fmtChat(m.txt);
     return `<div class="wa-b${m.de === "frota" ? " eu" : ""}${prim ? " primeiro" : ""}">${prim && nome ? `<span class="q" style="color:${corAv(m.nome)}">${esc(nome)}</span>` : ""}${corpo}<span class="h">${hora(m.em)}</span></div>`;
   }).join("");
 }
@@ -2652,14 +2781,15 @@ function conversaWA(el, num, pv, op = {}) {
         <div class="wa-acoes"><span id="waSt"></span>${op.dlg ? "" : '<button type="button" class="peq" id="waCli" title="Endereço, peças, palavra e PDF do caso">Cliente</button>'}${a && d.pode_tratar ? '<button type="button" class="peq warn" id="waEnc">Encerrar</button>' : ""}</div></div>
       <div id="waFx"></div>
       <div class="wa-msgs" id="waL" aria-live="polite"></div>
-      ${a ? (d.pode_tratar ? `<div class="wa-comp"><textarea id="waTxt" rows="1" maxlength="500" placeholder="Mensagem para ${esc(primeiro)}"></textarea><button type="button" class="wa-env" id="waEnv" title="Enviar (Enter)" aria-label="Enviar">➤</button></div>`
+      ${a ? (d.pode_tratar ? `<div class="wa-comp"><textarea id="waTxt" rows="1" maxlength="500" placeholder="Mensagem para ${esc(primeiro)}"></textarea><button type="button" class="wa-env" id="waEnv" title="Enviar (Enter)" aria-label="Enviar">${RK ? "➤ Enviar" : "➤"}</button></div>`
           : '<div class="wa-chamar cap">Você só visualiza esta conversa.</div>')
         : d.pode_tratar && d.na_rua ? `<div class="wa-chamar"><b>💬 Chamar ${esc(primeiro)} sobre este cliente</b>
             <label class="f">Motivo<select id="waMot"><option>${esc(d.motivo_frota)}</option>${(d.motivos || []).map(m => `<option>${esc(m)}</option>`).join("")}</select></label>
-            <div class="wa-comp"><textarea id="waTxt" rows="1" maxlength="500" placeholder="Escreva a mensagem para o motorista"></textarea><button type="button" class="wa-env" id="waIni" title="Chamar o motorista" aria-label="Chamar o motorista">➤</button></div>
+            <div class="wa-comp"><textarea id="waTxt" rows="1" maxlength="500" placeholder="${RK ? "Chamar o motorista (abre a conversa)" : "Escreva a mensagem para o motorista"}"></textarea><button type="button" class="wa-env" id="waIni" title="Chamar o motorista" aria-label="Chamar o motorista">${RK ? "✓ Chamar" : "➤"}</button></div>
             <span class="cap">O app do motorista acende o aviso na hora e a contagem do atendimento começa.</span></div>`
         : `<div class="wa-chamar cap">${d.na_rua ? "Sem conversa aberta." : "A carga não está na rua: o motorista não vê este cliente no app."}</div>`}</div>`;
     const t = $("#waTxt", el);
+    if (t && RK) ferramentasChat(el);
     if (t) { t.value = rasc; autoAltura(t); t.oninput = () => autoAltura(t);
       t.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ($("#waEnv", el) || $("#waIni", el)).click(); } }; }
     const enviar = async corpo => { if (ocupado) return; const v = (t.value || "").trim(); if (!v) { t.focus(); return; }
@@ -2710,12 +2840,22 @@ async function rConversas(c) {
   const b = $("#cvB", c); let tb = null; b.oninput = () => { clearTimeout(tb); tb = setTimeout(() => { CONV.busca = b.value; listaConversas(); }, 150); };
   c.querySelectorAll("[data-cvf]").forEach(x => x.onclick = () => { CONV.filtro = x.dataset.cvf; c.querySelectorAll("[data-cvf]").forEach(y => y.classList.toggle("on", y === x)); listaConversas(); });
   listaConversas();
+  if (RK) ajustarAltura($("#wa", c));
   if (CONV.sel) { const [n, pv] = CONV.sel.split("|"); selConversa(n, pv); }
   else $("#cvC", c).innerHTML = '<div class="wa-conv"><div class="wa-vazio"><b>💬 Conversas com os motoristas</b>Escolha uma conversa à esquerda. Em “Todos os clientes” você chama o motorista sobre qualquer cliente da carga.</div></div>';
   CONV.timer = setInterval(async () => {
     if (secao !== "conversas" || document.visibilityState !== "visible") return;
     try { CONV.d = await api(`${API_RUA}/ao-vivo?data=${AV.data}`); listaConversas(); } catch (_) {}
   }, 8000);
+}
+// [v8.12] o quadro vai até o fim da tela (a lista e a conversa rolam por dentro; a página não rola)
+function ajustarAltura(el) {
+  if (!el) return;
+  const f = () => { if (!el.isConnected) return removeEventListener("resize", f);
+    let h = Math.max(420, innerHeight - el.getBoundingClientRect().top - 18); el.style.height = h + "px";
+    const sobra = document.scrollingElement.scrollHeight - innerHeight;   // o que ainda passa da tela (rodapé, espaçamento)
+    if (sobra > 0) el.style.height = Math.max(420, h - sobra) + "px"; };
+  f(); addEventListener("resize", f);
 }
 function listaConversas() {
   const L = $("#cvL"), d = CONV.d; if (!L || !d) return;
