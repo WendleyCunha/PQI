@@ -58,6 +58,8 @@ def ligar_memoria():
     O.MEM["ocs"] = None
     O.CFG["dados"] = None
     R.MEM["cargas"] = None
+    R.MEM["simpli"] = {}
+    R.MEM["simpli_idx"] = {}
     import seguranca as seg
     seg._falhas.clear()
 
@@ -189,6 +191,43 @@ def teste():
     print("PQI troca a placa da carga do Concierge")
     r = pq.put("/api/routerking/cargas/069900/placa", json={"placa": "KYO9Z99", "motorista": "Lucas", "motivo": "teste"})
     ok(r.status_code == 200 and M.rk_carga("069900")["placa"] == "KYO9Z99", "PQI troca placa e motorista")
+
+    print("SimpliRoute (só leitura): andamento quando o app ainda não registrou")
+    R.MEM["simpli"][hoje] = {"lida_em": "x1", "visitas": [
+        {"title": "ABC1D23|069813|04KIB3|PAULO ALBERTO", "status": "completed", "checkout_time": f"{hoje}T15:07:52Z",
+         "address": "RUA CATUMBI, 1213,03021000,Catumbi,Sao Paulo,SP", "chaves": []},
+        {"title": "ABC1D23|069813|0XYZ9|OUTRA PESSOA", "status": "failed", "checkout_time": "", "address": "", "chaves": []}]}
+    R.MEM.get("simpli_idx", {}).pop(hoje, None)
+    vivo = pq.get("/api/routerking/ao-vivo").json()
+    cv = next(x for x in vivo["cargas"] if x["numero"] == "069813")
+    pa = next(p for p in cv["pedidos"] if p["pv"] == "753097")
+    ok(pa["desfecho"] == "entregue" and pa["fonte"] == "simpli" and pa["em"] == f"{hoje}T12:07:52", "casa por carga + nome; hora em Brasília")
+    ok(cv["cont"]["entregue"] == 1 and cv["cont"]["sem_baixa_erp"] == 0 and cv["fase"] == "rua", "conta no card, sem virar 'sem baixa ERP'")
+    pm = next(p for p in cv["pedidos"] if p["pv"] == "751892")
+    ok(not pm["desfecho"], "cliente sem visita no SimpliRoute fica pendente")
+    det = pq.get("/api/routerking/cargas/069813/pedido/753097").json()
+    ok(det["endereco"] == "RUA CATUMBI, 1213" and det["cep"] == "03021-000" and det["cliente"] == "04KIB3", "endereço e código do cliente vêm do SimpliRoute")
+    c = M.rk_carga("069813")
+    M.rua(c)["pedidos"]["753097"] = {"desfecho": "retorno", "motivo": "Ausente", "em": f"{hoje}T16:00:00", "por": "app", "fonte": "app"}
+    M.rk_gravar(c)
+    pa = next(p for p in next(x for x in pq.get("/api/routerking/ao-vivo").json()["cargas"] if x["numero"] == "069813")["pedidos"] if p["pv"] == "753097")
+    ok(pa["desfecho"] == "retorno" and pa["fonte"] == "app", "o app manda sobre o SimpliRoute")
+    d = tr.get("/api/transportadora/entregas").json()
+    ok(sum(1 for p in d["cargas"][0]["pedidos"] if p["desfecho"]) == 1, "portal também mostra o andamento")
+
+    print("Placa nova digitada pela transportadora → conferência no PQI")
+    pls = tr.get("/api/transportadora/placas").json()["placas"]
+    ok(any(x["placa"] == "ABC1D23" and x["minha"] for x in pls) and "KYO9Z99" in [x["placa"] for x in pls], "lista as placas cadastradas (as dela primeiro)")
+    r = tr.put("/api/transportadora/entregas/069813/placa", json={"placa": "ZZZ9Z99", "motorista": "Novo Motorista"}).json()
+    ok(r["conferir"] is True, "placa inexistente salva e vai para conferência")
+    cv = next(x for x in pq.get("/api/routerking/ao-vivo").json()["cargas"] if x["numero"] == "069813")
+    ok(cv["placa_conferir"]["placa"] == "ZZZ9Z99" and cv["placa"] == "ZZZ9Z99", "PQI vê a placa a conferir")
+    ok(tr.get("/api/transportadora/entregas").json()["cargas"][0]["placa_conferir"] is True, "portal mostra 'aguardando conferência'")
+    ok(pq.put("/api/routerking/cargas/069813/placa/conferida").status_code == 200, "PQI confere")
+    ok(not M.rk_carga("069813").get("placa_conferir"), "conferida sai da lista")
+    ok(pq.put("/api/routerking/cargas/069813/placa/conferida").status_code == 409, "conferir de novo não")
+    r = tr.put("/api/transportadora/entregas/069813/placa", json={"placa": "ABC1D23", "motorista": "Carlos Souza"}).json()
+    ok(r["conferir"] is False, "placa cadastrada não pede conferência")
 
     print(f"\n{OK} verificações OK")
 

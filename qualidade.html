@@ -650,6 +650,8 @@ html.rk[data-theme="light"] .rk-pop-cab{background:radial-gradient(520px 220px a
 .rk-tabela{padding:16px 28px 28px} .rk-tabela>div:first-child{display:none!important}
 .rk-fonte{font-size:10px;font-weight:800;letter-spacing:.06em;padding:1px 6px;border-radius:6px;background:rgba(34,211,238,.14);color:#22D3EE;vertical-align:middle}
 .rk-fonte.pqi{background:rgba(251,191,36,.16);color:#FBBF24}
+.rk-fonte.simpli{background:rgba(167,139,250,.16);color:#A78BFA}
+html.rk[data-theme="light"] .rk-fonte.simpli{color:#6D28D9}
 .rk-corr{border-color:rgba(165,180,252,.45)!important;color:var(--steel)!important}
 .rk-opcoes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0 14px}
 .rk-opcoes label{--c:#818CF8;display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;border:1px solid var(--rk-borda);cursor:pointer;font-weight:600}
@@ -2178,7 +2180,11 @@ function desenharAoVivo(c, d, silencioso) {
   mapaAoVivo(d);
 }
 function alertasAV(d, chats, libs, pode) {
-  return `${(() => { const vs = []; d.cargas.forEach(g => g.pedidos.forEach(p => { if ((p.validar_palavra || {}).status === "pendente") vs.push({ g, p }); }));
+  const conf = RK ? d.cargas.filter(g => g.placa_conferir) : [];
+  return `${conf.length ? `<div class="box" style="border-color:var(--amber)"><b>🪪 Placa nova para conferir (${conf.length})</b><span class="sub">A transportadora informou uma placa que não estava no cadastro. Confira e marque como conferida.</span>
+      ${conf.map(g => `<div class="q-pend-l" style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">
+        <span><span class="rk-placa">${esc(g.placa_conferir.placa)}</span> <b>${esc(g.placa_conferir.motorista || "sem motorista")}</b> · carga ${esc(g.numero)} · ${esc(g.transportadora || "")}<span class="sub">informada por ${esc(g.placa_conferir.por)} às ${esc(hora(g.placa_conferir.em))}${g.placa_concierge ? " · no Concierge: " + esc(g.placa_concierge) : ""}</span></span>
+        ${pode ? `<button type="button" class="primary peq" data-pconf="${esc(g.numero)}">✓ Placa conferida</button>` : ""}</div>`).join("")}</div>` : ""}${(() => { const vs = []; d.cargas.forEach(g => g.pedidos.forEach(p => { if ((p.validar_palavra || {}).status === "pendente") vs.push({ g, p }); }));
       return vs.length ? `<div class="box" style="border-color:var(--bad)"><b>🔑 Entrega feita SEM SINAL — a palavra não conferiu (${vs.length})</b><span class="sub">O motorista entregou sem conexão e a palavra digitada não bateu. Confira com o cliente: valide a entrega ou reabra para o motorista registrar de novo.</span>
         ${vs.map(({ g, p }) => `<div class="q-pend-l" style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">
           <span>${PCOT(p.cotacao)} <b>${esc(p.nome)}</b> · ${PVB(p.pv)} · carga ${esc(g.numero)} · ${esc(g.motorista)}<span class="sub">digitou “${esc(p.validar_palavra.digitada || "—")}” · palavra certa <span class="palavra">${esc(p.palavra || "—")}</span> · registrado sem sinal às ${esc(String(p.validar_palavra.offline_em || "").slice(11, 16))}</span></span>
@@ -2197,6 +2203,7 @@ function alertasAV(d, chats, libs, pode) {
         ${pode ? `<span style="display:flex;gap:6px"><button type="button" class="primary peq" data-lib="${esc(g.numero)}|${esc(p.pv)}|liberar">Liberar sem palavra</button><button type="button" class="peq warn" data-lib="${esc(g.numero)}|${esc(p.pv)}|negar">Negar</button></span>` : ""}</div>`).join("")}</div>` : ""}`;
 }
 function ligarAV(c) {
+  c.querySelectorAll("[data-pconf]").forEach(b => b.onclick = async () => { try { await put(`${API_RUA}/cargas/${encodeURIComponent(b.dataset.pconf)}/placa/conferida`, {}); toast("Placa conferida."); recarregarAV(); } catch (e) { toast(e.message, true); } });
   c.querySelectorAll("[data-lib]").forEach(b => b.onclick = async () => {
     const [num, pv, acao] = b.dataset.lib.split("|");
     const nota = acao === "negar" ? prompt("Por que negar? (o motorista vê que foi negado)") : "";
@@ -2241,7 +2248,7 @@ function detalheAoVivo(g, pode) {
     <div class="tbl-wrap"><table data-ord="avp"><thead><tr><th>Seq</th><th>Pedido · cliente</th><th title="Distância em linha reta do caminhão até o endereço">Distância</th><th>Desfecho</th><th>Hora · quem</th><th>Palavra</th><th>Link do cliente</th><th>Baixa no ERP</th><th>Peças no CD</th><th></th></tr></thead><tbody>
       ${g.pedidos.map(p => `<tr class="clic" data-cli="${esc(g.numero)}|${esc(p.pv)}" title="Ver o cliente completo e o chat"${AV.busca && semAcento([p.pv, p.nome, p.cliente, p.nf, p.bairro, p.palavra].join(" ")).includes(semAcento(AV.busca).trim()) ? ' style="background:var(--amber-soft)"' : ""}><td>${esc(p.seq)}</td><td>${PCOT(p.cotacao)} <b>${esc(p.nome)}</b> ${p.chat && p.chat.aberto ? `<span class="pill ${p.chat.nao_lidas ? "p-bad" : "p-warn"}">💬 ${esc(p.chat.motivo)}${p.chat.nao_lidas ? " · " + p.chat.nao_lidas + " nova(s)" : ""}</span>` : ""}<span class="sub">${PVB(p.pv)}${p.nf ? " · NF " + esc(p.nf) : ""} · ${esc(p.bairro)}${p.cidade ? " · " + esc(p.cidade) : ""}${p.telefone ? " · ☎ " + esc(p.telefone) : ""}${p.troca ? " · troca" : ""} · <u>ver tudo</u></span>${p.vizinho && !p.desfecho ? VIZ(p) : ""}</td>
         <td data-ov="${p.km == null ? 9999 : p.km}">${KM(p)}</td>
-        <td>${p.desfecho ? `<span class="pill ${DESF[p.desfecho][1]}">${DESF[p.desfecho][0]}</span>${RK && p.fonte ? ` <span class="rk-fonte ${p.fonte === "pqi" ? "pqi" : ""}" title="${p.fonte === "pqi" ? "Corrigido no PQI" : "Registrado no app do motorista"}">${p.fonte === "pqi" ? "PQI" : "app"}</span>` : ""}` : (p.liberacao || {}).status === "pendente" ? '<span class="pill p-aco">Esperando liberação</span>' : p.chegou ? pillChegou(p.chegou) : '<span class="pill p-cinza">Sem registro</span>'}
+        <td>${p.desfecho ? `<span class="pill ${DESF[p.desfecho][1]}">${DESF[p.desfecho][0]}</span>${RK && p.fonte ? ` <span class="rk-fonte ${p.fonte}" title="${p.fonte === "pqi" ? "Corrigido no PQI" : p.fonte === "simpli" ? "Lido do SimpliRoute (o motorista ainda não usou o app do PQI)" : "Registrado no app do motorista"}">${p.fonte === "pqi" ? "PQI" : p.fonte === "simpli" ? "Simpli" : "app"}</span>` : ""}` : (p.liberacao || {}).status === "pendente" ? '<span class="pill p-aco">Esperando liberação</span>' : p.chegou ? pillChegou(p.chegou) : '<span class="pill p-cinza">Sem registro</span>'}
           ${p.motivo ? `<span class="sub">${esc(p.motivo)}${p.linhas.length ? " · voltou: " + p.linhas.map(l => `${l.qtd}× ${esc(l.desc)}`).join(", ") : ""}</span>` : ""}${p.obs ? `<span class="sub">${esc(p.obs)}</span>` : ""}
           ${p.foto ? `<button type="button" class="peq" data-foto="${esc(p.foto)}">📷 foto</button>` : ""}${p.corrigidos ? `<span class="sub">corrigido ${p.corrigidos}×</span>` : ""}</td>
         <td>${p.em ? `${hora(p.em)}<span class="sub">${esc(p.por)}</span>` : "—"}</td>
@@ -2296,7 +2303,7 @@ function cardRK(g) {
     <span class="rk-sub">Carga ${esc(g.numero)} · ${esc(String(g.transportadora || "").replace(/TRANSPORTADORA|TRANSPORTES|LTDA|EIRELI|\bME\b/gi, "").trim() || "—")}${(g.conc || {}).hora ? " · " + esc(g.conc.hora) : ""}</span>
     <span class="rk-barra"><i style="width:${pctRK(k.entregue, k.total)}%;background:#34D399"></i><i style="width:${pctRK(k.parcial, k.total)}%;background:#F59E0B"></i><i style="width:${pctRK(k.retorno, k.total)}%;background:#FB7185"></i></span>
     <span class="rk-nums"><span title="Entregues">✓ ${k.entregue}</span><span title="Retorno / parcial">↩ ${k.retorno + k.parcial}</span><span title="Pendentes">◷ ${k.pendente}</span><b>${pctRK(feitos, k.total)}%</b></span>
-    ${(g.conc || {}).motivo ? `<span class="rk-motivo">⚠ ${esc(g.conc.motivo)}</span>` : ""}${chat ? `<span class="rk-card-badges">${chat}${k.liberacoes ? `<span class="rk-badge rk-pulse">🔓 ${k.liberacoes}</span>` : ""}</span>` : ""}
+    ${(g.conc || {}).motivo ? `<span class="rk-motivo">⚠ ${esc(g.conc.motivo)}</span>` : ""}${g.placa_conferir ? '<span class="rk-motivo" style="color:var(--amber)">🪪 placa nova a conferir</span>' : ""}${chat ? `<span class="rk-card-badges">${chat}${k.liberacoes ? `<span class="rk-badge rk-pulse">🔓 ${k.liberacoes}</span>` : ""}</span>` : ""}
   </button>`;
 }
 function desenharRK(c, d, silencioso, x) {
@@ -2363,6 +2370,7 @@ function abrirCargaRK(num, silencioso) {
       <div class="rk-pop-dir">${anel(pctRK(feitos, k.total), "#34D399", 104)}
         <div class="rk-pop-acts"><span class="rk-tag" style="--t:${fc}">${ft}</span>${conc.status ? `<span class="rk-tag" style="--t:${CONC_ST[conc.status] ? CONC_ST[conc.status][1] : "#94A3B8"}">Concierge: ${esc(conc.status_txt || conc.status)}</span>` : ""}
           ${podeT && g.fase !== "chegou" ? `<button type="button" class="rk-btn" data-tplaca="${esc(g.numero)}|${esc(g.placa)}">🚚 Placa / motorista</button>` : ""}
+          ${podeT && g.placa_conferir ? `<button type="button" class="rk-btn fantasma" data-pconf="${esc(g.numero)}">🪪 Conferir placa ${esc(g.placa_conferir.placa)}</button>` : ""}
           <button type="button" class="rk-btn fantasma" id="rkFechar">✕ Fechar</button></div></div>
     </header>
     <div class="rk-mini">${[["Pedidos", k.total, "#818CF8"], ["Entregues", k.entregue, "#34D399"], ["Parcial", k.parcial, "#F59E0B"], ["Retorno", k.retorno, "#FB7185"], ["Pendentes", k.pendente, "#94A3B8"], ["Sem baixa ERP", k.sem_baixa_erp, k.sem_baixa_erp ? "#FB7185" : "#64748B"]]
