@@ -58,7 +58,8 @@ import seguranca as seg
 
 SENHA_INICIAL = os.environ.get("MOTORISTA_SENHA_INICIAL") or "King@2026"
 COOKIE = "pqi_motorista"
-DURACAO_SESSAO = 14 * 86400          # o celular fica logado 14 dias (reset da senha derruba antes)
+DURACAO_SESSAO = 30 * 86400          # [v8.23] o celular fica logado 30 dias (trocar/resetar a senha derruba antes)
+LOGIN_LOG: list = []                 # [v8.23] últimas tentativas de login no app (só em memória) — para o PCL ver por que não entrou
 DOC_APP = "app_motorista"
 MOTIVOS_CHAT = ("Ausente", "Avaria", "Escadas")   # [v5.5] padrão; o PQI muda em Motoristas e app
 CHAT_MAX_MSGS = 300
@@ -572,23 +573,37 @@ def _placa_existe(pl: str) -> bool:
     return any(norm_placa(c.get("placa")) == pl and (c.get("data_iso") or "") >= limite for c in rk_todas())
 
 
+def _log_login(pl: str, ok: bool, motivo: str) -> None:
+    LOGIN_LOG.insert(0, {"placa": pl, "ok": ok, "motivo": motivo, "em": agora()})
+    del LOGIN_LOG[40:]
+
+
 @api.post("/login")
 def rota_login(payload: Login, request: Request):
     pl = norm_placa(payload.placa)
     chave = f"placa:{pl}"
     if seg.bloqueado_ate(chave):
+        _log_login(pl, False, "placa bloqueada por tentativas")
         raise HTTPException(429, "Muitas tentativas erradas. Espere alguns minutos ou peça ao PCL para liberar.")
     with TRAVA:
         A = app_cfg()
         reg = A["placas"].get(pl)
+        motivo = ""
         if reg:
             ok = seg.conferir_senha(payload.senha, reg.get("hash"))
+            if not ok:
+                motivo = "senha não confere (a placa já tem senha própria)" if not reg.get("trocar") else "senha não confere (a placa está com a senha inicial)"
         else:
-            ok = len(pl) >= 5 and _placa_existe(pl) and secrets.compare_digest(payload.senha.encode(), SENHA_INICIAL.encode())
+            existe = len(pl) >= 5 and _placa_existe(pl)
+            ok = existe and secrets.compare_digest(payload.senha.encode(), SENHA_INICIAL.encode())
+            if not ok:
+                motivo = "placa sem carga nos últimos 15 dias e sem cadastro" if not existe else "não é a senha inicial (1º acesso desta placa)"
         if not ok:
             seg.registrar_falha(chave, "email")
+            _log_login(pl, False, motivo)
             raise HTTPException(401, "Placa ou senha não conferem.")
         seg.limpar_falhas(chave)
+        _log_login(pl, True, "entrou")
         if not reg:
             reg = A["placas"][pl] = {"hash": seg.gerar_hash(SENHA_INICIAL), "trocar": True, "versao": 1, "em": agora(), "por": "1º acesso"}
         semear_motoristas()
@@ -2162,7 +2177,8 @@ def rota_motoristas(request: Request):
                            "senha_por": reg.get("senha_por") or "", "senha_em": reg.get("senha_em") or ""})
         mots = sorted([{"id": k, **{x: m.get(x) for x in ("nome", "placas", "palavra", "ativo", "em", "por")}} for k, m in A["motoristas"].items()],
                       key=lambda m: (not m.get("ativo", True), m["nome"]))
-        return {"motoristas": mots, "placas": placas, "app_url": "/motorista/",
+        return {"motoristas": mots, "placas": placas, "app_url": "/motorista/", "tentativas_login": LOGIN_LOG[:20],
+                "senha_inicial": SENHA_INICIAL if rk_nivel(request, "motoristas") >= 3 else "",
                 "cfg": {**A["cfg"], "raio_chegada_m": raio_chegada(), "km_laranja": km_faixas()[0], "km_vermelho": km_faixas()[1], "cliente_mapa": app_cfg()["cfg"].get("cliente_mapa", True)},
                 "pode_editar": rk_nivel(request, "motoristas") >= 3}
 

@@ -357,6 +357,14 @@ def teste():
     ok(TestClient(app).get(f"/api/entrega/{tok}").json()["mapa"] is None, "regra desligada: sem mapa")
     pq.put("/api/routerking/cfg", json={"cliente_mapa": True})
 
+    print("Tentativas de login aparecem em Configurações (com o motivo)")
+    TestClient(app).post("/api/motorista/login", json={"placa": "ABC1D23", "senha": "errada!!"})
+    TestClient(app).post("/api/motorista/login", json={"placa": "QQQ0Q00", "senha": M.SENHA_INICIAL})
+    tl = pq.get("/api/routerking/motoristas").json()
+    ok(tl["tentativas_login"][0]["placa"] == "QQQ0Q00" and "sem carga" in tl["tentativas_login"][0]["motivo"], "placa desconhecida: motivo claro")
+    ok("senha própria" in tl["tentativas_login"][1]["motivo"], "senha errada: motivo claro")
+    ok(tl["senha_inicial"] == M.SENHA_INICIAL and M.DURACAO_SESSAO == 30 * 86400, "senha inicial visível para quem edita; login dura 30 dias")
+
     print(f"\n{OK} verificações OK")
 
 
