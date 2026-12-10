@@ -847,6 +847,35 @@ html.rk .rk-chat{flex:1 1 auto;min-height:330px;padding:8px 10px}
 .rk-chat .wa-chamar{flex:none}
 .rk-atalhos{margin:4px 0 0}
 html.rk dialog#dlg.cheia .acts{padding:8px clamp(16px,3vw,40px)}
+/* [v8.22] Ao vivo: 2 cartões por fileira, mapa maior; card escolhido; mini lista de clientes sobre o mapa */
+.rk-corpo{grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr)!important}
+.rk-corpo .rk-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+.rk-lado .rk-mapa{position:relative}
+.rk-lado .rk-mapa #avMapa{height:min(72vh,680px)!important}
+.rk-card.sel{outline:2px solid #6366F1;outline-offset:2px;box-shadow:0 0 0 6px rgba(99,102,241,.15),var(--rk-brilho)!important}
+.rk-card-passo{position:absolute;top:8px;left:50%;transform:translateX(-50%);font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#6366F1;background:rgba(99,102,241,.12);padding:1px 8px;border-radius:999px}
+.rk-mpop{position:absolute;z-index:500;top:12px;left:12px;width:min(340px,calc(100% - 24px));max-height:calc(100% - 24px);display:flex;flex-direction:column;
+  border-radius:18px;background:rgba(15,20,34,.92);backdrop-filter:blur(14px);border:1px solid rgba(165,180,252,.3);box-shadow:0 24px 60px -20px rgba(0,0,0,.7);color:var(--ink);overflow:hidden}
+html.rk[data-theme="light"] .rk-mpop{background:rgba(255,255,255,.95);border-color:rgba(99,102,241,.25)}
+.rk-mpop-cab{display:flex;justify-content:space-between;gap:8px;align-items:flex-start;padding:12px 12px 8px;border-bottom:1px solid var(--rk-borda)}
+.rk-mpop-cab b{font:600 14px "Space Grotesk",sans-serif} .rk-mpop-cab small{display:block;color:var(--ink-3);font-size:11.5px;margin-top:3px}
+.rk-mpop-x{width:30px;height:30px;padding:0!important;border-radius:10px!important;flex:none}
+.rk-mpop-todos{margin:8px 12px 0;padding:6px 10px!important;font-size:12px;border-radius:10px!important}
+.rk-mpop-lista{overflow:auto;padding:6px;display:grid;gap:4px}
+.rk-mpop-lista button{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;text-align:left;padding:7px 8px!important;border-radius:12px!important;
+  background:transparent!important;border:1px solid transparent!important;font-size:13px}
+.rk-mpop-lista button:hover{background:rgba(99,102,241,.10)!important}
+.rk-mpop-lista button.on{background:rgba(99,102,241,.18)!important;border-color:rgba(99,102,241,.55)!important}
+.rk-mpop-lista .sq{width:24px;height:24px;border-radius:8px;display:grid;place-items:center;font:700 11px "Space Grotesk",sans-serif;background:rgba(148,163,184,.16)}
+.rk-mpop-lista .nm{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.rk-mpop-lista .nm small{display:block;font-weight:400;color:var(--ink-3);font-size:11px;overflow:hidden;text-overflow:ellipsis}
+.rk-mpop-lista .pill{font-size:10.5px;padding:1px 7px}
+.rk-mpop-dica{margin:0;padding:6px 12px 10px;font-size:11px;color:var(--ink-3)}
+.rk-pin{--p:#64748B;width:26px;height:26px;border-radius:50% 50% 50% 4px;transform:rotate(-45deg);background:var(--p);border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.4);display:grid;place-items:center}
+.rk-pin{font:700 11px/1 "Space Grotesk",sans-serif;color:#fff}
+.rk-pin span{transform:rotate(45deg)}
+.rk-cam{background:#4F46E5;color:#fff;border:2px solid #fff;border-radius:8px;padding:2px 7px;font:700 11px/1.3 "Space Grotesk",monospace;box-shadow:0 2px 8px rgba(0,0,0,.45);white-space:nowrap}
+@media (max-width:1180px){.rk-corpo .rk-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 </style>
 </head>
 <body>
@@ -2477,7 +2506,8 @@ function gpsRK(g) {
 function cardRK(g) {
   const k = g.cont, feitos = k.entregue + k.retorno + k.parcial, [ft, fc] = faseRK(g), cor = corCarga(g);
   const chat = k.chats_nao_lidos ? `<span class="rk-badge rk-pulse">💬 ${k.chats_nao_lidos}</span>` : k.chats_abertos ? `<span class="rk-badge">💬 ${k.chats_abertos}</span>` : "";
-  return `<button type="button" class="rk-card" data-rkc="${esc(g.numero)}" style="--c:${cor}">
+  const sel = AV.sel && AV.sel.num === g.numero;
+  return `<button type="button" class="rk-card${sel ? " sel" : ""}" data-rkc="${esc(g.numero)}" style="--c:${cor}" title="1 clique: no mapa · 2: lista de clientes · 3: card completo">${sel ? `<span class="rk-card-passo">${AV.sel.passo === 2 ? "lista aberta" : "no mapa"}</span>` : ""}
     <span class="rk-card-top"><span class="rk-placa">${esc(g.placa || "SEM PLACA")}</span><span class="rk-tag" style="--t:${fc}">${ft}</span></span>
     <span class="rk-mot">${esc(g.motorista || "Motorista a definir")}${g.placa_editada ? ' <i title="Placa/motorista ajustados">✎</i>' : ""}</span>
     ${gpsRK(g)}<span class="rk-sub">Carga ${esc(g.numero)} · ${esc(String(g.transportadora || "").replace(/TRANSPORTADORA|TRANSPORTES|LTDA|EIRELI|\bME\b/gi, "").trim() || "—")}${(g.conc || {}).hora ? " · " + esc(g.conc.hora) : ""}</span>
@@ -2520,14 +2550,20 @@ function desenharRK(c, d, silencioso, x) {
       <div class="rk-chips">${[["todas", "Todas"], ["rua", "Na rua"], ["aguardando", "Aguardando"], ["concluidas", "Concluídas"], ["problemas", "Com problema"], ["nochao", "No chão"], ["retorno", "Retorno / parcial"], ["chat", "Com chat"], ["baixa", "Sem baixa ERP"]]
         .map(([k, r]) => `<button type="button" data-avf="${k}" class="${(AV.filtro || "todas") === k ? "on" : ""}">${r} <em>${doGrupo.filter(F[k]).length}</em></button>`).join("")}</div></div>
     <div class="rk-corpo"><div class="rk-grid">${lista.map(cardRK).join("") || `<div class="rk-vazio">Nenhuma carga ${termo ? "com essa busca" : "neste filtro"}. ${d.cargas.length ? "" : "A raspagem do Concierge ainda não trouxe cargas — veja Configurações › 🔌 Raspagem."}</div>`}</div>
-    <aside class="rk-lado"><div class="rk-vidro rk-mapa"><div id="avMapa"></div><p class="cap">Caminhão = última posição do app (com o app aberto). Pontos: onde cada registro foi feito.</p></div>
+    <aside class="rk-lado"><div class="rk-vidro rk-mapa">${miniPopRK(d)}<div id="avMapa"></div><p class="cap"><b id="avMapaInfo"></b> ${AV.sel ? "Número = sequência da entrega · cor = situação (verde entregue, vermelho retorno, cinza pendente)." : "Clique num motorista para ver os pontos de entrega dele. Caminhão = última posição do app."}</p></div>
       <div class="rk-vidro rk-feed"><h3>Últimos registros</h3>${feedAoVivo(d)}</div></aside></div>
   </div>`;
   if (silencioso) window.scrollTo(0, x.scroll);
   c.querySelectorAll("[data-rkg]").forEach(b => b.onclick = () => { AV.grupo = b.dataset.rkg; desenharRK(c, d, false, x); });
   c.querySelectorAll("[data-avf]").forEach(b => b.onclick = () => { AV.filtro = b.dataset.avf; desenharRK(c, d, false, x); });
   c.querySelectorAll("[data-rkf]").forEach(b => b.onclick = () => { AV.filtro = b.dataset.rkf || "todas"; desenharRK(c, d, false, x); });
-  c.querySelectorAll("[data-rkc]").forEach(b => b.onclick = () => abrirCargaRK(b.dataset.rkc));
+  c.querySelectorAll("[data-rkc]").forEach(b => b.onclick = () => cliqueCardRK(b.dataset.rkc, c, d, x));
+  c.querySelectorAll("[data-mpc]").forEach(b => b.onclick = () => {
+    const pv = b.dataset.mpc;
+    if (AV.sel && AV.sel.cli === pv) return abrirCliente(AV.sel.num, pv);   // 2º clique no mesmo cliente: a conversa dele
+    AV.sel.cli = pv; redesenharRK(c, d, x); });
+  const mpx = $("[data-mpx]", c); if (mpx) mpx.onclick = () => { AV.sel.passo = 1; AV.sel.cli = null; redesenharRK(c, d, x); };
+  const mpt = $("[data-mpt]", c); if (mpt) mpt.onclick = () => { AV.sel.cli = null; redesenharRK(c, d, x); };
   const ab = $("#avBusca", c); if (ab) {
     ab.oninput = () => { AV.busca = ab.value; const pos = ab.selectionStart; desenharRK(c, d, true, x); const n = $("#avBusca", c); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (_) {} } };
     if (AV.focoBusca) { ab.focus(); try { ab.setSelectionRange(ab.value.length, ab.value.length); } catch (_) {} }
@@ -2536,6 +2572,31 @@ function desenharRK(c, d, silencioso, x) {
   ligarAV(c);
   contarChats(d);
   mapaAoVivo(d);
+}
+// [v8.22] REGRA DOS CLIQUES NO CARD DO MOTORISTA
+//   1º clique → o mapa mostra o motorista e os pontos de entrega daquela carga
+//   2º clique → mini lista dos clientes (1 clique num cliente: só ele + o motorista no mapa, com o caminho pelas ruas;
+//               2º clique no mesmo cliente: abre a conversa com o motorista sobre aquele cliente)
+//   3º clique → o card completo (como antes)
+function cliqueCardRK(num, c, d, x) {
+  if (!AV.sel || AV.sel.num !== num) AV.sel = { num, passo: 1, cli: null };
+  else if (AV.sel.passo === 1) AV.sel.passo = 2;
+  else { AV.sel.passo = 1; AV.sel.cli = null; redesenharRK(c, d, x); return abrirCargaRK(num); }
+  redesenharRK(c, d, x);
+}
+function redesenharRK(c, d, x) {   // redesenha sem a página pular para o topo
+  const y = scrollY; desenharRK(c, d, true, x); scrollTo(0, y); requestAnimationFrame(() => scrollTo(0, y));
+}
+function miniPopRK(d) {
+  if (!AV.sel || AV.sel.passo !== 2) return "";
+  const g = (d.cargas || []).find(x => x.numero === AV.sel.num); if (!g) return "";
+  const st = p => p.desfecho ? `<span class="pill ${DESF[p.desfecho][1]}">${DESF[p.desfecho][0]}</span>` : p.chegou ? '<span class="pill p-aco">No local</span>' : '<span class="pill p-cinza">Pendente</span>';
+  return `<div class="rk-mpop"><div class="rk-mpop-cab"><div><span class="rk-placa">${esc(g.placa || "—")}</span> <b>${esc(g.motorista || "Motorista a definir")}</b>
+      <small>carga ${esc(g.numero)} · ${g.pedidos.length} cliente(s)</small></div><button type="button" class="rk-mpop-x" data-mpx title="Fechar a lista">✕</button></div>
+    ${AV.sel.cli ? '<button type="button" class="rk-mpop-todos" data-mpt>↩ ver todos os pontos da carga</button>' : ""}
+    <div class="rk-mpop-lista">${g.pedidos.map(p => `<button type="button" class="${AV.sel.cli === p.pv ? "on" : ""}" data-mpc="${esc(p.pv)}" title="${AV.sel.cli === p.pv ? "Clique de novo para abrir a conversa" : "Mostrar só este cliente no mapa"}">
+      <span class="sq">${esc(String(p.seq || "").replace(/^0+/, "") || "·")}</span><span class="nm">${esc(p.nome)}<small>${esc([p.bairro, p.cidade].filter(Boolean).join(" · "))}${p.destino ? "" : " · sem ponto no mapa"}</small></span>${st(p)}</button>`).join("")}</div>
+    <p class="rk-mpop-dica">1 clique: mostra no mapa · de novo no mesmo: abre a conversa</p></div>`;
 }
 function abrirCargaRK(num, silencioso) {
   const g = (AV.ultimo || { cargas: [] }).cargas.find(x => x.numero === num);
@@ -2764,6 +2825,40 @@ function pedirTextoInline(el) {   // nota opcional para encerrar, sem trocar o d
   const v = prompt("Encerrar o atendimento. Observação (opcional):", "");
   return Promise.resolve(v == null ? null : v.trim());
 }
+// [v8.22] mapa com foco: a carga escolhida (motorista + pontos numerados) ou só um cliente (motorista + o ponto + caminho pelas ruas)
+const corPt = p => p.desfecho === "entregue" ? "#16A34A" : p.desfecho === "parcial" ? "#D97706" : p.desfecho ? "#DC2626" : p.chegou ? "#2563EB" : "#64748B";
+async function rotaRuasAV(de, para) {
+  const k = [de[0].toFixed(3), de[1].toFixed(3), para[0].toFixed(4), para[1].toFixed(4)].join(",");
+  AV.rotas = AV.rotas || {};
+  if (k in AV.rotas) return AV.rotas[k];
+  try {
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 8000);
+    const r = await fetch(`https://router.project-osrm.org/route/v1/driving/${de[1]},${de[0]};${para[1]},${para[0]}?overview=full&geometries=geojson`, { signal: ctl.signal });
+    clearTimeout(to);
+    const j = await r.json(), rt = j && j.code === "Ok" && j.routes && j.routes[0];
+    AV.rotas[k] = rt ? { pts: rt.geometry.coordinates.map(c => [c[1], c[0]]), km: rt.distance / 1000, min: Math.round(rt.duration / 60) } : null;
+  } catch (_) { AV.rotas[k] = null; }
+  return AV.rotas[k];
+}
+async function mapaFocoRK(g) {
+  const pts = [], alvo = AV.sel.cli ? g.pedidos.filter(p => p.pv === AV.sel.cli) : g.pedidos;
+  alvo.forEach(p => { const q = p.destino || (p.lat != null ? { lat: p.lat, lng: p.lng } : null); if (!q) return;
+    const ic = L.divIcon({ className: "", iconSize: null, html: `<div class="rk-pin" style="--p:${corPt(p)}"><span>${esc(String(p.seq || "").replace(/^0+/, "") || "•")}</span></div>` });
+    L.marker([q.lat, q.lng], { icon: ic }).bindTooltip(`${p.nome}${p.bairro ? " · " + p.bairro : ""} — ${(DESF[p.desfecho] || ["Pendente"])[0]}`).addTo(AV.camadas); pts.push([q.lat, q.lng]); });
+  let cam = null;
+  if (g.pos) { cam = [g.pos.lat, g.pos.lng];
+    const ic = L.divIcon({ className: "", iconSize: null, html: `<div class="rk-cam">🚚 ${esc(g.placa)}</div>` });
+    L.marker(cam, { icon: ic, zIndexOffset: 900 }).bindTooltip(`${g.motorista || "Motorista"} · ${g.pos.ha_seg != null ? haQuanto(g.pos.ha_seg) : hora(g.pos.em)}`).addTo(AV.camadas); pts.push(cam); }
+  const info = $("#avMapaInfo");
+  if (info) info.textContent = !pts.length ? "Esta carga ainda não tem pontos no mapa (endereços sendo localizados)." : !cam ? "O motorista ainda não mandou posição pelo app." : "";
+  if (pts.length) AV.mapa.fitBounds(pts, { padding: [40, 40], maxZoom: 15 });
+  setTimeout(() => AV.mapa && AV.mapa.invalidateSize(), 50);
+  if (AV.sel.cli && cam && pts.length > 1) {   // só um cliente: caminho pelas ruas até ele
+    const rt = await rotaRuasAV(cam, pts[0]);
+    if (rt && AV.sel && AV.sel.cli) { L.polyline(rt.pts, { color: "#2563EB", weight: 5, opacity: .85 }).addTo(AV.camadas);
+      if (info) info.textContent = `pelas ruas: ${rt.km.toFixed(1).replace(".", ",")} km · cerca de ${rt.min} min`; }
+  }
+}
 async function mapaAoVivo(d) {
   const el = $("#avMapa"); if (!el) return;
   try { await carregarLeaflet(); } catch (_) { el.innerHTML = '<p class="cap" style="padding:12px">Não consegui carregar o mapa (sem internet para o OpenStreetMap).</p>'; return; }
@@ -2775,6 +2870,7 @@ async function mapaAoVivo(d) {
     AV.camadas = L.layerGroup().addTo(AV.mapa); AV.enquadrado = false;
   }
   AV.camadas.clearLayers();
+  if (RK && AV.sel) { const g = d.cargas.find(x => x.numero === AV.sel.num); if (g) return mapaFocoRK(g); AV.sel = null; }
   const cores = ["#C98A0B", "#2B63B0", "#6B46A8", "#2F7D4F", "#B83232", "#2E4A7A"], pts = [];
   d.cargas.forEach((g, i) => {
     const cor = cores[i % cores.length];

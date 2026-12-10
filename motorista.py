@@ -1458,6 +1458,8 @@ def _lista_ao_vivo(dia: str, com_palavra: bool, geral: bool = False) -> list:
             if (dia == qld.hoje() and ativa) or do_dia:
                 if garantir_palavras(c) | garantir_links(c):
                     rk_gravar(c)
+                if c.get("fonte") == "concierge" and any(p.get("endereco") for p in c.get("pedidos") or []):
+                    pedir_geo(c)   # [v8.22] endereço completo do Concierge → ponto de entrega no mapa (em segundo plano, 1/s)
                 cs.append(c)
         return [_carga_viva(c, com_palavra) for c in sorted(cs, key=lambda x: (x.get("data_iso") or "", x.get("numero") or ""))]
 
