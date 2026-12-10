@@ -551,7 +551,7 @@ def rota_portal_listar(request: Request, status: str = "abertas", busca: str = "
 #    e ajusta a PLACA e o NOME DO MOTORISTA de cada carga. O desfecho vem do app do motorista (o PQI corrige).
 def _entregas_da_transp(s: dict) -> list:
     import motorista as mtr
-    import raspagem as rsp
+    import raspagem as rsp  # noqa: F811
     desde = rsp.dia_util_anterior(hoje())
     out = []
     for c in mtr.rk_todas():
@@ -561,13 +561,17 @@ def _entregas_da_transp(s: dict) -> list:
         evs = r.get("pedidos") or {}
         peds = []
         for p in c.get("pedidos") or []:
-            ev = evs.get(qld.num_chave(p.get("pv"))) or {}
+            ev = dict(evs.get(qld.num_chave(p.get("pv"))) or {})
+            if not ev.get("desfecho"):   # [v8.10] sem registro do app: o andamento lido do SimpliRoute (só leitura)
+                v = rsp.visita_do_pedido(c, p)
+                if v and v["desfecho"]:
+                    ev.update(desfecho=v["desfecho"], motivo=v["motivo"], em=v["em"])
             peds.append({"seq": p.get("seq"), "pv": p.get("pv"), "nf": p.get("nf"), "nome": p.get("nome"), "bairro": p.get("bairro"),
                          "cidade": p.get("cidade"), "desfecho": ev.get("desfecho") or "", "motivo": ev.get("motivo") or "", "em": ev.get("em") or ""})
         out.append({"numero": c["numero"], "data_iso": c.get("data_iso"), "data_entrega": c.get("data_entrega") or rsp.dia_util_seguinte(c.get("data_iso") or hoje()),
                     "placa": c.get("placa") or "", "motorista": (r.get("saida") or {}).get("nome") or c.get("motorista") or "",
                     "conc": c.get("conc") or {}, "saida": (r.get("saida") or {}).get("em") or "", "chegada": (r.get("chegada") or {}).get("em") or "",
-                    "pedidos": peds})
+                    "placa_conferir": bool(c.get("placa_conferir")), "pedidos": peds})
     return sorted(out, key=lambda x: (x["data_entrega"], x["placa"], x["numero"]))
 
 
@@ -595,7 +599,18 @@ def rota_portal_placa(numero: str, payload: PlacaTransp, request: Request):
     if transp_de(c.get("transportadora")) != s["usuario"]:
         raise HTTPException(404, "Carga não encontrada.")
     return mtr.trocar_placa_rk(numero, payload.placa, payload.motorista, payload.motivo or "",
-                               {"por": f"{s['nome']} (transportadora)", "email": f"transp:{s['usuario']}"})
+                               {"por": f"{s['nome']} (transportadora)", "email": f"transp:{s['usuario']}"}, conferir_nova=True)
+
+
+@portal_api.get("/placas")
+def rota_portal_placas(request: Request):
+    """[v8.10] Placas cadastradas (para escolher ao trocar): as da própria transportadora primeiro."""
+    import motorista as mtr
+    s = sessao(request)
+    with mtr.TRAVA:
+        out = [{"placa": pl, "motorista": v.get("motorista") or "", "minha": transp_de(v.get("transportadora")) == s["usuario"]}
+               for pl, v in mtr.placas_conhecidas().items() if len(pl) >= 5]
+    return {"placas": sorted(out, key=lambda x: (not x["minha"], x["placa"]))}
 
 
 @portal_api.post("/ocorrencias/{oid}/ciente")

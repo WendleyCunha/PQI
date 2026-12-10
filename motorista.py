@@ -1305,16 +1305,35 @@ def _ev_pub(c: dict, p: dict, com_palavra: bool) -> dict:
     return out
 
 
+def com_simpli(c: dict, peds: list) -> int:
+    """[v8.10] Pedido SEM registro do app/PQI ganha o andamento lido do SimpliRoute (só leitura; o app manda).
+    Devolve quantos pedidos já têm desfecho vindo do SimpliRoute."""
+    n = 0
+    for pp, p in zip(peds, c.get("pedidos") or []):
+        if pp.get("desfecho"):
+            continue
+        v = rsp.visita_do_pedido(c, p)
+        if not v:
+            continue
+        pp["simpli"] = {"status": v["status"], "cod_cliente": v["cod_cliente"], "endereco": v["endereco"], "cep": v["cep"]}
+        if v["desfecho"]:
+            pp.update(desfecho=v["desfecho"], fonte="simpli", em=v["em"], por="SimpliRoute", motivo=v["motivo"])
+            n += 1
+    return n
+
+
 def _carga_viva(c: dict, com_palavra: bool) -> dict:
     r = rua(c)
     pos_pub = posicao_atual(c)   # [v6.6] GPS → rede → estimada pelo último cliente atendido
     peds = [{**_ev_pub(c, p, com_palavra), **_distancia_pedido(c, p, pos_pub)} for p in c.get("pedidos") or []]
+    simpli = com_simpli(c, peds)
     mot = (r.get("saida") or {}).get("nome") or c.get("motorista") or ""
     mid = (r.get("saida") or {}).get("mid")
-    fase = "chegou" if r.get("chegada") else ("rua" if r.get("saida") else "aguardando")
+    fase = "chegou" if r.get("chegada") else ("rua" if r.get("saida") or simpli else "aguardando")
     return {"numero": c["numero"], "data_iso": c.get("data_iso"), "placa": c.get("placa"), "transportadora": c.get("transportadora"),
             "fonte": c.get("fonte") or "mapa", "conc": c.get("conc") or None, "data_entrega": c.get("data_entrega") or "",
             "placa_editada": bool(c.get("placa_editada")), "placa_concierge": c.get("placa_concierge") or "",
+            "placa_conferir": c.get("placa_conferir") or None,
             "motorista": mot, "palavra_ligada": palavra_ligada(mid) if mid else None, "status": c.get("status"), "fase": fase,
             "saida": r.get("saida"), "chegada": r.get("chegada"), "pos": pos_pub, "sinal": sinal_pub(c.get("placa")) if r.get("saida") and not r.get("chegada") else None,
             "trilha": [t[:3] for t in r.get("trilha") or []], "pedidos": peds,
@@ -1322,7 +1341,8 @@ def _carga_viva(c: dict, com_palavra: bool) -> dict:
                      "retorno": sum(1 for p in peds if p["desfecho"] == "retorno"), "parcial": sum(1 for p in peds if p["desfecho"] == "parcial"),
                      "pendente": sum(1 for p in peds if not p["desfecho"]),
                      "chegou": sum(1 for p in peds if not p["desfecho"] and p.get("chegou")),
-                     "sem_baixa_erp": sum(1 for p in peds if p["desfecho"] in ("entregue", "parcial") and not p["baixa_erp"]),
+                     "sem_baixa_erp": sum(1 for p in peds if p["desfecho"] in ("entregue", "parcial") and not p["baixa_erp"] and p.get("fonte") != "simpli"),
+                     "simpli": simpli,
                      "liberacoes": sum(1 for p in peds if (p["liberacao"] or {}).get("status") == "pendente"),
                      "pecas_esperadas": sum(p["retorno_esperado"] for p in peds), "pecas_recebidas": sum(p["retorno_recebido"] for p in peds),
                      "chats_abertos": sum(1 for p in peds if p["chat"]["aberto"]), "chats_nao_lidos": sum(p["chat"]["nao_lidas"] for p in peds)}}
@@ -1574,7 +1594,26 @@ def _dados_cliente(c: dict, p: dict) -> dict:
             "saida": r.get("saida"), "chegada": r.get("chegada"), "trocas_placa": c.get("trocas_placa") or [],
             "corrigidos": (r["pedidos"].get(k) or {}).get("corrigidos") or [],
             "retorno_itens": [x for x in (c.get("retorno") or {}).get("itens") or [] if chave_pv(x.get("pv")) == k],
-            "historico": [h for h in c.get("historico") or [] if str(p.get("pv")) in str(h.get("det") or "") or k in str(h.get("det") or "")]}
+            "historico": [h for h in c.get("historico") or [] if str(p.get("pv")) in str(h.get("det") or "") or k in str(h.get("det") or "")],
+            **_completar_simpli(c, p)}
+
+
+def _completar_simpli(c: dict, p: dict) -> dict:
+    """[v8.10] Carga do Concierge não traz rua/número/CEP nem código do cliente: o SimpliRoute traz (só leitura)."""
+    if p.get("endereco"):
+        return {}
+    v = rsp.visita_do_pedido(c, p)
+    if not v:
+        return {}
+    out = {"endereco": v["endereco"], "cep": v["cep"], "simpli": {"status": v["status"], "em": v["em"], "motivo": v["motivo"]}}
+    if not p.get("cliente"):
+        out["cliente"] = v["cod_cliente"]
+    if v["bairro"] and not p.get("bairro"):
+        out["bairro"] = v["bairro"]
+    ev = _ev_pub(c, p, True)
+    if not ev.get("desfecho") and v["desfecho"]:
+        out["evento"] = {**ev, "desfecho": v["desfecho"], "fonte": "simpli", "em": v["em"], "por": "SimpliRoute", "motivo": v["motivo"]}
+    return out
 
 
 @painel_api.get("/cargas/{numero}/pedido/{pv}")
@@ -1727,9 +1766,38 @@ def ligar_motorista_placa(nome: str, pl: str, por: str) -> None:
     app_salvar()
 
 
-def trocar_placa_rk(numero: str, placa: str, motorista: str, motivo: str, q: dict) -> dict:
-    """Placa e motorista da carga — vale para a carga do Concierge e para a da Qualidade."""
+def trocar_placa_rk(numero: str, placa: str, motorista: str, motivo: str, q: dict, conferir_nova: bool = False) -> dict:
+    """Placa e motorista da carga — vale para a carga do Concierge e para a da Qualidade.
+    [v8.10] conferir_nova (portal da transportadora): placa que não está no cadastro é aceita e fica para CONFERÊNCIA no PQI."""
     pl = norm_placa(placa)
+    with TRAVA:
+        nova = conferir_nova and len(pl) >= 5 and pl not in placas_conhecidas()
+        r = _trocar_placa_rk(numero, pl, motorista, motivo, q)
+        c = rk_carga(numero)
+        if nova:
+            c["placa_conferir"] = {"placa": pl, "motorista": r.get("motorista") or motorista, "por": q["por"], "em": agora()}
+        else:
+            c.pop("placa_conferir", None)
+        rk_gravar(c)
+        return {**r, "conferir": bool(nova)}
+
+
+@painel_api.put("/cargas/{numero}/placa/conferida")
+def rota_placa_conferida(numero: str, request: Request):
+    """[v8.10] O PQI confere a placa nova que a transportadora digitou (fica no cadastro de placas do app)."""
+    rk_exigir(request, ["aovivo", "motoristas"], 2, "Conferir placa")
+    q = qld.quem(request)
+    with TRAVA:
+        c = rk_carga(numero)
+        pc = c.pop("placa_conferir", None)
+        if not pc:
+            raise HTTPException(409, "Não há placa para conferir nesta carga.")
+        qld.hist(c, q, "placa conferida", f"{pc.get('placa')} ({pc.get('motorista') or 'sem motorista'}) informada por {pc.get('por')}")
+        rk_gravar(c)
+        return {"ok": True, "placa": pc.get("placa")}
+
+
+def _trocar_placa_rk(numero: str, pl: str, motorista: str, motivo: str, q: dict) -> dict:
     with TRAVA:
         c = rk_carga(numero)
         if c.get("fonte") != "concierge":

@@ -18,6 +18,26 @@
   --vidro:linear-gradient(145deg,rgba(23,29,47,.84),rgba(12,16,28,.8)); --neon:linear-gradient(135deg,#22D3EE,#818CF8 60%,#C084FC);
   --ouro:linear-gradient(135deg,#F5D06F,#E8B33D 55%,#C98A0B); color-scheme:dark;
 }
+:root[data-theme="light"]{
+  --paper:#EEF1F8; --sheet:rgba(255,255,255,.92); --ink:#111827; --ink-2:#374151; --ink-3:#6B7280; --rule:rgba(15,23,42,.12); --rule-2:rgba(15,23,42,.07);
+  --steel:#4F46E5; --steel-soft:rgba(79,70,229,.10); --amber:#B45309; --amber-soft:rgba(245,158,11,.14); --ok:#047857; --ok-soft:rgba(16,185,129,.13);
+  --bad:#BE123C; --bad-soft:rgba(244,63,94,.12); --roxo:#6D28D9; --roxo-soft:rgba(139,92,246,.12);
+  --vidro:linear-gradient(145deg,rgba(255,255,255,.95),rgba(248,250,255,.9)); color-scheme:light;
+}
+:root[data-theme="light"] body{background-image:radial-gradient(1000px 560px at 0% -10%,rgba(129,140,248,.20),transparent 60%),radial-gradient(800px 500px at 100% 0%,rgba(34,211,238,.14),transparent 60%)}
+:root[data-theme="light"] .bar{background:rgba(238,241,248,.8)}
+:root[data-theme="light"] .card,:root[data-theme="light"] .carga,:root[data-theme="light"] .kpi,:root[data-theme="light"] .oc{box-shadow:0 14px 34px -24px rgba(15,23,42,.35)}
+:root[data-theme="light"] .abas button.on,:root[data-theme="light"] button.pri{color:#fff}
+:root[data-theme="light"] dialog{background:linear-gradient(160deg,#fff,#F5F7FF)}
+:root[data-theme="light"] #toast{background:#111827}
+:root[data-theme="light"] .kpi b{filter:brightness(.8) saturate(1.2)}
+.lista-placas{position:absolute;left:0;right:0;top:100%;margin-top:4px;z-index:5;max-height:260px;overflow:auto;border-radius:14px;border:1px solid var(--rule);
+  background:var(--paper);box-shadow:0 24px 50px -20px #000;display:none}
+.lista-placas.aberta{display:block}
+.lista-placas button{display:flex;width:100%;justify-content:space-between;gap:10px;border:0;border-bottom:1px solid var(--rule-2);border-radius:0;background:none;text-align:left;padding:9px 12px;font-weight:500}
+.lista-placas button:hover,.lista-placas button.sel{background:rgba(129,140,248,.16)}
+.lista-placas small{color:var(--ink-3)} .lista-placas .sep{padding:6px 12px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+.aviso-placa{font-size:12.5px;color:var(--amber);min-height:1em;margin:0}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--paper);color:var(--ink);font:14.5px/1.5 "Inter",system-ui,Roboto,Arial,sans-serif;min-height:100vh}
 body{background-image:radial-gradient(1000px 560px at 0% -10%,rgba(129,140,248,.22),transparent 60%),radial-gradient(800px 500px at 100% 0%,rgba(34,211,238,.14),transparent 60%);background-attachment:fixed}
@@ -81,11 +101,17 @@ dialog form{display:grid;gap:12px}
 </style>
 </head>
 <body>
-<div class="bar"><span class="brand"><b>RouterKing</b> · Transportadora</span><span id="quem"></span><button type="button" id="sair" hidden>Sair</button></div>
+<div class="bar"><span class="brand"><b>RouterKing</b> · Transportadora</span><span id="quem"></span><button type="button" id="tema" title="Tema claro / escuro">🌓<span class="tema-tx"> Tema</span></button><button type="button" id="sair" hidden>Sair</button></div>
 <main id="root"><p class="cap">Carregando…</p></main>
 <dialog id="dlg"></dialog>
 <div id="toast"></div>
 <script>
+// [v8.10] tema claro/escuro (fica guardado neste aparelho)
+(function () { const r = document.documentElement; let t = null; try { t = localStorage.getItem("transp_tema"); } catch (_) {}
+  if (!t) t = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+  r.dataset.theme = t;
+  document.getElementById("tema").onclick = () => { r.dataset.theme = r.dataset.theme === "light" ? "dark" : "light"; try { localStorage.setItem("transp_tema", r.dataset.theme); } catch (_) {} };
+})();
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const dataBR = iso => iso ? iso.slice(0, 10).split("-").reverse().join("/") : "";
@@ -142,8 +168,9 @@ async function renderEntregas() {
   const vis = doDia.filter(c => !t || [c.numero, c.placa, c.motorista, ...c.pedidos.map(p => `${p.pv} ${p.nome} ${p.nf} ${p.bairro}`)].join(" ").toUpperCase().includes(t));
   const peds = doDia.flatMap(c => c.pedidos), n = k => peds.filter(p => p.desfecho === k).length;
   const prox = d.cargas.map(c => c.data_entrega).filter(x => x > hoje).sort()[0];
-  $("#root").innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">${abas(d.cargas.length)}
-      <div class="abas"><button type="button" data-dia="hoje" class="${F.dia === "hoje" ? "on" : ""}">Entregas de hoje</button><button type="button" data-dia="proxima" class="${F.dia === "proxima" ? "on" : ""}">Próxima saída${prox ? " · " + dataBR(prox) : ""}</button></div></div>
+  const nH = d.cargas.filter(c => grp(c) === "hoje").length, nP = d.cargas.length - nH;
+  $("#root").innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">${abas("")}
+      <div class="abas"><button type="button" data-dia="hoje" class="${F.dia === "hoje" ? "on" : ""}">Entregas de hoje <em>${nH}</em></button><button type="button" data-dia="proxima" class="${F.dia === "proxima" ? "on" : ""}">Próxima saída${prox ? " · " + dataBR(prox) : ""} <em>${nP}</em></button></div></div>
     <div class="kpis"><div class="kpi"><span>Cargas</span><b>${doDia.length}</b></div><div class="kpi ci"><span>Pedidos</span><b>${peds.length}</b></div><div class="kpi ok"><span>Entregues</span><b>${n("entregue")}</b></div>
       <div class="kpi am"><span>Parcial</span><b>${n("parcial")}</b></div><div class="kpi bad"><span>Retorno</span><b>${n("retorno")}</b></div><div class="kpi"><span>Pendentes</span><b>${peds.filter(p => !p.desfecho).length}</b></div></div>
     <div class="card"><h2>Suas entregas</h2><p class="cap">Todas as cargas da ${esc(d.nome)} no Ativo › Cargas do dia. Ajuste a <b>placa e o nome do motorista</b> de cada carga — o motorista entra no app da King com essa placa. Quem registra a entrega é o app; a King confere.</p>
@@ -158,10 +185,11 @@ async function renderEntregas() {
 function cartaoCarga(c) {
   const tot = c.pedidos.length, k = x => c.pedidos.filter(p => p.desfecho === x).length, feitos = tot - c.pedidos.filter(p => !p.desfecho).length;
   const pc = x => tot ? Math.round(100 * x / tot) : 0, st = CST[(c.conc || {}).status] || ["Aguardando", "p-cinza"];
-  const cor = (c.conc || {}).status === "no_chao" ? "#FB7185" : c.chegada ? "#34D399" : c.saida ? "#22D3EE" : "#818CF8";
+  const naRua = c.saida || feitos > 0;
+  const cor = (c.conc || {}).status === "no_chao" && !naRua ? "#FB7185" : c.chegada || (tot && feitos === tot) ? "#34D399" : naRua ? "#22D3EE" : "#818CF8";
   return `<div class="carga${ABERTAS_C.has(c.numero) ? " aberta" : ""}" id="cg-${esc(c.numero)}" style="--c:${cor}">
-    <div class="top"><span class="placa">${esc(c.placa || "SEM PLACA")}</span><span class="pill ${c.chegada ? "p-ok" : c.saida ? "p-azul" : st[1]}">${c.chegada ? "Voltou ao CD" : c.saida ? "Na rua" : st[0]}</span></div>
-    <div class="mot">${esc(c.motorista || "Motorista a definir")}</div>
+    <div class="top"><span class="placa">${esc(c.placa || "SEM PLACA")}</span><span class="pill ${c.chegada || (tot && feitos === tot) ? "p-ok" : naRua ? "p-azul" : st[1]}">${c.chegada ? "Voltou ao CD" : tot && feitos === tot ? "Concluída" : naRua ? "Na rua" : st[0]}</span></div>
+    <div class="mot">${esc(c.motorista || "Motorista a definir")}</div>${c.placa_conferir ? '<p class="aviso-placa">🪪 Placa nova — aguardando conferência da King</p>' : ""}
     <div class="cap">Carga ${esc(c.numero)} · entrega ${dataBR(c.data_entrega)}${(c.conc || {}).hora ? " · " + esc(c.conc.hora) : ""}${(c.conc || {}).motivo ? ` · <b style="color:var(--bad)">${esc(c.conc.motivo)}</b>` : ""}</div>
     <div class="barra"><i style="width:${pc(k("entregue"))}%;background:#34D399"></i><i style="width:${pc(k("parcial"))}%;background:#FBBF24"></i><i style="width:${pc(k("retorno"))}%;background:#FB7185"></i></div>
     <div class="nums"><span>✓ ${k("entregue")}</span><span>↩ ${k("retorno") + k("parcial")}</span><span>◷ ${tot - feitos}</span><b>${pc(feitos)}%</b></div>
@@ -171,15 +199,30 @@ function cartaoCarga(c) {
 function editarPlaca(c) {
   const d = $("#dlg"); d.innerHTML = `<form method="dialog" id="fP"><h2>Placa e motorista · carga ${esc(c.numero)}</h2>
     <p class="cap">O motorista entra no app da King com esta placa (senha inicial no 1º acesso). As entregas pendentes passam para a placa nova; o que já foi registrado fica.</p>
-    <label>Placa<input id="pP" class="mono" value="${esc(c.placa)}" maxlength="10" required style="text-transform:uppercase"></label>
+    <label>Placa <small style="color:var(--ink-3)">— clique para ver as placas cadastradas ou digite uma nova</small><span style="position:relative;display:block"><input id="pP" class="mono" value="${esc(c.placa)}" maxlength="10" required autocomplete="off" style="text-transform:uppercase"><div class="lista-placas" id="pL"></div></span></label>
+    <p class="aviso-placa" id="pAv"></p>
     <label>Nome do motorista<input id="pM" value="${esc(c.motorista)}" maxlength="120" required></label>
     <label>Observação (opcional)<input id="pO" maxlength="300" placeholder="Ex.: troca de veículo"></label>
     <div class="acts"><button type="button" id="pC">Cancelar</button><button class="pri">Salvar</button></div></form>`;
   d.showModal(); $("#pC").onclick = () => d.close();
-  $("#pP").oninput = e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""); };
+  let PL = [];
+  const inp = $("#pP"), lista = $("#pL"), av = $("#pAv");
+  let filtrar = false;   // ao clicar mostra TODAS; ao digitar, filtra
+  const desenhar = () => {
+    const t = filtrar ? inp.value.toUpperCase() : "", v = PL.filter(x => !t || x.placa.includes(t) || (x.motorista || "").toUpperCase().includes(t)).slice(0, 80);
+    const minhas = v.filter(x => x.minha), outras = v.filter(x => !x.minha), it = x => `<button type="button" data-pl="${esc(x.placa)}" data-mo="${esc(x.motorista)}"><b class="mono">${esc(x.placa)}</b><small>${esc(x.motorista || "sem motorista")}</small></button>`;
+    lista.innerHTML = (minhas.length ? `<div class="sep">Suas placas</div>${minhas.map(it).join("")}` : "") + (outras.length ? `<div class="sep">Outras cadastradas</div>${outras.map(it).join("")}` : "")
+      || `<div class="sep">Nenhuma placa cadastrada com “${esc(t)}”</div>`;
+    lista.querySelectorAll("[data-pl]").forEach(b => b.onmousedown = e => { e.preventDefault(); inp.value = b.dataset.pl; if (b.dataset.mo && (!$("#pM").value || $("#pM").value === c.motorista)) $("#pM").value = b.dataset.mo; lista.classList.remove("aberta"); avisar(); });
+  };
+  const avisar = () => { const t = inp.value.trim(); av.textContent = t.length >= 5 && PL.length && !PL.some(x => x.placa === t) ? "🪪 Placa nova: pode salvar — ela vai para conferência da King." : ""; };
+  api("/placas").then(r => { PL = r.placas || []; if (document.activeElement === inp) desenhar(); avisar(); }).catch(() => {});
+  inp.onfocus = inp.onclick = () => { filtrar = false; desenhar(); lista.classList.add("aberta"); };
+  inp.onblur = () => setTimeout(() => lista.classList.remove("aberta"), 120);
+  inp.oninput = e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""); filtrar = true; desenhar(); lista.classList.add("aberta"); avisar(); };
   $("#fP").onsubmit = async e => { e.preventDefault();
     try { const r = await api(`/entregas/${encodeURIComponent(c.numero)}/placa`, { method: "PUT", body: JSON.stringify({ placa: $("#pP").value, motorista: $("#pM").value, motivo: $("#pO").value }) });
-      toast(`Carga ${c.numero}: ${r.placa} · ${r.motorista}.`); d.close(); renderEntregas(); } catch (x) { toast(x.message); } };
+      toast(`Carga ${c.numero}: ${r.placa} · ${r.motorista}.${r.conferir ? " Placa nova enviada para conferência da King." : ""}`); d.close(); renderEntregas(); } catch (x) { toast(x.message); } };
 }
 async function renderOcorrencias() {
   let d;

@@ -351,6 +351,7 @@ def puxar_simpli(dia: Optional[str] = None) -> dict:
     enx = [{"id": v.get("id"), "reference": str(v.get("reference") or ""), "title": str(v.get("title") or ""),
             "status": str(v.get("status") or ""), "checkout_time": v.get("checkout_time") or "", "vehicle": v.get("vehicle"),
             "address": str(v.get("address") or "")[:200], "lat": v.get("latitude"), "lng": v.get("longitude"),
+            "comentario": str(v.get("checkout_comment") or "")[:300],
             "chaves": sorted(_chaves_visita(v))} for v in visitas]
     doc = {"dia": dia, "lida_em": agora(), "visitas": enx}
     _fs_set(COL_SIMPLI, dia, doc)
@@ -365,11 +366,108 @@ def simpli_do_dia(dia: str) -> dict:
     if dia not in MEM["simpli"]:
         MEM["simpli"][dia] = _fs_get(COL_SIMPLI, dia)
     doc = MEM["simpli"][dia] or {}
-    idx = {}
+    cache = MEM.setdefault("simpli_idx", {}).get(dia)
+    if cache and cache["lida_em"] == doc.get("lida_em", ""):
+        return cache
+    idx, por_cli = {}, {}
     for v in doc.get("visitas") or []:
         for k in v.get("chaves") or []:
             idx[k] = v
-    return {"lida_em": doc.get("lida_em", ""), "idx": idx}
+        t = titulo_simpli(v.get("title"))
+        if t["carga"] and t["nome"]:
+            por_cli.setdefault((t["carga"], _chave_nome(t["nome"])), []).append(v)
+    out = {"lida_em": doc.get("lida_em", ""), "idx": idx, "por_cli": por_cli}
+    MEM["simpli_idx"][dia] = out
+    return out
+
+
+# [v8.10] A visita do SimpliRoute vem como "PLACA|CARGA|CÓDIGO DO CLIENTE|NOME" + endereço completo
+#   ("RUA X, 12,03021000,Bairro,Cidade,UF"). Não traz o número do pedido: casa pela CARGA + NOME do cliente.
+#   Só LEITURA: serve para mostrar o andamento enquanto o app do motorista não é usado (o app manda).
+def _nome(x) -> str:
+    import unicodedata
+    t = unicodedata.normalize("NFKD", str(x or "")).encode("ascii", "ignore").decode().upper()
+    return " ".join(re.sub(r"[^A-Z0-9 ]+", " ", t).split())
+
+
+def _chave_nome(n: str) -> str:
+    """O SimpliRoute perde o E de 'AE' (RAFAEL → RAFAL, MORAES → MORAS): compara sem ele."""
+    return _nome(n).replace("AE", "A")
+
+
+def titulo_simpli(t) -> dict:
+    partes = [x.strip() for x in str(t or "").split("|")]
+    if len(partes) < 4:
+        return {"placa": "", "carga": "", "cod": "", "nome": ""}
+    return {"placa": partes[0], "carga": re.sub(r"\D", "", partes[1]).zfill(6) if re.sub(r"\D", "", partes[1]) else "",
+            "cod": partes[2], "nome": _nome("|".join(partes[3:]))}
+
+
+def endereco_simpli(a) -> dict:
+    """'RUA CATUMBI, 1213,03021000,Catumbi,Sao Paulo,SP' → rua, número, CEP, bairro, cidade, UF (o que der)."""
+    a = str(a or "").strip()
+    m = re.search(r"^(.*?),\s*([^,]*?)\s*,\s*(\d{8})\s*,(.*)$", a)
+    if not m:
+        return {"endereco": a, "cep": "", "bairro": "", "cidade": ""}
+    resto = [x.strip() for x in m.group(4).split(",")]
+    cep = m.group(3)
+    return {"endereco": f"{m.group(1).strip()}, {m.group(2).strip()}".strip(", "), "cep": f"{cep[:5]}-{cep[5:]}",
+            "bairro": resto[0] if resto else "", "cidade": "/".join(x for x in resto[1:3] if x)}
+
+
+def _hora_local(x) -> str:
+    """Hora do checkout do SimpliRoute (pode vir em UTC, com Z ou fuso) → hora de Brasília, sem fuso."""
+    t = str(x or "").strip()
+    if not t:
+        return ""
+    try:
+        d = datetime.fromisoformat(t.replace("Z", "+00:00").replace(" ", "T", 1))
+    except ValueError:
+        return t[:19]
+    if d.tzinfo:
+        from datetime import timezone
+        d = d.astimezone(timezone(timedelta(hours=-3))).replace(tzinfo=None)
+    return d.isoformat(timespec="seconds")
+
+
+DESF_SIMPLI = {"completed": "entregue", "failed": "retorno", "partial": "parcial"}
+
+
+def visita_do_pedido(c: dict, p: dict) -> Optional[dict]:
+    """O que o SimpliRoute diz deste cliente na carga (ou None)."""
+    try:
+        dia = c.get("data_entrega") or dia_util_seguinte(c.get("data_iso") or hoje())
+        s = simpli_do_dia(dia)
+    except Exception:
+        return None
+    num = re.sub(r"\D", "", str(c.get("numero") or "")).zfill(6)
+    nome = _chave_nome(p.get("nome") or p.get("cliente"))
+    vs = s["por_cli"].get((num, nome))
+    if not vs and nome:   # nome com letra trocada/abreviado: o mais parecido NA MESMA CARGA, se for claro
+        import difflib
+        cand = sorted(((difflib.SequenceMatcher(None, nome, k[1]).ratio(), k) for k in s["por_cli"] if k[0] == num), reverse=True)
+        if cand and cand[0][0] >= 0.86 and (len(cand) == 1 or cand[0][0] - cand[1][0] >= 0.08):
+            vs = s["por_cli"][cand[0][1]]
+        else:   # nome abreviado de um lado ("JOSE CARDOSO" × "JOSE CARDOSO SILVA"): só se for único na carga
+            pre = [k for _, k in cand if k[1].startswith(nome + " ") or nome.startswith(k[1] + " ")]
+            vs = s["por_cli"][pre[0]] if len(pre) == 1 else None
+    if not vs:
+        return None
+    st = {v.get("status") for v in vs}
+    if st == {"completed"}:
+        desf = "entregue"
+    elif "partial" in st or ("completed" in st and "failed" in st):
+        desf = "parcial"
+    elif st <= {"failed", "canceled"} and "failed" in st:
+        desf = "retorno"
+    else:
+        desf = ""
+    feitas = [v for v in vs if v.get("checkout_time")]
+    ult = max(feitas, key=lambda v: str(v.get("checkout_time"))) if feitas else vs[0]
+    t = titulo_simpli(vs[0].get("title"))
+    return {"desfecho": desf, "status": ",".join(sorted(x for x in st if x)), "em": _hora_local(ult.get("checkout_time")),
+            "motivo": ult.get("comentario") or "", "cod_cliente": t["cod"], "visitas": len(vs),
+            "lat": vs[0].get("lat"), "lng": vs[0].get("lng"), **endereco_simpli(vs[0].get("address"))}
 
 
 # ══════════════════════════════════════════════════════════════════════════
