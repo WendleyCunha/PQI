@@ -2928,7 +2928,7 @@ function abrirConversa(num, pv) { CONV.sel = `${num}|${pv}`; if (secao === "conv
 async function rConversas(c) {
   pararConversas();
   const d = await api(urlConv()); CONV.d = d;
-  c.innerHTML = sec("Conversas com os motoristas", "Motoristas à esquerda, a conversa à direita. Mais de uma pessoa pode entrar na mesma conversa: quem já está tratando aparece em destaque (cor lilás).",
+  c.innerHTML = sec("Conversas com os motoristas", "",
     `<span class="rk-seg rk-seg-p"><button type="button" id="cvGeral" class="${CONV.dia === "geral" ? "on" : ""}" title="Hoje + toda carga com conversa nos últimos ${7} dias">Geral</button></span>
      <input type="date" id="cvData" value="${CONV.dia === "geral" ? "" : CONV.dia}" style="width:auto;padding:5px 8px" title="Só um dia">`,
     `<div class="wa${CONV.sel ? " aberta" : ""}" id="wa"><div class="wa-lado"><div class="wa-busca"><input type="search" id="cvB" value="${esc(CONV.busca)}" placeholder="🔎 Motorista, cliente, PV, placa, carga" aria-label="Buscar conversa">
