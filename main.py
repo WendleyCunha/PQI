@@ -138,7 +138,8 @@ ROTAS_PUBLICAS = {"/", "/healthz", "/_stcore/health", "/favicon.ico", "/ping",  
                   "/api/auth/esqueci", "/api/auth/config-login"}          # [v4.2] Esqueci minha senha
 ROTAS_PUBLICAS_PREFIXO = ("/api/auth/esqueci/",                      # [v4.2] consulta/conclusão do pedido
                           "/api/motorista/",                         # [v5.2] app do motorista: o login é a PLACA (motorista.py)
-                          "/entrega/", "/api/entrega/")              # [v6.6] link de acompanhamento do cliente (o código do link é a chave)
+                          "/entrega/", "/api/entrega/",              # [v6.6] link de acompanhamento do cliente (o código do link é a chave)
+                          "/api/transportadora/")                    # [v8.6] portal da transportadora: login próprio (ocorrencias.py)
 # [v5.2] App do motorista (instalável no Android). Não dá acesso a nada do PQI: tem cookie próprio.
 ROTAS_PUBLICAS |= {"/motorista", "/motorista/", "/motorista/sw.js", "/motorista/manifest.webmanifest",
                    "/motorista/icone-192.png", "/motorista/icone-512.png"}
@@ -147,6 +148,8 @@ ROTAS_PUBLICAS |= {"/motorista", "/motorista/", "/motorista/sw.js", "/motorista/
 ROTAS_PUBLICAS |= {"/pqi-sw.js", "/pqi-app/manifest.webmanifest", "/pqi-app/icone-192.png", "/pqi-app/icone-512.png"}
 ROTAS_PUBLICAS |= {"/qualidade-app/sw.js", "/qualidade-app/manifest.webmanifest",
                    "/qualidade-app/icone-192.png", "/qualidade-app/icone-512.png"}
+# [v8.6] RouterKing · portal da transportadora (login próprio) e a porta única de ocorrências (chave RK_CHAVE_RECEBER)
+ROTAS_PUBLICAS |= {"/transportadora", "/transportadora/", "/api/ocorrencias-receber"}
 ROTAS_SO_ADMIN_PREFIXO = ("/api/admin/",)
 ROTAS_SO_ADMIN = {"/admin", "/api/diag"}
 _CART_GRAVA_LIVRE = ("/api/carteira/interacoes", "/api/carteira/reservas", "/api/carteira/atribuicoes", "/api/carteira/presenca", "/api/carteira/equipe", "/api/carteira/evolucao", "/api/carteira/transferencias")
@@ -3586,6 +3589,10 @@ rtn.ligar(app, usuario_atual=usuario_atual, exigir_aba=_exigir_aba, nivel_aba=_n
 # [v5.2] APP DO MOTORISTA + PAINEL AO VIVO — rotas em motorista.py (app: login pela placa · painel: abas da Qualidade)
 import motorista as mtr
 mtr.ligar(app)
+
+# [v8.6] ROUTERKING · OCORRÊNCIAS (combinados King × transportadora) + portal /transportadora — rotas em ocorrencias.py
+import ocorrencias as oco
+oco.ligar(app)
 
 # [v5.1] PONTO — rotas em ponto.py (mesmo login e permissão por aba)
 import ponto as pto
