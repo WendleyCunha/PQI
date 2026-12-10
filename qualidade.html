@@ -776,6 +776,11 @@ html.rk .wa-chamar{background:transparent;border-top:1px solid var(--rk-borda)}
 .rk-emos button{width:36px;height:36px;padding:0!important;border:0!important;background:none!important;font-size:20px;border-radius:10px!important}
 .rk-emos button:hover{background:rgba(148,163,184,.16)!important}
 html.rk .wa-lista,html.rk .wa-msgs{overscroll-behavior:contain}
+/* [v8.13] correção → pendência da transportadora (opcional) */
+.rk-pend-sw{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:14px;border:1px dashed rgba(251,191,36,.55);background:rgba(251,191,36,.06);cursor:pointer;margin-top:6px}
+.rk-pend-sw input{width:20px;height:20px;flex:none;margin-top:2px;accent-color:#F59E0B}
+.rk-pend-sw small{display:block;color:var(--ink-3);font-size:12.5px;margin-top:2px}
+.rk-pend{display:grid;gap:8px;padding:10px 0 0}
 </style>
 </head>
 <body>
@@ -2471,12 +2476,21 @@ function corrigirEntrega(num, pv, atual) {
     <div class="rk-opcoes">${O.map(([k, r, cor]) => `<label style="--c:${cor}"><input type="radio" name="rkD" value="${k}" ${k === (atual || "pendente") ? "checked" : ""}><span>${r}</span></label>`).join("")}</div>
     <label class="f">Motivo <span class="muted">(obrigatório para retorno e parcial)</span><input id="rkM" maxlength="200" list="rkML"><datalist id="rkML">${(AV.ultimo?.motivos || []).map(m => `<option value="${esc(m)}">`).join("")}</datalist></label>
     <label class="f">Observação<textarea id="rkO" maxlength="500"></textarea></label>
+    <label class="rk-pend-sw"><input type="checkbox" id="rkP"> <span><b>📌 Gerar pendência para a transportadora</b><small>Aparece no portal da transportadora para ela dar ciente e cumprir. Se não marcar, a correção fica só no PQI.</small></span></label>
+    <div class="rk-pend" id="rkPd" hidden>
+      <label class="f">Tipo<select id="rkPt">${[["baixa_errada", "Baixa errada no app"], ["reentrega", "Reentrega combinada"], ["descumprimento", "Descumprimento"], ["info_cliente", "Recado do cliente"], ["outro", "Outro"]].map(([k, t]) => `<option value="${k}"${k === "baixa_errada" ? " selected" : ""}>${t}</option>`).join("")}</select></label>
+      <label class="f">O que a transportadora precisa fazer<textarea id="rkPc" maxlength="1000" placeholder="Ex.: o motorista registrou entregue, mas o cliente não recebeu. Reentregar e registrar no app."></textarea></label>
+      <label class="f" style="max-width:220px">Prazo / data combinada <span class="muted">(opcional)</span><input type="date" id="rkPdt"></label>
+    </div>
     <div class="acts"><button type="button" id="rkC">Cancelar</button><button type="button" class="primary" id="rkOk">Salvar correção</button></div>`, (el, fechar) => {
     $("#rkC", el).onclick = fechar;
+    $("#rkP", el).onchange = e => { $("#rkPd", el).hidden = !e.target.checked; if (e.target.checked) $("#rkPc", el).focus(); };
+    el.querySelectorAll('input[name="rkD"]').forEach(r => r.onchange = () => { if (r.checked && r.value !== "entregue" && r.value !== "pendente") $("#rkPt", el).value = "reentrega"; });
     $("#rkOk", el).onclick = async () => {
       const desf = (el.querySelector('input[name="rkD"]:checked') || {}).value;
-      try { await put(`${API_RUA}/cargas/${encodeURIComponent(num)}/pedido/${encodeURIComponent(pv)}/desfecho`, { desfecho: desf, motivo: $("#rkM", el).value, obs: $("#rkO", el).value });
-        toast("Entrega corrigida."); fechar(); recarregarAV(); } catch (e) { toast(e.message, true); } };
+      const pend = $("#rkP", el).checked ? { tipo: $("#rkPt", el).value, combinado: $("#rkPc", el).value, data: $("#rkPdt", el).value } : null;
+      try { const r = await put(`${API_RUA}/cargas/${encodeURIComponent(num)}/pedido/${encodeURIComponent(pv)}/desfecho`, { desfecho: desf, motivo: $("#rkM", el).value, obs: $("#rkO", el).value, pendencia: pend });
+        toast(r.pendencia ? "Entrega corrigida e pendência enviada à transportadora." : "Entrega corrigida."); fechar(); recarregarAV(); } catch (e) { toast(e.message, true); } };
   });
 }
 // ═══ [v5.9] HISTÓRICO DE ENTREGAS (RouterKing) — todos os clientes, conversas e o PDF do caso ═══

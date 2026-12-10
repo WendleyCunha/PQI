@@ -165,10 +165,25 @@ def teste():
     ok(pq.put("/api/routerking/cargas/069813/pedido/751892/desfecho", json={"desfecho": "entregue"}).status_code == 403, "só visualizar não corrige")
     USUARIO["abas"]["aovivo"] = 3
 
+    print("Correção pode (ou não) gerar pendência na transportadora")
+    n0 = len(O.ocs())
+    pq.put("/api/routerking/cargas/069813/pedido/753097/desfecho", json={"desfecho": "entregue"})
+    ok(len(O.ocs()) == n0, "correção sem pendência fica só no PQI")
+    ok(pq.put("/api/routerking/cargas/069813/pedido/753097/desfecho", json={"desfecho": "retorno", "motivo": "Ausente", "pendencia": {"tipo": "reentrega"}}).status_code == 400,
+       "pendência sem o que fazer é recusada")
+    r = pq.put("/api/routerking/cargas/069813/pedido/753097/desfecho", json={"desfecho": "retorno", "motivo": "Cliente não recebeu",
+               "pendencia": {"tipo": "baixa_errada", "combinado": "Reentregar amanhã e registrar no app", "data": "2030-01-02"}}).json()
+    oc = O.ocs().get(r["pendencia"])
+    ok(oc and oc["transportadora"] == "itiban" and oc["pedido"] == "753097" and oc["tipo"] == "baixa_errada" and oc["data_combinada"] == "2030-01-02",
+       "gera a pendência para a transportadora da carga")
+    ok(M.rua(M.rk_carga("069813"))["pedidos"]["753097"]["pendencia"] == r["pendencia"], "a correção guarda o número da pendência")
+    pq.put("/api/routerking/cargas/069813/pedido/753097/desfecho", json={"desfecho": "pendente"})
+
     print("Portal da transportadora: 100% das entregas + placa e motorista")
     ok(tr.get("/api/transportadora/entregas").status_code == 401, "sem login não vê")
     tr.post("/api/transportadora/login", json={"usuario": "itiban", "senha": O.SENHA_INICIAL})
     tr.post("/api/transportadora/senha", json={"nova": "itiban2026", "repetir": "itiban2026"})
+    ok(any(o["pedido"] == "753097" for o in tr.get("/api/transportadora/ocorrencias?status=todas").json()["ocorrencias"]), "a pendência aparece no portal")
     d = tr.get("/api/transportadora/entregas").json()
     nums = [x["numero"] for x in d["cargas"]]
     ok(nums == ["069813"], "vê só as cargas dela (ontem e hoje)")
