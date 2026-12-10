@@ -1832,6 +1832,7 @@ class DesfechoPQI(BaseModel):
     desfecho: str                 # entregue | retorno | parcial | pendente
     motivo: Optional[str] = ""
     obs: Optional[str] = ""
+    pendencia: Optional[dict] = None   # [v8.13] {tipo, combinado, data} → abre pendência no portal da transportadora
 
 
 @painel_api.put("/cargas/{numero}/pedido/{pv}/desfecho")
@@ -1844,6 +1845,14 @@ def rota_desfecho_pqi(numero: str, pv: str, payload: DesfechoPQI, request: Reque
         raise HTTPException(400, "Escolha entregue, retorno, parcial ou pendente.")
     if novo in ("retorno", "parcial") and not str(payload.motivo or "").strip():
         raise HTTPException(400, "Retorno e parcial pedem o motivo.")
+    pend = payload.pendencia if isinstance(payload.pendencia, dict) else None
+    if pend is not None:
+        import ocorrencias as oco
+        if not str(pend.get("combinado") or "").strip():
+            raise HTTPException(400, "Escreva o que a transportadora precisa fazer na pendência.")
+        transp = oco.transp_de(rk_carga(numero).get("transportadora"))
+        if not transp:
+            raise HTTPException(400, "Esta carga não tem transportadora com acesso ao portal — a pendência não tem para quem ir.")
     with TRAVA:
         c = rk_carga(numero)
         p = _ped_da_carga(c, pv)
@@ -1865,7 +1874,28 @@ def rota_desfecho_pqi(numero: str, pv: str, payload: DesfechoPQI, request: Reque
         qld.hist(c, q, "entrega corrigida no PQI", f"PV {p.get('pv')} · {ant['desfecho'] or 'pendente'} → {novo}"
                  + (f" · {payload.motivo}" if payload.motivo else ""))
         rk_gravar(c)
-        return {"ok": True, "pv": p.get("pv"), "desfecho": "" if novo == "pendente" else novo}
+        carga_info = {"carga": c["numero"], "transportadora": transp if pend is not None else "", "placa": c.get("placa"),
+                      "motorista": (rua(c).get("saida") or {}).get("nome") or c.get("motorista") or "",
+                      "pedido": p.get("pv"), "cliente": p.get("nome"), "telefone": p.get("telefone"), "bairro": p.get("bairro")}
+    oc = None
+    if pend is not None:   # [v8.13] a correção pode (ou não) virar pendência no portal da transportadora — fora da trava das cargas
+        import ocorrencias as oco
+        with oco.TRAVA:
+            de_para = f"{ant['desfecho'] or 'sem registro'} → {novo}"
+            oc = oco.nova({**carga_info, "tipo": pend.get("tipo") if pend.get("tipo") in oco.TIPOS else "baixa_errada",
+                           "combinado": str(pend.get("combinado") or "").strip(), "data_combinada": pend.get("data") or "",
+                           "origem": "solto", "chave": f"corr:{numero}:{p.get('pv')}:{agora()}"}, "king", q["por"])
+            oco.hist(oc, "king", q["por"], "Gerada na correção da entrega", f"PV {p.get('pv')} · {de_para}"
+                     + (f" · {payload.motivo}" if payload.motivo else ""))
+            oco.gravar(oc)
+        with TRAVA:
+            c = rk_carga(numero)
+            ev = rua(c)["pedidos"].setdefault(k, {})
+            if ev.get("corrigidos"):
+                ev["corrigidos"][-1]["pendencia"] = oc["id"]
+            ev["pendencia"] = oc["id"]
+            rk_gravar(c)
+    return {"ok": True, "pv": p.get("pv"), "desfecho": "" if novo == "pendente" else novo, "pendencia": oc["id"] if oc else ""}
 
 
 class Decisao(BaseModel):
