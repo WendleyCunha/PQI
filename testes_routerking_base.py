@@ -299,6 +299,33 @@ def teste():
     ok(next(x for x in pq.get("/api/routerking/ao-vivo").json()["cargas"] if x["numero"] == "069950")["motorista"] == "Nilton Manoel",
        "cadastrado em Configurações: nome no card")
 
+    print("Tela nova do Concierge (código, endereço e itens) + trava de segurança")
+    h = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "testes_concierge_novo.html"), encoding="utf-8").read()
+    cs = R.ler_programacao(h, hoje)
+    p2 = cs[0]["pedidos"][1]
+    ok(len(cs[0]["pedidos"]) == 2 and p2["cod_cliente"] == "8C2B7I" and p2["cep"] == "18640-000" and p2["endereco"].startswith("ROD CASTELO"),
+       "lê código do cliente, rua e CEP")
+    ok(cs[0]["pedidos"][0]["itens"][1] == {"qtd": 2, "desc": "BOX SUEDE PRETO 079X198X25 INOV"}, "lê os itens")
+    ok(len(O.ler_cargas_html(h, hoje)) == 2, "carga no chão da tela nova vira ocorrência")
+    R.materializar(cs)
+    pk = M.rk_carga("069901")["pedidos"][1]
+    ok(pk["cliente"] == "8C2B7I/99" and pk["entregar"][0]["qtd"] == 1 and pk["endereco"].startswith("ROD"), "vai para o RouterKing (app do motorista)")
+    vazia = [{**cs[0], "pedidos": []}]
+    R.materializar(vazia)
+    ok(len(M.rk_carga("069901")["pedidos"]) == 2, "leitura vazia não apaga os pedidos")
+    try:
+        class Op:
+            def open(self, *a, **k):
+                class Rr:
+                    def geturl(s): return "x"
+                    def read(s): return h.replace('<table', '<tabela').encode()
+                return Rr()
+        R.sessao_concierge = lambda: Op()
+        R.raspar_concierge([hoje])
+        ok(False, "tela mudou")
+    except RuntimeError as e:
+        ok("mudou" in str(e), "tela mudou: raspagem para e mantém os dados")
+
     print(f"\n{OK} verificações OK")
 
 
