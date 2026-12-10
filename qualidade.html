@@ -876,6 +876,9 @@ html.rk[data-theme="light"] .rk-mpop{background:rgba(255,255,255,.95);border-col
 .rk-pin span{transform:rotate(45deg)}
 .rk-cam{background:#4F46E5;color:#fff;border:2px solid #fff;border-radius:8px;padding:2px 7px;font:700 11px/1.3 "Space Grotesk",monospace;box-shadow:0 2px 8px rgba(0,0,0,.45);white-space:nowrap}
 @media (max-width:1180px){.rk-corpo .rk-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+/* [v8.23] mini lista sobre os cartões do lado oposto */
+.rk-corpo .rk-grid{position:relative}
+.rk-grid .rk-mpop{top:0;left:0;width:calc(50% - 5px);max-height:min(70vh,620px);z-index:20}
 </style>
 </head>
 <body>
@@ -2549,8 +2552,8 @@ function desenharRK(c, d, silencioso, x) {
     <div class="rk-ferr"><input type="search" id="avBusca" value="${esc(AV.busca)}" placeholder="🔎  Placa, motorista, carga, pedido, cliente, NF, telefone, bairro…">
       <div class="rk-chips">${[["todas", "Todas"], ["rua", "Na rua"], ["aguardando", "Aguardando"], ["concluidas", "Concluídas"], ["problemas", "Com problema"], ["nochao", "No chão"], ["retorno", "Retorno / parcial"], ["chat", "Com chat"], ["baixa", "Sem baixa ERP"]]
         .map(([k, r]) => `<button type="button" data-avf="${k}" class="${(AV.filtro || "todas") === k ? "on" : ""}">${r} <em>${doGrupo.filter(F[k]).length}</em></button>`).join("")}</div></div>
-    <div class="rk-corpo"><div class="rk-grid">${lista.map(cardRK).join("") || `<div class="rk-vazio">Nenhuma carga ${termo ? "com essa busca" : "neste filtro"}. ${d.cargas.length ? "" : "A raspagem do Concierge ainda não trouxe cargas — veja Configurações › 🔌 Raspagem."}</div>`}</div>
-    <aside class="rk-lado"><div class="rk-vidro rk-mapa">${miniPopRK(d)}<div id="avMapa"></div><p class="cap"><b id="avMapaInfo"></b> ${AV.sel ? "Número = sequência da entrega · cor = situação (verde entregue, vermelho retorno, cinza pendente)." : "Clique num motorista para ver os pontos de entrega dele. Caminhão = última posição do app."}</p></div>
+    <div class="rk-corpo"><div class="rk-grid">${miniPopRK(d)}${lista.map(cardRK).join("") || `<div class="rk-vazio">Nenhuma carga ${termo ? "com essa busca" : "neste filtro"}. ${d.cargas.length ? "" : "A raspagem do Concierge ainda não trouxe cargas — veja Configurações › 🔌 Raspagem."}</div>`}</div>
+    <aside class="rk-lado"><div class="rk-vidro rk-mapa"><div id="avMapa"></div><p class="cap"><b id="avMapaInfo"></b> ${AV.sel ? "Número = sequência da entrega · cor = situação (verde entregue, vermelho retorno, cinza pendente)." : "Clique num motorista para ver os pontos de entrega dele. Caminhão = última posição do app."}</p></div>
       <div class="rk-vidro rk-feed"><h3>Últimos registros</h3>${feedAoVivo(d)}</div></aside></div>
   </div>`;
   if (silencioso) window.scrollTo(0, x.scroll);
@@ -2572,6 +2575,20 @@ function desenharRK(c, d, silencioso, x) {
   ligarAV(c);
   contarChats(d);
   mapaAoVivo(d);
+  posicionarMiniPop(c);
+}
+// [v8.23] a lista de clientes nasce em cima dos cartões do lado OPOSTO ao card clicado (o mapa fica livre)
+function posicionarMiniPop(c) {
+  const pop = $(".rk-mpop", c), grid = $(".rk-grid", c); if (!pop || !grid || !AV.sel) return;
+  const card = grid.querySelector(`[data-rkc="${CSS.escape(AV.sel.num)}"]`); if (!card) return;
+  const larg = grid.clientWidth, meio = larg / 2, gap = 10, col = (larg - gap) / 2;
+  const naEsquerda = card.offsetLeft + card.offsetWidth / 2 < meio;
+  pop.style.width = col + "px";
+  pop.style.left = (naEsquerda ? col + gap : 0) + "px";
+  const barra = ($(".bar") || { getBoundingClientRect: () => ({ bottom: 70 }) }).getBoundingClientRect().bottom + 8;
+  const visivel = barra - grid.getBoundingClientRect().top;   // nunca nasce escondido atrás da barra de abas
+  pop.style.top = Math.max(0, visivel, Math.min(card.offsetTop, grid.scrollHeight - 120)) + "px";
+  pop.classList.toggle("da-esq", !naEsquerda);
 }
 // [v8.22] REGRA DOS CLIQUES NO CARD DO MOTORISTA
 //   1º clique → o mapa mostra o motorista e os pontos de entrega daquela carga
@@ -3271,6 +3288,11 @@ async function rMotoristas(c) {
         <td><span class="pill ${ACESSO[p.acesso][1]}">${ACESSO[p.acesso][0]}</span>${p.bloqueada ? ' <span class="pill p-bad">Bloqueada por tentativas</span>' : ""}</td>
         <td>${p.ultimo_acesso ? horaBR(p.ultimo_acesso) : "—"}</td>
         <td style="white-space:nowrap">${ed ? `<button type="button" class="peq" data-senha="${esc(p.placa)}" title="Definir a senha desta placa">🔑 Senha</button>` : ""}${ed && p.acesso !== "sem" ? ` <button type="button" class="peq warn" data-reset="${esc(p.placa)}">Resetar</button>` : ""}${p.senha_por ? `<span class="sub">senha por ${esc(p.senha_por)} · ${dataBR(p.senha_em)}</span>` : ""}</td></tr>`).join("")}</tbody></table></div>
+    ${d.senha_inicial ? `<p class="cap">🔐 <b>Senha inicial</b> (1º acesso de qualquer placa): <b class="mono">${esc(d.senha_inicial)}</b> — troque em <span class="mono">MOTORISTA_SENHA_INICIAL</span> no Render. O app obriga a trocar no 1º acesso. Login fica salvo no celular por <b>30 dias</b>.</p>` : ""}
+    <h3>Últimas tentativas de login no app <span class="sub" style="display:inline">· desde o último reinício do PQI</span></h3>
+    <div class="tbl-wrap"><table><thead><tr><th>Quando</th><th>Placa</th><th>Resultado</th></tr></thead><tbody>
+      ${(d.tentativas_login || []).map(t => `<tr><td>${horaBR(t.em)}</td><td class="mono"><b>${esc(t.placa)}</b></td><td>${t.ok ? '<span class="pill p-ok">Entrou</span>' : `<span class="pill p-warn">Não entrou</span> ${esc(t.motivo)}`}</td></tr>`).join("")
+        || '<tr><td colspan="3" class="muted" style="text-align:center;padding:12px">Nenhuma tentativa ainda.</td></tr>'}</tbody></table></div>
     <p class="cap"><b>🔑 Senha</b> define a senha da placa (o celular logado sai e entra com a nova; marque se quiser que o motorista troque no 1º acesso). <b>Resetar</b> volta para a senha inicial (troca obrigatória). Os dois tiram o bloqueio por tentativas.</p>
     ${ed ? `<div class="q-form" style="align-items:end;max-width:420px"><label class="f">Tentativas da palavra antes de travar<select id="cfgT">${[3, 4, 5, 6, 8, 10].map(n => `<option ${n === d.cfg.tentativas ? "selected" : ""}>${n}</option>`).join("")}</select></label></div>` : ""}
 `;
