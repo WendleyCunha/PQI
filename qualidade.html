@@ -696,6 +696,20 @@ html.rk[data-theme="light"] .rk-badge{color:#B45309}
 html.rk[data-theme="light"] .rk-fonte{color:#0E7490}
 html.rk[data-theme="light"] .rk-fonte.pqi{color:#B45309}
 html.rk[data-theme="light"] .rk-tile b,html.rk[data-theme="light"] .rk-nums b,html.rk[data-theme="light"] .rk-mini b{filter:saturate(1.2) brightness(.8)}
+/* [v8.11] RouterKing: abas na barra de cima */
+html.rk.rk-topo .bar-in{display:flex;align-items:center;gap:10px;max-width:1680px;margin:0 auto;padding:8px 26px}
+html.rk.rk-topo #who{display:none!important}
+html.rk.rk-topo .bar #menu{position:static;width:auto;flex:1;min-width:0;display:flex;flex-direction:row;align-items:center;gap:6px;overflow-x:auto;
+  padding:5px;border-radius:16px;background:rgba(148,163,184,.07);border:1px solid var(--rk-borda);box-shadow:none;max-height:none;scrollbar-width:none}
+html.rk.rk-topo .bar #menu::-webkit-scrollbar{display:none}
+html.rk.rk-topo .bar .side-btn{width:auto;min-width:0;flex:none;flex-direction:row;gap:8px;padding:8px 14px;border-radius:12px;font-size:13.5px;font-weight:600;white-space:nowrap;position:relative}
+html.rk.rk-topo .bar .side-btn svg{width:17px;height:17px}
+html.rk.rk-topo .bar .side-btn br{display:none}
+html.rk.rk-topo .bar .side-btn .n{position:static;margin-left:2px}
+html.rk.rk-topo .bar .side-sep,html.rk.rk-topo .bar .side-grp{display:none}
+html.rk.rk-topo .shell-item{display:block}
+html.rk.rk-topo .conteudo-item{width:100%}
+@media (max-width:760px){html.rk.rk-topo .bar-in{padding:8px 10px;flex-wrap:wrap}html.rk.rk-topo .bar #menu{order:3;flex-basis:100%}html.rk.rk-topo .bar .side-btn span:not(.n){display:none}}
 </style>
 </head>
 <body>
@@ -931,6 +945,9 @@ const API = "/api/qualidade";
 // [v5.9] a mesma tela serve dois sistemas: Qualidade (/qualidade) e RouterKing (/routerking)
 const MODO = location.pathname.startsWith("/routerking") ? "routerking" : "qualidade";
 const RK = MODO === "routerking";
+// [v8.11] RouterKing: as abas (Ao vivo, Conversas, Transportadora…) ficam na barra de cima, no lugar do nome
+if (RK) { const bi = document.querySelector(".bar-in"), mn = document.getElementById("menu"), who = document.getElementById("who");
+  if (bi && mn && who) { bi.insertBefore(mn, who); who.hidden = true; document.documentElement.classList.add("rk-topo"); mn.setAttribute("aria-label", "Seções do RouterKing"); } }
 const fotoUrl = fid => `${RK ? "/api/routerking" : "/api/qualidade"}/foto/${encodeURIComponent(fid)}`;
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
