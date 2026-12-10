@@ -697,6 +697,7 @@ function criarAba(sistema, chave) {
   iframe.style.display = 'none';
   iframe.onload = () => {
     iframe.dataset.carregado = '1';
+    try { iframe.contentWindow.postMessage({ pqi: 'tema-painel', tema: document.documentElement.getAttribute('data-theme') || 'dark' }, location.origin); } catch (_) {}
     if (chaveAtiva === chave) document.getElementById('iframeLoader').classList.remove('loading');
   };
   iframe.src = sistema.url;
@@ -810,15 +811,22 @@ function renderizarAbas() {
 }
 
 // Alternar Tema Claro / Escuro
-function toggleTheme() {
-  const html = document.documentElement;
-  const currentTheme = html.getAttribute('data-theme');
-  const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
-  html.setAttribute('data-theme', newTheme);
-
-  const themeText = document.getElementById('themeText');
-  themeText.textContent = newTheme === 'dark' ? 'Dark' : 'Light';
+// [v8.9] o tema fica guardado e vai para as abas abertas que seguem o Painel (hoje: RouterKing)
+function avisarTemaAbas(t) {
+  document.querySelectorAll('iframe.app-iframe').forEach(f => { try { f.contentWindow.postMessage({ pqi: 'tema-painel', tema: t }, location.origin); } catch (_) {} });
 }
+function aplicarTema(t) {
+  document.documentElement.setAttribute('data-theme', t);
+  const themeText = document.getElementById('themeText');
+  if (themeText) themeText.textContent = t === 'dark' ? 'Dark' : 'Light';
+}
+function toggleTheme() {
+  const newTheme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+  aplicarTema(newTheme);
+  try { localStorage.setItem('pqi_tema', newTheme); } catch (_) {}
+  avisarTemaAbas(newTheme);
+}
+try { const t = localStorage.getItem('pqi_tema'); if (t === 'light' || t === 'dark') { if (document.getElementById('themeText')) aplicarTema(t); else document.addEventListener('DOMContentLoaded', () => aplicarTema(t)); } } catch (_) {}
 
 // Tela Cheia
 function toggleFullScreen() {
