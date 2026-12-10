@@ -53,6 +53,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Resp
 from pydantic import BaseModel
 
 import qualidade as qld
+import raspagem as rsp
 import seguranca as seg
 
 SENHA_INICIAL = os.environ.get("MOTORISTA_SENHA_INICIAL") or "King@2026"
@@ -102,6 +103,10 @@ def _pagina_rk():
     html = html.replace('data-modulo="qualidade"', 'data-modulo="routerking"', 1)
     html = re.sub(r"<title>.*?</title>", "<title>RouterKing — Entregas · King Star</title>", html, count=1)
     html = html.replace('href="/qualidade-app/manifest.webmanifest"', 'href="/pqi-app/manifest.webmanifest"', 1)
+    # [v8.8] visual próprio do RouterKing (escuro por padrão; a Qualidade não muda) + fontes do DEV
+    html = html.replace('<html lang="pt-BR">', '<html lang="pt-BR" class="rk">', 1)
+    html = html.replace('family=IBM+Plex+Sans+Condensed', 'family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Sans+Condensed', 1)
+    html = html.replace('<meta name="theme-color" content="#2E4A7A">', '<meta name="theme-color" content="#070A12">', 1)
     return Response(html, media_type="text/html", headers={"Cache-Control": "no-cache"})
 
 
@@ -147,6 +152,49 @@ def _fs_set(col: str, doc_id: str, dados: dict) -> None:
 
 
 TRAVA = qld.TRAVA
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# [v8.8] BASE DO ROUTERKING = Ativo › Cargas do dia (raspagem.py) + cargas da Qualidade (Mapa)
+#   rk_todas / rk_carga / rk_gravar: todo o RouterKing lê e grava por aqui. Carga do Concierge mora em rk_cargas;
+#   carga com Mapa importado mora em qld_cargas e manda (é mais completa). Nada do Concierge entra na Qualidade.
+# ══════════════════════════════════════════════════════════════════════════
+def _n(numero) -> str:
+    return str(numero or "").lstrip("0")
+
+
+def rk_todas() -> list:
+    qld._carregar()
+    out = list(qld.CARGAS.values())
+    tem = {_n(c.get("numero")) for c in out}
+    out += [c for c in rsp.cargas_rk().values() if _n(c.get("numero")) not in tem]
+    return out
+
+
+def rk_carga(numero) -> dict:
+    numero = str(numero or "")
+    qld._carregar()
+    if numero in qld.CARGAS:
+        return qld.carga(numero)
+    v = rsp.cargas_rk().get(numero)
+    if v is not None:
+        return v
+    return qld.carga(numero)   # procura no banco da Qualidade (404 se não existir)
+
+
+def rk_gravar(c: dict) -> None:
+    if c.get("fonte") == "concierge":
+        rsp.gravar_carga(c)
+    else:
+        qld.gravar(c)
+
+
+def base_do_dia(c: dict, dia: str) -> bool:
+    """Carga do Concierge: entra o que está na base de ontem/hoje (ou que ainda está na rua sem ter voltado)."""
+    if c.get("fonte") != "concierge":
+        return True
+    r = c.get("rua") or {}
+    return (c.get("data_iso") or "") >= rsp.dia_util_anterior(dia) or bool(r.get("saida") and not r.get("chegada"))
 MODULO_RK = "routerking"   # [v5.9] Ao vivo, Histórico de entregas e Motoristas e app ficam no sistema RouterKing
 
 
@@ -294,7 +342,7 @@ def _geo_trabalhar() -> None:
                 return
             numero, k = GEO_FILA.pop(0)
             try:
-                c = qld.carga(numero)
+                c = rk_carga(numero)
             except Exception:
                 continue
             p = next((x for x in c.get("pedidos") or [] if chave_pv(x.get("pv")) == k), None)
@@ -304,11 +352,11 @@ def _geo_trabalhar() -> None:
         achou = geocodificar(alvo)
         with TRAVA:
             try:
-                c = qld.carga(numero)
+                c = rk_carga(numero)
             except Exception:
                 continue
             rua(c).setdefault("geo", {})[k] = ({**achou, "em": agora()} if achou else {"falhou": True, "em": agora()})
-            qld.gravar(c)
+            rk_gravar(c)
 
 
 def pedir_geo(c: dict) -> None:
@@ -367,6 +415,12 @@ def placas_conhecidas() -> dict:
     out = {pl: {"motorista": (v or {}).get("motorista") or ""} for pl, v in qld.placas().items()}
     for pl in app_cfg()["placas"]:
         out.setdefault(pl, {"motorista": ""})
+    for c in rsp.cargas_rk().values():   # [v8.8] toda placa das cargas do Concierge (ontem/hoje e anteriores)
+        pl = norm_placa(c.get("placa"))
+        if len(pl) >= 5:
+            out.setdefault(pl, {"motorista": c.get("motorista") or "", "transportadora": c.get("transportadora") or ""})
+            if not out[pl].get("transportadora"):
+                out[pl]["transportadora"] = c.get("transportadora") or ""
     for m in app_cfg()["motoristas"].values():   # placa só no cadastro de motoristas do app também entra
         if m.get("ativo", True):
             for pl in m.get("placas") or []:
@@ -480,7 +534,7 @@ def _placa_existe(pl: str) -> bool:
         return True
     qld._carregar()
     limite = (datetime.now() - timedelta(days=15)).strftime("%Y-%m-%d")
-    return any(norm_placa(c.get("placa")) == pl and (c.get("data_iso") or "") >= limite for c in qld.CARGAS.values())
+    return any(norm_placa(c.get("placa")) == pl and (c.get("data_iso") or "") >= limite for c in rk_todas())
 
 
 @api.post("/login")
@@ -573,8 +627,8 @@ def cargas_da_placa(pl: str) -> list:
     qld._carregar()
     limite = (datetime.now() - timedelta(days=DIAS_APP)).strftime("%Y-%m-%d")
     out = []
-    for c in qld.CARGAS.values():
-        if norm_placa(c.get("placa")) != pl or (c.get("data_iso") or "") < limite:
+    for c in rk_todas():
+        if norm_placa(c.get("placa")) != pl or (c.get("data_iso") or "") < limite or not base_do_dia(c, qld.hoje()):
             continue
         r = c.get("rua") or {}
         chegou_hoje = (r.get("chegada") or {}).get("em", "")[:10] == datetime.now().strftime("%Y-%m-%d")
@@ -625,14 +679,14 @@ def rota_cargas(request: Request):
         cs = cargas_da_placa(s["placa"])
         for c in cs:
             if garantir_palavras(c):
-                qld.gravar(c)
+                rk_gravar(c)
             pedir_geo(c)   # [v6.1] coordenadas do endereço, em segundo plano
         return {"placa": s["placa"], "motorista": {"id": s["mid"], "nome": s["nome"]}, "cargas": [carga_app(c, s["mid"]) for c in cs],
                 "servidor": agora()}
 
 
 def _carga_do_motorista(s: dict, numero: str) -> dict:
-    c = qld.carga(numero)
+    c = rk_carga(numero)
     if norm_placa(c.get("placa")) != s["placa"]:
         raise HTTPException(404, "Esta carga não é da sua placa.")
     if c.get("status") not in STATUS_RUA:
@@ -689,7 +743,7 @@ def rota_saida(numero: str, payload: Posicao, request: Request):
             garantir_links(c)
             r["saida"] = {"em": agora(), "mid": s["mid"], "nome": s["nome"], "lat": payload.lat, "lng": payload.lng}
             _hist(c, s, "saiu para entrega (app)", f"{len(c.get('pedidos') or [])} pedido(s)")
-            qld.gravar(c)
+            rk_gravar(c)
         return carga_app(c, s["mid"])
 
 
@@ -734,7 +788,7 @@ def rota_desfecho(numero: str, pv: str, payload: Desfecho, request: Request):
                     ev["tentativas"] = int(ev.get("tentativas") or 0) + 1
                     ev["ultima_tentativa"] = agora()
                     _hist(c, s, "palavra da entrega incorreta", f"PV {p.get('pv')} · {ev['tentativas']}/{maxt}")
-                    qld.gravar(c)
+                    rk_gravar(c)
                     restam = maxt - ev["tentativas"]
                     return {"resultado": "palavra_errada", "restam": restam, "carga": carga_app(c, s["mid"])}
                 else:
@@ -775,7 +829,7 @@ def rota_desfecho(numero: str, pv: str, payload: Desfecho, request: Request):
               + ((" · entregue ao VIZINHO (nº " + str(vz.get("numero") or "") + ")") if vz and payload.desfecho != "retorno" else "")
               + (f" · registrado SEM SINAL às {str(payload.offline_em)[11:16]}" if offline else "")
               + (" · PALAVRA NÃO CONFERIU: frota precisa validar" if validar else ""))
-        qld.gravar(c)
+        rk_gravar(c)
         return {"resultado": "ok", "validar_palavra": bool(validar), "carga": carga_app(c, s["mid"])}
 
 
@@ -833,7 +887,7 @@ def rota_desfazer(numero: str, pv: str, request: Request):
             ev.pop(k, None)
         ev.setdefault("corrigidos", []).append({**ant, "desfeito_em": agora()})
         _hist(c, s, "registro corrigido pelo motorista", f"PV {p.get('pv')} · era {ant['desfecho']}")
-        qld.gravar(c)
+        rk_gravar(c)
         return carga_app(c, s["mid"])
 
 
@@ -871,7 +925,7 @@ def rota_chegou(numero: str, pv: str, payload: Chegou, request: Request):
                         "mid": s["mid"], "nome": s["nome"]}
         det = (f"no endereço ({dist} m)" if conferido else (f"LONGE do endereço ({dist} m)" if dist is not None else "endereço sem coordenada"))
         _hist(c, s, "chegou no cliente", f"PV {p.get('pv')} · {p.get('nome')} · {det}{' · automático' if payload.auto else ''}")
-        qld.gravar(c)
+        rk_gravar(c)
         return {"chegou": ev["chegou"], "carga": carga_app(c, s["mid"])}
 
 
@@ -889,7 +943,7 @@ def rota_pedir_liberacao(numero: str, pv: str, payload: PedidoLib, request: Requ
         ev["liberacao"] = {"status": "pendente", "pedido_em": agora(), "pedido_por": s["nome"], "mid": s["mid"],
                            "motivo": str(payload.motivo or "Cliente não tem a palavra")[:200]}
         _hist(c, s, "pediu liberação sem palavra", f"PV {p.get('pv')} · {ev['liberacao']['motivo']}")
-        qld.gravar(c)
+        rk_gravar(c)
         return carga_app(c, s["mid"])
 
 
@@ -905,7 +959,7 @@ def rota_chegada(numero: str, payload: Posicao, request: Request):
         r["chegada"] = {"em": agora(), "mid": s["mid"], "nome": s["nome"], "lat": payload.lat, "lng": payload.lng}
         voltam = sum(1 for e in r["pedidos"].values() if e.get("desfecho") in ("retorno", "parcial"))
         _hist(c, s, "chegou no CD (app)", f"{voltam} pedido(s) com peça voltando")
-        qld.gravar(c)
+        rk_gravar(c)
         return carga_app(c, s["mid"])
 
 
@@ -932,7 +986,7 @@ def rota_gps(payload: Posicao, request: Request):
                     r["trilha"].append([pos["lat"], pos["lng"], pos["em"][11:16], round(time.time())])
                     r["trilha"] = r["trilha"][-400:]
                     r["gps"] = {k: pos[k] for k in ("lat", "lng", "prec", "em", "fonte")}
-                    qld.gravar(c)
+                    rk_gravar(c)
     return {"ok": True}
 
 
@@ -1099,8 +1153,7 @@ def rota_sinal(payload: Sinal, request: Request):
 def _carga_do_link(token: str):
     if not re.fullmatch(r"[A-Za-z0-9_-]{8,20}", str(token or "")):
         raise HTTPException(404, "Link não encontrado.")
-    qld._carregar()
-    for c in qld.CARGAS.values():
+    for c in rk_todas():
         v = ((c.get("rua") or {}).get("links") or {}).get(token)
         if v:
             if (c.get("data_iso") or "") < (datetime.now() - timedelta(days=LINK_DIAS)).strftime("%Y-%m-%d"):
@@ -1153,7 +1206,7 @@ def rota_entrega(token: str):
     with TRAVA:
         c, peds = _carga_do_link(token)
         if garantir_palavras(c):
-            qld.gravar(c)
+            rk_gravar(c)
         return entrega_pub(c, peds)
 
 
@@ -1193,7 +1246,7 @@ def rota_vizinho(token: str, payload: Vizinho):
         qld.hist(c, q, "cliente cancelou a entrega ao vizinho" if payload.cancelar else "cliente pediu entregar ao vizinho",
                  f"PV {', '.join(str(p.get('pv')) for p in abertos)}" + ("" if payload.cancelar else
                  f" · nº {numero}{' · tel ' + tel if tel else ''} · {'com nome (vira a palavra)' if nome else 'SEM nome: entrega sem palavra'}"))
-        qld.gravar(c)
+        rk_gravar(c)
         return entrega_pub(c, peds)
 
 
@@ -1234,7 +1287,8 @@ def _ev_pub(c: dict, p: dict, com_palavra: bool) -> dict:
            "liberacao": ev.get("liberacao"), "baixa_erp": ev.get("baixa_erp"), "corrigidos": len(ev.get("corrigidos") or []),
            "retorno_esperado": esperado, "retorno_recebido": len(cd), "chat": _chat_resumo(c, p, "frota"),
            "chegou": ev.get("chegou"), "destino": destino(c, p),   # [v6.1]
-           "vizinho": ev.get("vizinho"), "link": link_do_pedido(c, p)}   # [v6.6]
+           "vizinho": ev.get("vizinho"), "link": link_do_pedido(c, p),   # [v6.6]
+           "fonte": ev.get("fonte") or ("app" if ev.get("desfecho") else ""), "telefone": p.get("telefone") or ""}
     if com_palavra:
         out["palavra"] = palavra_efetiva(c, k)
         if ev.get("vizinho"):
@@ -1250,6 +1304,8 @@ def _carga_viva(c: dict, com_palavra: bool) -> dict:
     mid = (r.get("saida") or {}).get("mid")
     fase = "chegou" if r.get("chegada") else ("rua" if r.get("saida") else "aguardando")
     return {"numero": c["numero"], "data_iso": c.get("data_iso"), "placa": c.get("placa"), "transportadora": c.get("transportadora"),
+            "fonte": c.get("fonte") or "mapa", "conc": c.get("conc") or None, "data_entrega": c.get("data_entrega") or "",
+            "placa_editada": bool(c.get("placa_editada")), "placa_concierge": c.get("placa_concierge") or "",
             "motorista": mot, "palavra_ligada": palavra_ligada(mid) if mid else None, "status": c.get("status"), "fase": fase,
             "saida": r.get("saida"), "chegada": r.get("chegada"), "pos": pos_pub, "sinal": sinal_pub(c.get("placa")) if r.get("saida") and not r.get("chegada") else None,
             "trilha": [t[:3] for t in r.get("trilha") or []], "pedidos": peds,
@@ -1271,16 +1327,16 @@ def rota_ao_vivo(request: Request, data: str = ""):
     with TRAVA:
         qld._carregar()
         cs = []
-        for c in qld.CARGAS.values():
-            if c.get("avulsa"):
-                continue   # entrada avulsa no Retorno não sai para a rua
+        for c in rk_todas():
+            if c.get("avulsa") or not base_do_dia(c, dia):
+                continue   # entrada avulsa no Retorno não sai para a rua · Concierge: só a base de ontem/hoje
             r = c.get("rua") or {}
             ativa = c.get("status") in STATUS_RUA and not r.get("chegada") and (c.get("data_iso") or "") >= (
                 datetime.fromisoformat(dia) - timedelta(days=DIAS_APP)).strftime("%Y-%m-%d")
             do_dia = any(str((x or {}).get("em", ""))[:10] == dia for x in (r.get("saida"), r.get("chegada"))) or (c.get("data_iso") == dia)
             if (dia == qld.hoje() and ativa) or do_dia:
                 if garantir_palavras(c) | garantir_links(c):
-                    qld.gravar(c)
+                    rk_gravar(c)
                 cs.append(c)
         lista = [_carga_viva(c, com_palavra) for c in sorted(cs, key=lambda x: (x.get("data_iso") or "", x.get("numero") or ""))]
     soma = lambda k: sum(x["cont"][k] for x in lista)
@@ -1417,7 +1473,7 @@ def _msg(a: dict, de: str, nome: str, txt: str, foto: str = "") -> None:
 
 
 def _carga_chat_motorista(s: dict, numero: str) -> dict:
-    c = qld.carga(numero)
+    c = rk_carga(numero)
     if norm_placa(c.get("placa")) != s["placa"]:
         raise HTTPException(404, "Esta carga não é da sua placa.")
     if c.get("status") not in STATUS_RUA:
@@ -1435,7 +1491,7 @@ def rota_foto_app(fid: str, request: Request):
     if not d:
         raise HTTPException(404, "Foto não encontrada.")
     try:
-        c = qld.carga(d.get("carga"))
+        c = rk_carga(d.get("carga"))
     except Exception:
         raise HTTPException(404, "Foto não encontrada.")
     if norm_placa(c.get("placa")) != s["placa"]:
@@ -1460,7 +1516,7 @@ def rota_chat_app(numero: str, pv: str, request: Request):
         mudou = bool(a and a.get("lido_motorista") != len(a["msgs"]))
         out = {"atual": _chat_pub(ch, "motorista")["atual"], "motivos": motivos_chat()}
         if mudou:
-            qld.gravar(c)
+            rk_gravar(c)
         return out
 
 
@@ -1490,7 +1546,7 @@ def rota_chat_app_enviar(numero: str, pv: str, payload: ChatIn, request: Request
         elif txt:
             _msg(a, "motorista", s["nome"], txt)
         a["lido_motorista"] = len(a["msgs"])
-        qld.gravar(c)
+        rk_gravar(c)
         return {"atual": _a_pub(a), "motivos": motivos_chat()}
 
 
@@ -1517,7 +1573,7 @@ def rota_cliente(numero: str, pv: str, request: Request, presenca: int = 1):
     """Ao vivo: o cliente completo + o chat com o motorista (abrir marca as mensagens como lidas pela frota)."""
     rk_exigir(request, ["aovivo"], 1, "Ver o cliente")
     with TRAVA:
-        c = qld.carga(numero)
+        c = rk_carga(numero)
         p = _ped_da_carga(c, pv)
         ch = _chats(c, p)
         a = _chat_atual(ch)
@@ -1529,7 +1585,7 @@ def rota_cliente(numero: str, pv: str, request: Request, presenca: int = 1):
                "motivos": motivos_chat(), "motivo_frota": FROTA_MOTIVO, "na_rua": c.get("status") in STATUS_RUA,
                "presenca": presentes(c["numero"], p.get("pv")), "eu": {"por": q["por"], "email": str(q.get("email") or "").lower()}}
         if mudou:
-            qld.gravar(c)
+            rk_gravar(c)
         return out
 
 
@@ -1553,7 +1609,7 @@ def rota_chat_frota(numero: str, pv: str, payload: ChatIn, request: Request):
     if not txt:
         raise HTTPException(400, "Mensagem vazia.")
     with TRAVA:
-        c = qld.carga(numero)
+        c = rk_carga(numero)
         p = _ped_da_carga(c, pv)
         ch = _chats(c, p)
         a = _chat_atual(ch)
@@ -1578,7 +1634,7 @@ def rota_chat_frota(numero: str, pv: str, payload: ChatIn, request: Request):
         presenca_marcar(c["numero"], p.get("pv"), q)
         _msg(a, "frota", q["por"], txt)
         a["lido_frota"] = len(a["msgs"])
-        qld.gravar(c)
+        rk_gravar(c)
         return _chat_pub(ch, "frota")
 
 
@@ -1587,7 +1643,7 @@ def rota_chat_encerrar(numero: str, pv: str, payload: ChatIn, request: Request):
     rk_exigir(request, ["aovivo"], 2, "Encerrar o atendimento")
     q = qld.quem(request)
     with TRAVA:
-        c = qld.carga(numero)
+        c = rk_carga(numero)
         p = _ped_da_carga(c, pv)
         ch = _chats(c, p)
         a = _chat_atual(ch)
@@ -1598,7 +1654,7 @@ def rota_chat_encerrar(numero: str, pv: str, payload: ChatIn, request: Request):
         a.update(fechado_em=agora(), fechado_por=q["por"], lido_frota=len(a["msgs"]))
         ch["atual"] = None
         qld.hist(c, q, "chat com o motorista encerrado", f"PV {p.get('pv')} · {p.get('nome')} · {a.get('motivo')} · {len(a['msgs'])} mensagem(ns)")
-        qld.gravar(c)
+        rk_gravar(c)
         return _chat_pub(ch, "frota")
 
 
@@ -1613,7 +1669,7 @@ def rota_validar_palavra(numero: str, pv: str, payload: ValidaPalavra, request: 
     rk_exigir(request, ["aovivo"], 2, "Validar entrega sem palavra")
     q = qld.quem(request)
     with TRAVA:
-        c = qld.carga(numero)
+        c = rk_carga(numero)
         p = _ped_da_carga(c, pv)
         ev = rua(c)["pedidos"].get(chave_pv(p.get("pv"))) or {}
         v = ev.get("validar_palavra") or {}
@@ -1635,14 +1691,104 @@ def rota_validar_palavra(numero: str, pv: str, payload: ValidaPalavra, request: 
             qld.hist(c, q, "entrega sem sinal REABERTA pela frota", f"PV {p.get('pv')} · {p.get('nome')} · palavra digitada: {v.get('digitada') or '—'}")
         else:
             raise HTTPException(400, "Ação inválida.")
-        qld.gravar(c)
+        rk_gravar(c)
         return {"ok": True, "status": v.get("status")}
 
 
 @painel_api.put("/cargas/{numero}/placa")
 def rota_trocar_placa_rk(numero: str, payload: qld.TrocaPlaca, request: Request):
     rk_exigir(request, ["aovivo"], 2, "Trocar a placa da carga")
-    return qld.trocar_placa(numero, payload, qld.quem(request))
+    return trocar_placa_rk(numero, payload.placa, payload.motorista or "", payload.motivo or "", qld.quem(request))
+
+
+def ligar_motorista_placa(nome: str, pl: str, por: str) -> None:
+    """[v8.8] Nome informado (transportadora ou PQI) vira motorista do app naquela placa (palavra desligada)."""
+    nome = str(nome or "").strip()[:120]
+    if not nome or len(pl) < 3:
+        return
+    A = app_cfg()
+    m = next((m for m in A["motoristas"].values() if norm(m.get("nome")) == norm(nome)), None)
+    if m:
+        if pl in (m.get("placas") or []) and m.get("ativo", True):
+            return
+        m["placas"] = sorted(set(m.get("placas") or []) | {pl})
+        m["ativo"] = True
+    else:
+        A["motoristas"]["m" + uuid.uuid4().hex[:8]] = {"nome": nome, "placas": [pl], "palavra": False, "ativo": True, "em": agora(), "por": por}
+    app_salvar()
+
+
+def trocar_placa_rk(numero: str, placa: str, motorista: str, motivo: str, q: dict) -> dict:
+    """Placa e motorista da carga — vale para a carga do Concierge e para a da Qualidade."""
+    pl = norm_placa(placa)
+    with TRAVA:
+        c = rk_carga(numero)
+        if c.get("fonte") != "concierge":
+            r = qld.trocar_placa(numero, qld.TrocaPlaca(placa=pl, motorista=motorista, motivo=motivo), q)
+            ligar_motorista_placa(motorista, pl, q["por"])
+            return r
+        if len(pl) < 5:
+            raise HTTPException(400, "Placa inválida.")
+        r = rua(c)
+        if r.get("chegada"):
+            raise HTTPException(409, "O motorista já registrou a chegada no CD. Não dá para trocar a placa.")
+        de, mot_ant = c.get("placa") or "", (r.get("saida") or {}).get("nome") or c.get("motorista") or ""
+        mot = str(motorista or "").strip()[:120] or (mot_ant if pl == de else "")
+        if pl == de and mot == (c.get("motorista") or ""):
+            raise HTTPException(400, "Nada mudou.")
+        feitos = sum(1 for v in (r.get("pedidos") or {}).values() if (v or {}).get("desfecho"))
+        c.setdefault("trocas_placa", []).append({"em": agora(), "por": q["por"], "email": q.get("email", ""), "de": de, "para": pl,
+                                                 "motorista_de": mot_ant, "motorista_para": mot, "motivo": str(motivo or "")[:300]})
+        c["placa"], c["motorista"], c["placa_editada"] = pl, mot, True
+        if pl != de and r.get("saida"):
+            r["saida"] = None
+            r["gps"] = None
+        qld.hist(c, q, "placa/motorista ajustados", f"{de or '—'} ({mot_ant or 'sem motorista'}) → {pl} ({mot or 'sem motorista'})"
+                 + (f" · {str(motivo).strip()[:200]}" if str(motivo or "").strip() else ""))
+        rk_gravar(c)
+        ligar_motorista_placa(mot, pl, q["por"])
+        return {"ok": True, "numero": c["numero"], "placa": pl, "motorista": mot, "registrados_antes": feitos,
+                "pendentes": max(0, len(c.get("pedidos") or []) - feitos)}
+
+
+class DesfechoPQI(BaseModel):
+    desfecho: str                 # entregue | retorno | parcial | pendente
+    motivo: Optional[str] = ""
+    obs: Optional[str] = ""
+
+
+@painel_api.put("/cargas/{numero}/pedido/{pv}/desfecho")
+def rota_desfecho_pqi(numero: str, pv: str, payload: DesfechoPQI, request: Request):
+    """[v8.8] O app do motorista é a 1ª fonte da verdade; quem tem acesso ao PQI corrige (fica registrado quem e o que era)."""
+    rk_exigir(request, ["aovivo"], 2, "Corrigir a entrega")
+    q = qld.quem(request)
+    novo = payload.desfecho if payload.desfecho in ("entregue", "retorno", "parcial", "pendente") else None
+    if not novo:
+        raise HTTPException(400, "Escolha entregue, retorno, parcial ou pendente.")
+    if novo in ("retorno", "parcial") and not str(payload.motivo or "").strip():
+        raise HTTPException(400, "Retorno e parcial pedem o motivo.")
+    with TRAVA:
+        c = rk_carga(numero)
+        p = _ped_da_carga(c, pv)
+        k = chave_pv(p.get("pv"))
+        ev = rua(c)["pedidos"].setdefault(k, {})
+        if ev.get("baixa_erp") and novo != ev.get("desfecho"):
+            raise HTTPException(409, "Este pedido já tem baixa no ERP. Desmarque a baixa antes de mudar a entrega.")
+        ant = {x: ev.get(x) for x in ("desfecho", "motivo", "em", "por", "fonte")}
+        if ant["desfecho"] in ("retorno", "parcial"):
+            _tirar_retorno_do_app(c, p)
+        if ant["desfecho"]:
+            ev.setdefault("corrigidos", []).append({**ant, "corrigido_em": agora(), "corrigido_por": q["por"]})
+        if novo == "pendente":
+            for x in ("desfecho", "motivo", "obs", "em", "por", "fonte", "linhas"):
+                ev.pop(x, None)
+        else:
+            ev.update(desfecho=novo, motivo=str(payload.motivo or "").strip()[:200], obs=str(payload.obs or "").strip()[:500],
+                      em=agora(), por=f"{q['por']} (PQI)", fonte="pqi")
+        qld.hist(c, q, "entrega corrigida no PQI", f"PV {p.get('pv')} · {ant['desfecho'] or 'pendente'} → {novo}"
+                 + (f" · {payload.motivo}" if payload.motivo else ""))
+        rk_gravar(c)
+        return {"ok": True, "pv": p.get("pv"), "desfecho": "" if novo == "pendente" else novo}
 
 
 class Decisao(BaseModel):
@@ -1657,7 +1803,7 @@ def rota_decidir(numero: str, pv: str, payload: Decisao, request: Request):
     if payload.acao not in ("liberar", "negar"):
         raise HTTPException(400, "Ação inválida.")
     with TRAVA:
-        c = qld.carga(numero)
+        c = rk_carga(numero)
         qld.etapa_pessoa(c, "pcl", q)   # cada etapa por uma pessoa (o admin faz todas)
         p = _ped_da_carga(c, pv)
         ev = rua(c)["pedidos"].get(chave_pv(p.get("pv"))) or {}
@@ -1673,7 +1819,7 @@ def rota_decidir(numero: str, pv: str, payload: Decisao, request: Request):
         lib.update(status="liberada" if payload.acao == "liberar" else "negada", decidido_por=q["por"], decidido_email=q["email"],
                    decidido_em=agora(), nota=str(payload.nota or "")[:300])
         qld.hist(c, q, f"entrega sem palavra {'LIBERADA' if payload.acao == 'liberar' else 'negada'}", f"PV {p.get('pv')} · {payload.nota or ''}")
-        qld.gravar(c)
+        rk_gravar(c)
         return _ev_pub(c, p, True)
 
 
@@ -1688,7 +1834,7 @@ def rota_baixa_erp(numero: str, pv: str, payload: Baixa, request: Request):
     rk_exigir(request, ["aovivo"], 2, "Marcar baixa no ERP")
     q = qld.quem(request)
     with TRAVA:
-        c = qld.carga(numero)
+        c = rk_carga(numero)
         qld.etapa_pessoa(c, "pcl", q)   # cada etapa por uma pessoa (o admin faz todas)
         p = _ped_da_carga(c, pv)
         ev = rua(c)["pedidos"].get(chave_pv(p.get("pv")))
@@ -1696,7 +1842,7 @@ def rota_baixa_erp(numero: str, pv: str, payload: Baixa, request: Request):
             raise HTTPException(409, "Só pedido entregue (ou parcial) recebe baixa de entrega.")
         ev["baixa_erp"] = {"em": agora(), "por": q["por"], "email": q["email"], "nota": str(payload.nota or "")[:200]} if payload.feito else None
         qld.hist(c, q, "baixa da entrega no ERP" if payload.feito else "baixa no ERP desmarcada", f"PV {p.get('pv')}")
-        qld.gravar(c)
+        rk_gravar(c)
         return _ev_pub(c, p, True)
 
 
@@ -1712,7 +1858,7 @@ def rota_pcl_reabrir(numero: str, pv: str, payload: Correcao, request: Request):
     if not str(payload.nota or "").strip():
         raise HTTPException(400, "Diga o motivo.")
     with TRAVA:
-        c = qld.carga(numero)
+        c = rk_carga(numero)
         qld.etapa_pessoa(c, "pcl", q)   # cada etapa por uma pessoa (o admin faz todas)
         p = _ped_da_carga(c, pv)
         ev = rua(c)["pedidos"].get(chave_pv(p.get("pv"))) or {}
@@ -1724,7 +1870,7 @@ def rota_pcl_reabrir(numero: str, pv: str, payload: Correcao, request: Request):
             ev.pop(k, None)
         ev.setdefault("corrigidos", []).append({**ant, "desfeito_em": agora(), "pelo_pcl": q["por"], "nota": payload.nota[:300]})
         qld.hist(c, q, "registro do motorista reaberto", f"PV {p.get('pv')} · era {ant['desfecho']} · {payload.nota}")
-        qld.gravar(c)
+        rk_gravar(c)
         return _ev_pub(c, p, True)
 
 
@@ -1745,9 +1891,11 @@ def rota_historico(request: Request, de: str = "", ate: str = "", busca: str = "
     termo = norm(busca)
     out = []
     with TRAVA:
-        for c in qld.no_periodo(de, ate):
-            if c.get("avulsa"):
+        tem = set()
+        for c in qld.no_periodo(de, ate) + [x for x in rsp.cargas_rk().values() if de <= (x.get("data_iso") or "") <= ate]:
+            if c.get("avulsa") or _n(c.get("numero")) in tem:
                 continue
+            tem.add(_n(c.get("numero")))
             r = c.get("rua") or {}
             mot = (r.get("saida") or {}).get("nome") or c.get("motorista") or ""
             for p in c.get("pedidos") or []:
@@ -1774,9 +1922,9 @@ def rota_palavras(request: Request, data: str = ""):
     dia = qld.iso_ok(data, qld.hoje())
     out = []
     with TRAVA:
-        for c in qld.no_periodo(dia, dia) + [x for x in qld.CARGAS.values() if x.get("status") in STATUS_RUA and not (x.get("rua") or {}).get("chegada")]:
+        for c in qld.no_periodo(dia, dia) + [x for x in rk_todas() if x.get("status") in STATUS_RUA and not (x.get("rua") or {}).get("chegada") and base_do_dia(x, dia)]:
             if garantir_palavras(c) | garantir_links(c):
-                qld.gravar(c)
+                rk_gravar(c)
             base = url_publica(request)
             mids = {m for m, v in app_cfg()["motoristas"].items() if norm_placa(c.get("placa")) in (v.get("placas") or [])}
             for p in c.get("pedidos") or []:
@@ -1805,7 +1953,7 @@ def rota_motoristas(request: Request):
         placas = []
         for pl, v in sorted(placas_conhecidas().items()):
             reg = A["placas"].get(pl) or {}
-            placas.append({"placa": pl, "cadastro": v.get("motorista") or "", "acesso": "sem" if not reg else ("inicial" if reg.get("trocar") else "propria"),
+            placas.append({"placa": pl, "cadastro": v.get("motorista") or "", "transportadora": v.get("transportadora") or "", "acesso": "sem" if not reg else ("inicial" if reg.get("trocar") else "propria"),
                            "ultimo_acesso": reg.get("ultimo_acesso") or "", "bloqueada": bool(bloq.get(f"placa:{pl}") or bloq.get(pl))})
         mots = sorted([{"id": k, **{x: m.get(x) for x in ("nome", "placas", "palavra", "ativo", "em", "por")}} for k, m in A["motoristas"].items()],
                       key=lambda m: (not m.get("ativo", True), m["nome"]))

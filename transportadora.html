@@ -3,66 +3,85 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1B2436">
+<meta name="theme-color" content="#070A12">
 <title>RouterKing · Transportadora · King Star</title>
 <link rel="icon" href="/motorista/icone-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-/* [v8.6] Portal da transportadora — mesmo visual do app do motorista (RouterKing). */
+/* [v8.8] Portal da transportadora — visual RouterKing (base Aurora do DEV): Entregas (100%) + Ocorrências */
 :root{
-  --paper:#F4F6F9; --sheet:#FFFFFF; --ink:#1B2436; --ink-2:#4A5568; --ink-3:#7A8599; --rule:#D9DEE7; --rule-2:#EBEEF3;
-  --steel:#2E4A7A; --steel-soft:#E3EAF5; --amber:#C98A0B; --amber-soft:#FBF1D9; --ok:#2F7D4F; --ok-soft:#E1F2E7;
-  --bad:#B83232; --bad-soft:#F9E2E2; --gold:#E8B04A; --roxo:#6B4BB0; --roxo-soft:#ECE6F8;
+  --paper:#070A12; --sheet:rgba(17,22,36,.78); --ink:#EEF1F8; --ink-2:#B9C1D3; --ink-3:#8790A6; --rule:rgba(148,163,184,.16); --rule-2:rgba(148,163,184,.09);
+  --steel:#A5B4FC; --steel-soft:rgba(129,140,248,.14); --amber:#FBBF24; --amber-soft:rgba(251,191,36,.14); --ok:#34D399; --ok-soft:rgba(52,211,153,.14);
+  --bad:#FB7185; --bad-soft:rgba(251,113,133,.14); --gold:#E8B33D; --roxo:#C4B5FD; --roxo-soft:rgba(196,181,253,.14);
+  --vidro:linear-gradient(145deg,rgba(23,29,47,.84),rgba(12,16,28,.8)); --neon:linear-gradient(135deg,#22D3EE,#818CF8 60%,#C084FC);
+  --ouro:linear-gradient(135deg,#F5D06F,#E8B33D 55%,#C98A0B); color-scheme:dark;
 }
-@media (prefers-color-scheme: dark){:root{
-  --paper:#121722; --sheet:#1A2130; --ink:#E6EAF2; --ink-2:#B4BCCB; --ink-3:#8791A3; --rule:#2F384A; --rule-2:#252D3D;
-  --steel:#8FB0E6; --steel-soft:#22304A; --amber:#E8B04A; --amber-soft:#3A2F17; --ok:#6BC28E; --ok-soft:#1D3527; --bad:#EE8080; --bad-soft:#3E2020;
-  --roxo:#B9A2F0; --roxo-soft:#2D2540; color-scheme:dark}}
 *{box-sizing:border-box}
-html,body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.45 "IBM Plex Sans",system-ui,Roboto,Arial,sans-serif}
-h1,h2,h3{font-family:"IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif;margin:0;line-height:1.15}
-.mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
-.bar{position:sticky;top:0;z-index:5;background:#1B2436;color:#fff;padding:10px 16px;display:flex;align-items:center;gap:10px}
-.bar .brand{font-family:"IBM Plex Sans Condensed",sans-serif;font-weight:700;font-size:19px;flex:1}
-.bar .brand b{color:var(--gold)}
-.bar button{background:transparent;color:#fff;border:1px solid #ffffff55}
-main{padding:16px;display:grid;gap:12px;max-width:1100px;margin:0 auto}
-.card{background:var(--sheet);border:1px solid var(--rule);border-radius:14px;padding:14px;display:grid;gap:10px}
+html,body{margin:0;background:var(--paper);color:var(--ink);font:14.5px/1.5 "Inter",system-ui,Roboto,Arial,sans-serif;min-height:100vh}
+body{background-image:radial-gradient(1000px 560px at 0% -10%,rgba(129,140,248,.22),transparent 60%),radial-gradient(800px 500px at 100% 0%,rgba(34,211,238,.14),transparent 60%);background-attachment:fixed}
+h1,h2,h3{font-family:"Space Grotesk","Inter",sans-serif;margin:0;line-height:1.15;letter-spacing:-.01em}
+.mono{font-family:"Space Grotesk",ui-monospace,monospace;letter-spacing:.04em}
+.bar{position:sticky;top:0;z-index:5;background:rgba(7,10,18,.65);backdrop-filter:blur(18px);border-bottom:1px solid var(--rule);padding:12px 18px;display:flex;align-items:center;gap:12px}
+.bar .brand{font:700 19px "Space Grotesk",sans-serif;flex:1}
+.bar .brand b{background:var(--neon);-webkit-background-clip:text;background-clip:text;color:transparent}
+.bar #quem{font-size:13px;color:var(--ink-2)}
+main{padding:18px;display:grid;gap:14px;max-width:1280px;margin:0 auto}
+.card{background:var(--vidro);border:1px solid var(--rule);border-radius:22px;padding:18px;display:grid;gap:12px;box-shadow:0 18px 50px -26px #000}
 .cap{color:var(--ink-3);font-size:13px;margin:0}
-label{display:grid;gap:4px;font-size:13px;color:var(--ink-2)}
-input,select,textarea{font:inherit;padding:9px 10px;border:1px solid var(--rule);border-radius:9px;background:var(--sheet);color:var(--ink);width:100%}
-textarea{min-height:70px}
-button{font:inherit;font-weight:600;padding:8px 14px;border-radius:9px;border:1px solid var(--rule);background:var(--sheet);color:var(--ink);cursor:pointer}
-button.pri{background:var(--steel);border-color:var(--steel);color:#fff}
-button.peq{padding:5px 10px;font-size:13px}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
-.kpi{background:var(--sheet);border:1px solid var(--rule);border-radius:12px;padding:10px 12px}
-.kpi span{font-size:12px;color:var(--ink-3)} .kpi b{display:block;font-size:26px;font-family:"IBM Plex Sans Condensed",sans-serif}
-.kpi.bad b{color:var(--bad)} .kpi.ok b{color:var(--ok)}
+label{display:grid;gap:5px;font-size:13px;color:var(--ink-2)}
+input,select,textarea{font:inherit;padding:10px 12px;border:1px solid var(--rule);border-radius:12px;background:rgba(148,163,184,.07);color:var(--ink);width:100%}
+input:focus,select:focus,textarea:focus{outline:0;border-color:rgba(165,180,252,.6);box-shadow:0 0 0 3px rgba(129,140,248,.18)}
+textarea{min-height:80px}
+button{font:inherit;font-weight:600;padding:9px 15px;border-radius:12px;border:1px solid var(--rule);background:rgba(148,163,184,.08);color:var(--ink);cursor:pointer;transition:.18s}
+button:hover{border-color:rgba(165,180,252,.5);background:rgba(129,140,248,.12)}
+button.pri{background:var(--neon);border:0;color:#0B1020;font-weight:700;box-shadow:0 8px 24px -10px rgba(129,140,248,.9)}
+button.peq{padding:6px 11px;font-size:13px}
+.abas{display:inline-flex;gap:4px;padding:4px;border-radius:16px;background:rgba(148,163,184,.08);border:1px solid var(--rule)}
+.abas button{border:0;background:none;padding:9px 18px;border-radius:12px;color:var(--ink-3)}
+.abas button.on{background:var(--neon);color:#0B1020;box-shadow:0 6px 20px -8px rgba(129,140,248,.9)}
+.abas em{font-style:normal;opacity:.75;margin-left:4px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}
+.kpi{position:relative;overflow:hidden;background:var(--vidro);border:1px solid var(--rule);border-radius:18px;padding:14px 16px;--c:#818CF8}
+.kpi::after{content:"";position:absolute;right:-24px;top:-24px;width:80px;height:80px;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--c) 45%,transparent),transparent 70%)}
+.kpi span{font-size:10.5px;color:var(--ink-3);font-weight:700;letter-spacing:.1em;text-transform:uppercase} .kpi b{display:block;font:700 28px "Space Grotesk",sans-serif;color:var(--c);margin-top:6px}
+.kpi.bad{--c:#FB7185} .kpi.ok{--c:#34D399} .kpi.am{--c:#FBBF24} .kpi.ci{--c:#22D3EE}
 .filtros{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-.filtros button[aria-pressed="true"]{background:var(--ink);color:var(--sheet);border-color:var(--ink)}
-.pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600;white-space:nowrap}
-.p-warn{background:var(--amber-soft);color:var(--amber)} .p-azul{background:var(--steel-soft);color:var(--steel)}
+.filtros button{border-radius:999px;padding:6px 13px;font-size:12.5px}
+.filtros button[aria-pressed="true"]{background:rgba(129,140,248,.22);border-color:rgba(165,180,252,.6)}
+.pill{display:inline-block;padding:3px 10px;border-radius:99px;font-size:12px;font-weight:700;white-space:nowrap;border:1px solid color-mix(in srgb,currentColor 35%,transparent)}
+.p-warn{background:var(--amber-soft);color:var(--amber)} .p-azul{background:var(--steel-soft);color:var(--steel)} .p-cinza{background:rgba(148,163,184,.12);color:var(--ink-2)}
 .p-ok{background:var(--ok-soft);color:var(--ok)} .p-bad{background:var(--bad-soft);color:var(--bad)} .p-roxo{background:var(--roxo-soft);color:var(--roxo)}
-.oc{border:1px solid var(--rule);border-left:4px solid var(--steel);border-radius:12px;padding:12px;background:var(--sheet);display:grid;gap:6px}
-.oc.notificada{border-left-color:var(--amber)} .oc.vencida{border-left-color:var(--bad)}
+.oc{border:1px solid var(--rule);border-radius:18px;padding:14px 16px;background:var(--vidro);display:grid;gap:7px;position:relative;overflow:hidden}
+.oc::before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:3px;border-radius:0 3px 3px 0;background:#818CF8;box-shadow:0 0 12px #818CF8}
+.oc.notificada::before{background:#FBBF24;box-shadow:0 0 12px #FBBF24} .oc.vencida::before{background:#FB7185;box-shadow:0 0 12px #FB7185}
 .oc .top{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center}
 .oc .acts{display:flex;gap:6px;flex-wrap:wrap}
 .hist{font-size:13px;color:var(--ink-2);border-top:1px dashed var(--rule);padding-top:6px;display:none}
 .oc.aberto .hist{display:block}
-.erro{background:var(--bad-soft);color:var(--bad);padding:10px;border-radius:9px}
-dialog{border:1px solid var(--rule);border-radius:14px;background:var(--sheet);color:var(--ink);max-width:520px;width:calc(100% - 24px);padding:16px}
-dialog::backdrop{background:#0008}
+.erro{background:var(--bad-soft);color:var(--bad);padding:10px 12px;border-radius:12px}
+.grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.carga{--c:#818CF8;position:relative;overflow:hidden;background:linear-gradient(160deg,color-mix(in srgb,var(--c) 12%,transparent),transparent 55%),var(--vidro);border:1px solid var(--rule);border-radius:22px;padding:16px;display:grid;gap:8px}
+.carga::before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:3px;border-radius:0 3px 3px 0;background:var(--c);box-shadow:0 0 14px var(--c)}
+.carga .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.placa{display:inline-block;font:700 16px "Space Grotesk",monospace;letter-spacing:.08em;padding:4px 11px;border-radius:9px;color:#0B1020;background:var(--ouro)}
+.mot{font:600 16px "Space Grotesk",sans-serif}
+.barra{display:flex;height:7px;border-radius:99px;overflow:hidden;background:rgba(148,163,184,.14)} .barra i{display:block;height:100%}
+.nums{display:flex;gap:12px;font-size:12.5px;color:var(--ink-2)} .nums b{margin-left:auto;font:700 17px "Space Grotesk",sans-serif;color:var(--c)}
+.peds{display:none;border-top:1px dashed var(--rule);padding-top:8px;font-size:13px} .carga.aberta .peds{display:grid;gap:4px}
+.peds div{display:grid;grid-template-columns:1fr auto;gap:8px;padding:5px 0;border-bottom:1px solid var(--rule-2)}
+.peds small{display:block;color:var(--ink-3)}
+.login{max-width:420px;margin:60px auto}
+dialog{border:1px solid rgba(165,180,252,.25);border-radius:24px;background:linear-gradient(160deg,rgba(20,26,42,.98),rgba(9,12,22,.98));color:var(--ink);max-width:620px;width:calc(100% - 24px);padding:22px;box-shadow:0 40px 120px -30px #000}
+dialog::backdrop{background:rgba(3,6,14,.62);backdrop-filter:blur(6px)}
 dialog .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
-dialog form{display:grid;gap:10px}
-#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#1B2436;color:#fff;padding:10px 16px;border-radius:10px;display:none;z-index:20}
-.login{max-width:380px;margin:40px auto}
+dialog form{display:grid;gap:12px}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:rgba(17,22,36,.95);border:1px solid rgba(165,180,252,.35);color:#fff;padding:11px 18px;border-radius:14px;display:none;z-index:20;backdrop-filter:blur(10px)}
 </style>
 </head>
 <body>
-<div class="bar"><span class="brand">Router<b>King</b> · Transportadora</span><span id="quem"></span><button type="button" id="sair" hidden>Sair</button></div>
+<div class="bar"><span class="brand"><b>RouterKing</b> · Transportadora</span><span id="quem"></span><button type="button" id="sair" hidden>Sair</button></div>
 <main id="root"><p class="cap">Carregando…</p></main>
 <dialog id="dlg"></dialog>
 <div id="toast"></div>
@@ -73,7 +92,8 @@ const dataBR = iso => iso ? iso.slice(0, 10).split("-").reverse().join("/") : ""
 const horaBR = iso => iso ? `${dataBR(iso)} ${iso.slice(11, 16)}` : "";
 const HOJE = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const ST = { notificada: ["⏳ Aguardando seu ciente", "p-warn"], ciente: ["🚚 Ciente — executar", "p-azul"], cumprida: ["✅ Cumprida", "p-ok"], descumprida: ["❌ Descumprida", "p-bad"] };
-const F = { status: "abertas", busca: "" };
+const F = { status: "abertas", busca: "", aba: "entregas", dia: "hoje", buscaE: "" };
+let ABERTAS_C = new Set();
 let ABERTO = new Set();
 function toast(t) { const d = $("#toast"); d.textContent = t; d.style.display = "block"; clearTimeout(d._t); d._t = setTimeout(() => d.style.display = "none", 3500); }
 async function api(url, op = {}) {
@@ -88,7 +108,7 @@ const post = (u, b) => api(u, { method: "POST", body: JSON.stringify(b || {}) })
 
 function telaLogin(msg) {
   $("#sair").hidden = true; $("#quem").textContent = "";
-  $("#root").innerHTML = `<form class="card login" id="fL"><h2>Entrar</h2><p class="cap">Acesso da transportadora às ocorrências de entrega combinadas com a King Star.</p>
+  $("#root").innerHTML = `<form class="card login" id="fL"><h2>Entrar</h2><p class="cap">Acesso da transportadora às entregas e às ocorrências combinadas com a King Star.</p>
     ${msg ? `<div class="erro">${esc(msg)}</div>` : ""}<label>Usuário<input id="lU" autocomplete="username" autocapitalize="none" required></label>
     <label>Senha<input id="lS" type="password" autocomplete="current-password" required></label><button class="pri">Entrar</button></form>`;
   $("#fL").onsubmit = async e => { e.preventDefault();
@@ -110,18 +130,70 @@ async function iniciar() {
   $("#quem").textContent = me.nome; $("#sair").hidden = false;
   await render();
 }
-async function render() {
+const DS = { entregue: ["✓ Entregue", "p-ok"], retorno: ["↩ Retorno", "p-bad"], parcial: ["½ Parcial", "p-warn"] };
+const CST = { aguardando: ["Aguardando", "p-cinza"], atrasada: ["Atrasada", "p-warn"], embarcada: ["Embarcada", "p-azul"], no_chao: ["No chão", "p-bad"] };
+const abas = (nE, nO) => `<div class="abas"><button type="button" data-aba="entregas" class="${F.aba === "entregas" ? "on" : ""}">🚚 Entregas <em>${nE ?? ""}</em></button><button type="button" data-aba="ocorrencias" class="${F.aba === "ocorrencias" ? "on" : ""}">⚠️ Ocorrências <em>${nO ?? ""}</em></button></div>`;
+function ligarAbas() { document.querySelectorAll("[data-aba]").forEach(b => b.onclick = () => { F.aba = b.dataset.aba; render(); }); }
+async function render() { return F.aba === "entregas" ? renderEntregas() : renderOcorrencias(); }
+async function renderEntregas() {
+  let d; try { d = await api("/entregas"); } catch (e) { return; }
+  const hoje = d.hoje, grp = c => c.data_entrega > hoje ? "proxima" : "hoje";
+  const doDia = d.cargas.filter(c => grp(c) === F.dia), t = F.buscaE.toUpperCase().trim();
+  const vis = doDia.filter(c => !t || [c.numero, c.placa, c.motorista, ...c.pedidos.map(p => `${p.pv} ${p.nome} ${p.nf} ${p.bairro}`)].join(" ").toUpperCase().includes(t));
+  const peds = doDia.flatMap(c => c.pedidos), n = k => peds.filter(p => p.desfecho === k).length;
+  const prox = d.cargas.map(c => c.data_entrega).filter(x => x > hoje).sort()[0];
+  $("#root").innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">${abas(d.cargas.length)}
+      <div class="abas"><button type="button" data-dia="hoje" class="${F.dia === "hoje" ? "on" : ""}">Entregas de hoje</button><button type="button" data-dia="proxima" class="${F.dia === "proxima" ? "on" : ""}">Próxima saída${prox ? " · " + dataBR(prox) : ""}</button></div></div>
+    <div class="kpis"><div class="kpi"><span>Cargas</span><b>${doDia.length}</b></div><div class="kpi ci"><span>Pedidos</span><b>${peds.length}</b></div><div class="kpi ok"><span>Entregues</span><b>${n("entregue")}</b></div>
+      <div class="kpi am"><span>Parcial</span><b>${n("parcial")}</b></div><div class="kpi bad"><span>Retorno</span><b>${n("retorno")}</b></div><div class="kpi"><span>Pendentes</span><b>${peds.filter(p => !p.desfecho).length}</b></div></div>
+    <div class="card"><h2>Suas entregas</h2><p class="cap">Todas as cargas da ${esc(d.nome)} no Ativo › Cargas do dia. Ajuste a <b>placa e o nome do motorista</b> de cada carga — o motorista entra no app da King com essa placa. Quem registra a entrega é o app; a King confere.</p>
+      <input type="search" id="buscaE" value="${esc(F.buscaE)}" placeholder="🔎 Placa, motorista, carga, pedido, cliente, bairro"></div>
+    <div class="grade">${vis.map(cartaoCarga).join("") || '<p class="cap">Nenhuma carga aqui.</p>'}</div>`;
+  ligarAbas();
+  document.querySelectorAll("[data-dia]").forEach(b => b.onclick = () => { F.dia = b.dataset.dia; renderEntregas(); });
+  document.querySelectorAll("[data-placa]").forEach(b => b.onclick = () => { const c = d.cargas.find(x => x.numero === b.dataset.placa); editarPlaca(c); });
+  document.querySelectorAll("[data-ver]").forEach(b => b.onclick = () => { const id = b.dataset.ver; ABERTAS_C.has(id) ? ABERTAS_C.delete(id) : ABERTAS_C.add(id); $(`#cg-${id}`).classList.toggle("aberta"); });
+  const be = $("#buscaE"); let tm = null; be.oninput = () => { clearTimeout(tm); tm = setTimeout(async () => { F.buscaE = be.value; await renderEntregas(); const x = $("#buscaE"); x.focus(); x.setSelectionRange(x.value.length, x.value.length); }, 300); };
+}
+function cartaoCarga(c) {
+  const tot = c.pedidos.length, k = x => c.pedidos.filter(p => p.desfecho === x).length, feitos = tot - c.pedidos.filter(p => !p.desfecho).length;
+  const pc = x => tot ? Math.round(100 * x / tot) : 0, st = CST[(c.conc || {}).status] || ["Aguardando", "p-cinza"];
+  const cor = (c.conc || {}).status === "no_chao" ? "#FB7185" : c.chegada ? "#34D399" : c.saida ? "#22D3EE" : "#818CF8";
+  return `<div class="carga${ABERTAS_C.has(c.numero) ? " aberta" : ""}" id="cg-${esc(c.numero)}" style="--c:${cor}">
+    <div class="top"><span class="placa">${esc(c.placa || "SEM PLACA")}</span><span class="pill ${c.chegada ? "p-ok" : c.saida ? "p-azul" : st[1]}">${c.chegada ? "Voltou ao CD" : c.saida ? "Na rua" : st[0]}</span></div>
+    <div class="mot">${esc(c.motorista || "Motorista a definir")}</div>
+    <div class="cap">Carga ${esc(c.numero)} · entrega ${dataBR(c.data_entrega)}${(c.conc || {}).hora ? " · " + esc(c.conc.hora) : ""}${(c.conc || {}).motivo ? ` · <b style="color:var(--bad)">${esc(c.conc.motivo)}</b>` : ""}</div>
+    <div class="barra"><i style="width:${pc(k("entregue"))}%;background:#34D399"></i><i style="width:${pc(k("parcial"))}%;background:#FBBF24"></i><i style="width:${pc(k("retorno"))}%;background:#FB7185"></i></div>
+    <div class="nums"><span>✓ ${k("entregue")}</span><span>↩ ${k("retorno") + k("parcial")}</span><span>◷ ${tot - feitos}</span><b>${pc(feitos)}%</b></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">${c.chegada ? "" : `<button type="button" class="pri peq" data-placa="${esc(c.numero)}">✎ Placa e motorista</button>`}<button type="button" class="peq" data-ver="${esc(c.numero)}">📋 ${tot} pedido(s)</button></div>
+    <div class="peds">${c.pedidos.map(p => `<div><span><b>${esc(p.nome)}</b><small>Pedido ${esc(p.pv)} · ${esc([p.bairro, p.cidade].filter(Boolean).join(" · "))}</small></span><span>${p.desfecho ? `<span class="pill ${DS[p.desfecho][1]}">${DS[p.desfecho][0]}</span>` : '<span class="pill p-cinza">Pendente</span>'}</span></div>`).join("")}</div></div>`;
+}
+function editarPlaca(c) {
+  const d = $("#dlg"); d.innerHTML = `<form method="dialog" id="fP"><h2>Placa e motorista · carga ${esc(c.numero)}</h2>
+    <p class="cap">O motorista entra no app da King com esta placa (senha inicial no 1º acesso). As entregas pendentes passam para a placa nova; o que já foi registrado fica.</p>
+    <label>Placa<input id="pP" class="mono" value="${esc(c.placa)}" maxlength="10" required style="text-transform:uppercase"></label>
+    <label>Nome do motorista<input id="pM" value="${esc(c.motorista)}" maxlength="120" required></label>
+    <label>Observação (opcional)<input id="pO" maxlength="300" placeholder="Ex.: troca de veículo"></label>
+    <div class="acts"><button type="button" id="pC">Cancelar</button><button class="pri">Salvar</button></div></form>`;
+  d.showModal(); $("#pC").onclick = () => d.close();
+  $("#pP").oninput = e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""); };
+  $("#fP").onsubmit = async e => { e.preventDefault();
+    try { const r = await api(`/entregas/${encodeURIComponent(c.numero)}/placa`, { method: "PUT", body: JSON.stringify({ placa: $("#pP").value, motorista: $("#pM").value, motivo: $("#pO").value }) });
+      toast(`Carga ${c.numero}: ${r.placa} · ${r.motorista}.`); d.close(); renderEntregas(); } catch (x) { toast(x.message); } };
+}
+async function renderOcorrencias() {
   let d;
   try { d = await api(`/ocorrencias?status=${F.status}&busca=${encodeURIComponent(F.busca)}`); } catch (e) { return; }
   const r = d.resumo;
   const kpi = (t, v, cls) => `<div class="kpi ${cls || ""}"><span>${t}</span><b>${v}</b></div>`;
   const filtro = [["abertas", "Abertas"], ["notificada", "Aguardando ciente"], ["vencidas", "Vencidas"], ["cumprida", "Cumpridas"], ["descumprida", "Descumpridas"], ["todas", "Todas"]]
     .map(([k, t]) => `<button type="button" class="peq" data-f="${k}" aria-pressed="${k === F.status}">${t}</button>`).join("");
-  $("#root").innerHTML = `<div class="kpis">${kpi("Aguardando seu ciente", r.aguardando_ciente, r.aguardando_ciente ? "bad" : "")}${kpi("Em execução", r.em_execucao)}${kpi("Vencidas", r.vencidas, r.vencidas ? "bad" : "")}${kpi("Para hoje", r.realinhados_hoje.length)}${kpi("Próximo dia útil", r.realinhados_amanha.length)}</div>
+  $("#root").innerHTML = `<div>${abas("", d.ocorrencias.length)}</div><div class="kpis">${kpi("Aguardando seu ciente", r.aguardando_ciente, r.aguardando_ciente ? "bad" : "")}${kpi("Em execução", r.em_execucao)}${kpi("Vencidas", r.vencidas, r.vencidas ? "bad" : "")}${kpi("Para hoje", r.realinhados_hoje.length)}${kpi("Próximo dia útil", r.realinhados_amanha.length)}</div>
     <div class="card"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><h2>Ocorrências</h2><button type="button" class="pri" id="novo">⚠️ Sinalizar ocorrência</button></div>
       <p class="cap">Cada combinado precisa do seu <b>ciente</b>. Combinado não pode ser recusado: se não for cumprido, vira descumprimento e volta como nova reentrega.</p>
       <div class="filtros">${filtro}<input type="search" id="busca" value="${esc(F.busca)}" placeholder="🔎 Pedido, carga, cliente, motorista" style="flex:1 1 220px;width:auto"></div></div>
     ${d.ocorrencias.map(o => cartao(o)).join("") || '<p class="cap">Nenhuma ocorrência neste filtro.</p>'}`;
+  ligarAbas();
   document.querySelectorAll("[data-f]").forEach(b => b.onclick = () => { F.status = b.dataset.f; render(); });
   const bu = $("#busca"); let t = null; bu.oninput = () => { clearTimeout(t); t = setTimeout(async () => { F.busca = bu.value; await render(); const n = $("#busca"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 350); };
   $("#novo").onclick = () => sinalizar(d.tipos);
@@ -167,7 +239,7 @@ function nota(id) {
 }
 $("#sair").onclick = async () => { await post("/sair"); telaLogin(); };
 iniciar().catch(() => {});
-setInterval(() => { if (document.visibilityState === "visible" && !$("#dlg").open && $("#busca") && document.activeElement !== $("#busca")) render(); }, 60000);
+setInterval(() => { const b = $("#busca") || $("#buscaE"); if (document.visibilityState === "visible" && !$("#dlg").open && b && document.activeElement !== b) render(); }, 60000);
 </script>
 </body>
 </html>
