@@ -1356,17 +1356,25 @@ def _carga_viva(c: dict, com_palavra: bool) -> dict:
 @painel_api.get("/ao-vivo")
 def rota_ao_vivo(request: Request, data: str = ""):
     rk_exigir(request, ["aovivo"], 1, "Ver o painel ao vivo")
-    dia = qld.iso_ok(data, qld.hoje())
+    geral = data == "geral"   # [v8.16] Conversas › Geral: hoje + toda carga com conversa nos últimos dias
+    dia = qld.hoje() if geral else qld.iso_ok(data, qld.hoje())
     com_palavra = rk_nivel(request, "aovivo") >= 1
-    chave = (dia, com_palavra, VERSAO[0], rsp.VERSAO[0], (rsp.MEM.get("simpli", {}).get(dia) or {}).get("lida_em", ""))
+    chave = (dia, geral, com_palavra, VERSAO[0], rsp.VERSAO[0], (rsp.MEM.get("simpli", {}).get(dia) or {}).get("lida_em", ""))
     gu = AV_CACHE.get(chave)
-    if gu and time.time() - gu[0] < AV_TTL:
-        lista = gu[1]
-    else:
-        lista = _lista_ao_vivo(dia, com_palavra)
-        AV_CACHE.clear()
-        AV_CACHE[chave] = (time.time(), lista)
-    return _resp_ao_vivo(request, dia, lista)
+    cache = "guardado"
+    if not (gu and time.time() - gu[0] < AV_TTL):
+        lista = _lista_ao_vivo(dia, com_palavra, geral)
+        gu = (time.time(), lista, json.dumps(lista, ensure_ascii=False, default=str, separators=(",", ":")))
+        for k in [k for k in AV_CACHE if time.time() - AV_CACHE[k][0] >= AV_TTL or k[3:] != chave[3:]]:
+            AV_CACHE.pop(k, None)
+        AV_CACHE[chave] = gu
+        cache = "novo"
+    # [v8.16] o pedaço grande (as cargas) já vai pronto em JSON; só o cabeçalho é montado por pessoa
+    cab = _resp_ao_vivo(request, dia, gu[1])
+    cab.pop("cargas", None)
+    cab["geral"] = geral
+    corpo = json.dumps(cab, ensure_ascii=False, default=str, separators=(",", ":"))[:-1] + ',"cargas":' + gu[2] + "}"
+    return Response(corpo, media_type="application/json", headers={"X-RK-Cache": cache, "Cache-Control": "no-store"})
 
 
 # [v8.15] o Ao vivo é a rota mais pedida (Ao vivo a cada 20 s, Conversas a cada 8 s, Transportadora, várias pessoas):
@@ -1375,14 +1383,22 @@ AV_CACHE: dict = {}
 AV_TTL = 8
 
 
-def _lista_ao_vivo(dia: str, com_palavra: bool) -> list:
+DIAS_GERAL = 7
+
+
+def _lista_ao_vivo(dia: str, com_palavra: bool, geral: bool = False) -> list:
+    desde_geral = (datetime.fromisoformat(dia) - timedelta(days=DIAS_GERAL)).strftime("%Y-%m-%d")
     with TRAVA:
         qld._carregar()
         cs = []
         for c in rk_todas():
+            r = c.get("rua") or {}
+            if geral and not c.get("avulsa") and (c.get("data_iso") or "") >= desde_geral and any(
+                    (x or {}).get("atendimentos") for x in (r.get("chats") or {}).values()):
+                cs.append(c)   # Geral: carga com conversa nos últimos dias entra mesmo fora da base de hoje
+                continue
             if c.get("avulsa") or not base_do_dia(c, dia):
                 continue   # entrada avulsa no Retorno não sai para a rua · Concierge: só a base de ontem/hoje
-            r = c.get("rua") or {}
             ativa = c.get("status") in STATUS_RUA and not r.get("chegada") and (c.get("data_iso") or "") >= (
                 datetime.fromisoformat(dia) - timedelta(days=DIAS_APP)).strftime("%Y-%m-%d")
             do_dia = any(str((x or {}).get("em", ""))[:10] == dia for x in (r.get("saida"), r.get("chegada"))) or (c.get("data_iso") == dia)

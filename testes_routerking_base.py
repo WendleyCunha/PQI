@@ -271,6 +271,26 @@ def teste():
     oc = next(x for x in tr.get("/api/transportadora/ocorrencias?status=todas").json()["ocorrencias"] if x["id"] == o["id"])
     ok(oc["alinhamento"]["status"] == "aguardando", "portal da transportadora vê o alinhamento")
 
+    print("Conversas › Geral (padrão) e Ao vivo guardado")
+    from datetime import date as _d, timedelta as _td
+    velha = (_d.fromisoformat(hoje) - _td(days=4)).isoformat()
+    R.materializar([{"numero": "060001", "data_carga": velha, "data_entrega": velha, "transportadora": "KYODAI", "placa": "OLD1A11",
+                     "status": "embarcada", "pedidos": [{"seq": "1", "pedido": "700001", "cliente": "ANTIGO", "bairro": "B", "cidade": "SP"}]}])
+    cv = M.rk_carga("060001"); M.rua(cv)["chegada"] = {"em": velha + "T18:00:00"}
+    M.rua(cv)["chats"] = {"700001": {"atual": None, "atendimentos": [{"id": "x", "motivo": "Outro", "msgs": [{"de": "frota", "nome": "Ana", "txt": "oi", "em": velha + "T10:00:00"}]}]}}
+    M.rk_gravar(cv)
+    ok("060001" not in [x["numero"] for x in pq.get("/api/routerking/ao-vivo").json()["cargas"]], "Ao vivo do dia: carga antiga não entra")
+    rg = pq.get("/api/routerking/ao-vivo?data=geral")
+    ok("060001" in [x["numero"] for x in rg.json()["cargas"]] and rg.json()["geral"] is True, "Geral: entra a carga antiga com conversa")
+    M.AV_TTL = 60
+    r1 = pq.get("/api/routerking/ao-vivo"); r2 = pq.get("/api/routerking/ao-vivo")
+    ok(r2.headers["x-rk-cache"] == "guardado" and r1.json()["cargas"] == r2.json()["cargas"], "segunda consulta sai do guardado")
+    c = M.rk_carga("069813"); M.rua(c)["pedidos"]["751892"] = {"desfecho": "entregue", "em": hoje + "T15:00:00", "por": "app", "fonte": "app"}; M.rk_gravar(c)
+    r3 = pq.get("/api/routerking/ao-vivo")
+    p3 = next(p for p in next(x for x in r3.json()["cargas"] if x["numero"] == "069813")["pedidos"] if p["pv"] == "751892")
+    ok(r3.headers["x-rk-cache"] == "novo" and p3["desfecho"] == "entregue", "gravou → refaz na hora")
+    M.AV_TTL = 8
+
     print(f"\n{OK} verificações OK")
 
 
