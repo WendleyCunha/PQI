@@ -482,7 +482,7 @@ def cadastro_do_pedido(op, pedido: str) -> Optional[dict]:
     if "/operacao/login" in r.geturl():
         raise RuntimeError("a sessão do Concierge caiu")
     h = r.read().decode("utf-8", "replace")
-    if "indisponível" in h and "Protheus" in h:
+    if "Busca indisponível no momento" in h:
         raise RuntimeError("busca do Concierge indisponível (WS do Protheus)")
     tickets = list(dict.fromkeys(re.findall(r"/operacao/caixa/(\d+)", h)))
     for tk in tickets[:3]:

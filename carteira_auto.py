@@ -345,7 +345,7 @@ def atendimentos_do_pedido(op, pedido: str) -> list:
     if "/operacao/login" in r.geturl():
         raise RuntimeError("a sessão do Concierge caiu")
     h = r.read().decode("utf-8", "replace")
-    if "indisponível" in h and "Protheus" in h:
+    if "Busca indisponível no momento" in h:
         raise RuntimeError("busca do Concierge indisponível (WS do Protheus)")
     i = h.find("Atendimentos</h2>")
     if i < 0:
@@ -492,8 +492,12 @@ def rodar(executar: bool = True, por: str = "Rodada diária", limite: Optional[i
                 if "indisponível" in str(e):
                     item.update(acao="erro", motivo=str(e))
                     res["erros"] += 1
-                    res["parou"] = str(e)
-                    break
+                    seguidas = res.get("_indisp", 0) + 1
+                    res["_indisp"] = seguidas
+                    if seguidas >= 5:   # 5 seguidas: o Concierge/Protheus está fora — para e tenta na próxima
+                        res["parou"] = str(e)
+                        break
+                    continue
                 item.update(acao="erro", motivo=str(e))
                 res["erros"] += 1
                 continue
@@ -501,6 +505,7 @@ def rodar(executar: bool = True, por: str = "Rodada diária", limite: Optional[i
                 item.update(acao="erro", motivo=f"Concierge: {e}")
                 res["erros"] += 1
                 continue
+            res["_indisp"] = 0
             ats.sort(key=lambda a: (_quando(a), a["ticket"]), reverse=True)
             abertos = [a for a in ats if not any(nrm(a["status"]).startswith(f) for f in FECHADOS)]
             d = (doc or {}).get("dados")
@@ -558,6 +563,7 @@ def rodar(executar: bool = True, por: str = "Rodada diária", limite: Optional[i
             except Exception as e:
                 item.update(acao="erro", motivo=str(e))
                 res["erros"] += 1
+        res.pop("_indisp", None)
         ESTADO.update(erro="")
         if executar:
             ESTADO.update(ultima=agora_iso(), resultado={k: v for k, v in res.items() if k != "itens"}, itens=res["itens"][:600])
