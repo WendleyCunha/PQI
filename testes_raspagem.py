@@ -157,8 +157,8 @@ def teste():
     falso.pedidos.clear()
     r = pq.post("/api/routerking/raspagem/agora").json()
     ok(r["ok"] and "no chão" in r["msg"], "raspar agora")
-    posts = [u for m, u in falso.pedidos if m == "POST"]
-    ok(posts == [f"{R.url_concierge()}/operacao/login/senha"], "o único POST é o login — nada é gravado no Concierge")
+    posts = [u for m, u in falso.pedidos if m == "POST" and not u.endswith("/operacao/cliente/buscar")]   # a Busca de cliente é consulta
+    ok(posts == [f"{R.url_concierge()}/operacao/login/senha"], "o único POST (fora a Busca de cliente) é o login — nada é gravado no Concierge")
     ok(sorted(BANCO["rk_programacao"]) == sorted(R.datas_para_ler()), "programação guardada por dia de carga")
     ocs = O.ocs().values()
     ok(len(ocs) == 2 and all(o["carga"] == "069871" for o in ocs), "cargas No chão viraram ocorrências (um login só)")
@@ -254,6 +254,48 @@ def teste():
     ok(r["reconcluido"] and not r["aviso"], "voltou para concluído")
     dc = op.posts[2][1]
     ok(dc["etapa"] == ["Apurar"] and "sem_resposta_motivo" in dc and "problema" not in dc, "conclui mantendo a etapa atual e a tabulação")
+
+
+    print("Endereço do cadastro do cliente [v8.30]")
+    e = R.ler_endereco_cadastro("Rua da Fonte, 139, apto 12 · Jardim Bela Vista · SANTO ANDRE - SP · CEP 09040270")
+    ok(e["endereco"] == "Rua da Fonte, 139, apto 12" and e["bairro"] == "Jardim Bela Vista" and e["cidade"] == "SANTO ANDRE/SP" and e["cep"] == "09040-270", "lê rua, bairro, cidade e CEP do cadastro")
+    import motorista as MT
+    hj = R.hoje()
+    R.MEM["cargas"] = {"070001": {"numero": "070001", "fonte": "concierge", "data_iso": hj, "rua": {"geo": {"756238": {"lat": 1, "lng": 1, "fonte": "bairro"}}},
+                                  "pedidos": [{"pv": "756238", "cliente": "824YEI/99", "bairro": "Jardim Bela Vista", "cidade": "SANTO ANDRE/SP"},
+                                              {"pv": "756239", "cliente": "111AAA/01", "endereco": "RUA A, 1", "cep": "01000-000"},
+                                              {"pv": "756240", "cliente": "222BBB/01"}]}}
+    R.MEM["end"] = {}
+    chamadas = []
+    class OpC:
+        def open(self, req, data=None, timeout=0):
+            url = req.full_url if hasattr(req, "full_url") else req
+            chamadas.append((url, data is not None))
+            if url.endswith("/operacao/cliente") and data is None:
+                h = '<form method="post" action="/operacao/cliente/buscar"><input type="hidden" name="_token" value="T9"></form>'
+            elif url.endswith("/cliente/buscar"):
+                pv = R.urllib.parse.parse_qs(data.decode())["busca"][0]
+                h = '<a href="/operacao/caixa/342791">x</a>' if pv == "756238" else "sem atendimentos"
+            elif url.endswith("/342791/cadastro"):
+                h = json.dumps({"cadastro": {"endereco": "Rua da Fonte, 139 · Jardim Bela Vista · SANTO ANDRE - SP · CEP 09040-270"}})
+            else:
+                h = ""
+            class Rsp:
+                def read(s2): return h.encode()
+                def geturl(s2): return url
+            return Rsp()
+    import json
+    n = R.completar_enderecos(OpC())
+    c = R.cargas_rk()["070001"]
+    p0 = c["pedidos"][0]
+    ok(n == 1 and p0["endereco"] == "Rua da Fonte, 139" and p0["cep"] == "09040-270" and p0["end_fonte"] == "cadastro", "completou rua e CEP pelo cadastro")
+    ok("756238" not in c["rua"]["geo"], "ponto aproximado apagado para localizar de novo pela rua")
+    ok(not any("756239" in str(x) for x in chamadas), "quem já tem rua e CEP não é buscado")
+    ok(R.enderecos()["222BBB/01"].get("sem") and R.enderecos()["824YEI/99"]["cep"] == "09040-270", "guarda por código (inclusive quem não tem cadastro)")
+    antes = len(chamadas)
+    R.completar_enderecos(OpC())
+    ok(len(chamadas) == antes, "não repete a busca (cache por código; sem cadastro só tenta de novo depois)")
+    ok(all(not d or "/cliente/buscar" in u for u, d in chamadas), "no Concierge só consulta (o único POST é a Busca de cliente)")
 
 
 if __name__ == "__main__":
