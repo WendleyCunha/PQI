@@ -921,6 +921,31 @@ def admin_editar(email: str, payload: UsuarioEdicao, request: Request):
     return {"sucesso": True}
 
 
+@app.delete("/api/admin/usuarios/{email}")
+def admin_excluir(email: str, request: Request):
+    """[v8.34] Exclui o usuário (só administrador). Não deixa excluir a si mesmo nem o último administrador ativo."""
+    admin = usuario_atual(request)
+    email = email.strip().lower()
+    alvo = db.usuario_ler(email)
+    if not alvo:
+        raise HTTPException(status_code=404, detail="Usuário não encontrado.")
+    if email == admin["email"]:
+        raise HTTPException(status_code=400, detail="Você não pode excluir você mesmo.")
+    if alvo.get("papel") == "admin" and alvo.get("ativo", True):
+        outros = [u for u in db.usuarios_listar() if u.get("papel") == "admin" and u.get("ativo", True) and (u.get("email") or "").lower() != email]
+        if not outros:
+            raise HTTPException(status_code=400, detail="Não dá para excluir o último administrador ativo.")
+    try:   # derruba as sessões abertas antes de apagar
+        dbs.sessoes_revogar_email(email, admin["email"])
+        _cache_sessoes.clear()
+    except Exception:
+        pass
+    db.usuario_excluir(email)
+    _esquecer_cache(email)
+    _log(request, "usuario", email, "Usuário excluído", f"{alvo.get('nome') or email} · {alvo.get('papel') or ''}", "excluído")
+    return {"sucesso": True}
+
+
 @app.get("/api/admin/senha-aleatoria")
 def admin_senha_aleatoria():
     return {"senha": seg.senha_aleatoria()}

@@ -469,6 +469,10 @@ def usuario_atualizar(email: str, campos: dict) -> None:
     _col_usuarios().document(email).update(campos, timeout=TIMEOUT_FS)
 
 
+def usuario_excluir(email: str) -> None:
+    _col_usuarios().document(email).delete(timeout=TIMEOUT_FS)
+
+
 # ──────────────────────────────────────────────────────────────────────────
 # [NOVO v3.1] MAPA DIGITAL KING STAR — um documento por PROCESSO na coleção
 # "mapa_processos". Igual ao Diagnóstico, o servidor não conhece os campos:
