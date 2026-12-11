@@ -278,6 +278,20 @@ def teste():
     ok(bi.post(f"/api/transportadora/ocorrencias/{novo}/nota", json={"texto": "x"}).status_code == 404, "não mexe na que saiu do acesso")
     USUARIO["abas"] = {"ocorrencias": 2}
 
+    print("Pedir posicionamento em lote [v8.32]")
+    abertas = [o["id"] for o in O.ocs().values() if o["status"] in O.ABERTOS][:3]
+    USUARIO["abas"] = {"ocorrencias": 1}
+    ok(pq.post("/api/routerking/ocorrencias/pedir-posicionamento", json={"ids": abertas}).status_code == 403, "Visualizar não pede")
+    USUARIO["abas"] = {"ocorrencias": 2}
+    ok(pq.post("/api/routerking/ocorrencias/pedir-posicionamento", json={"ids": []}).status_code == 400, "sem marcadas recusa")
+    r = pq.post("/api/routerking/ocorrencias/pedir-posicionamento", json={"ids": abertas + ["nao-existe"], "texto": "Qual a situação?"})
+    ok(r.status_code == 200 and r.json()["feitas"] == len(abertas), "pediu nas marcadas (ignora a que não existe)")
+    ok(all(O.ocs()[i]["posicionamento"]["texto"] == "Qual a situação?" and O.ocs()[i]["historico"][-1]["acao"] == "Pedido de posicionamento" for i in abertas), "recado na linha do tempo de cada uma")
+    alvo = next(i for i in abertas if O.ocs()[i]["transportadora"] == "itiban") if any(O.ocs()[i]["transportadora"] == "itiban" for i in abertas) else None
+    if alvo:
+        tr.post(f"/api/transportadora/ocorrencias/{alvo}/nota", json={"texto": "vamos amanhã"})
+        ok(O.ocs()[alvo]["posicionamento"].get("respondido_em"), "a resposta da transportadora baixa o pedido de posicionamento")
+
     print("Registro no Concierge [v8.26]")
     import raspagem as RSP
     enviados = []

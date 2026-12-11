@@ -172,6 +172,10 @@ section > header .direita{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
 .stamp .code{font:700 17px/1.1 "IBM Plex Sans Condensed",sans-serif;color:var(--steel)}
 .stamp dl{margin:8px 0 0;display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:13px}
 .stamp dt{color:var(--ink-3)} .stamp dd{margin:0;font-weight:600}
+.oc-ck{width:34px;text-align:center} .oc-ck input{width:18px;height:18px;cursor:pointer}
+tr.oc-marc td{background:color-mix(in srgb,var(--steel,#818CF8) 12%,transparent)!important}
+.oc-lote{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px;padding:8px 12px;border:1px dashed var(--rule);border-radius:12px;opacity:.75}
+.oc-lote.on{opacity:1;border-style:solid;border-color:color-mix(in srgb,var(--steel,#818CF8) 55%,transparent);background:color-mix(in srgb,var(--steel,#818CF8) 8%,transparent)}
 .oc-conf{max-width:520px;margin:0 auto;text-align:left} .oc-conf h3{font-size:20px;margin:0 0 10px} .oc-conf .cap{font-size:14.5px;line-height:1.55}
 .oc-passos{margin:12px 0 4px;padding:0;list-style:none;counter-reset:p;display:grid;gap:8px}
 .oc-passos li{counter-increment:p;display:flex;gap:0;white-space:pre-wrap;align-items:center;padding:9px 12px;border:1px solid var(--rule);border-radius:12px;background:color-mix(in srgb,var(--steel,#818CF8) 8%,transparent)}
@@ -591,6 +595,27 @@ html.rk .toasts>*{border-radius:14px!important;backdrop-filter:blur(12px)}
   background:radial-gradient(500px 240px at 0% 0%,rgba(129,140,248,.30),transparent 70%),radial-gradient(420px 260px at 100% 100%,rgba(34,211,238,.18),transparent 70%),var(--rk-vidro);
   border:1px solid rgba(165,180,252,.22);box-shadow:var(--rk-brilho)}
 .rk-hero h2{font-size:clamp(24px,2.4vw,34px);margin:6px 0 4px;line-height:1.1}
+@media (min-width:1181px){
+  .rk-hero{position:sticky;top:calc(var(--rktopo,70px) + 8px);z-index:30;isolation:isolate}
+  .rk-hero::before{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--paper);z-index:-1}
+  .rk-lado{top:calc(var(--rktopo,70px) + var(--rkhero,140px) + 20px)!important}
+  .rk-lado .rk-mapa #avMapa{height:min(calc(100vh - var(--rktopo,70px) - var(--rkhero,140px) - 120px),680px)!important;min-height:280px}
+}
+.rk-tam{display:inline-flex;gap:2px;margin-left:10px;padding:2px;border-radius:9px;border:1px solid var(--rk-borda);background:rgba(148,163,184,.06);letter-spacing:0}
+.rk-tam button{border:0;background:none;padding:1px 7px;border-radius:7px;font-size:13px;line-height:1.4;color:var(--ink-3);cursor:pointer}
+.rk-tam button.on{background:var(--rk-neon);color:#0B1020}
+.rk-hero.t-compacto{padding:14px 20px;gap:16px;border-radius:22px}
+.rk-hero.t-compacto h2{font-size:clamp(20px,1.8vw,26px);margin:4px 0 8px}
+.rk-hero.t-compacto .rk-tiles{gap:8px} .rk-hero.t-compacto .rk-tile{padding:8px 12px!important;border-radius:13px!important}
+.rk-hero.t-compacto .rk-tile b{font-size:21px;margin-top:3px} .rk-hero.t-compacto .rk-tile span{font-size:11px}
+.rk-hero.t-compacto .rk-seg button{padding:6px 12px}
+.rk-hero.t-mini{grid-template-columns:auto auto minmax(0,1fr);padding:8px 14px;gap:12px;border-radius:16px}
+.rk-hero.t-mini h2{display:none} .rk-hero.t-mini .rk-eyebrow{margin-bottom:4px}
+.rk-hero.t-mini .rk-seg{padding:2px} .rk-hero.t-mini .rk-seg button{padding:4px 10px;font-size:12.5px}
+.rk-hero.t-mini .rk-anel-l{display:none}
+.rk-hero.t-mini .rk-tiles{grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.rk-hero.t-mini .rk-tile{padding:5px 9px!important;border-radius:10px!important} .rk-hero.t-mini .rk-tile::after{display:none}
+.rk-hero.t-mini .rk-tile small{font-size:9.5px} .rk-hero.t-mini .rk-tile b{font-size:17px;margin-top:1px} .rk-hero.t-mini .rk-tile span{display:none}
 .rk-hero p{margin:0 0 14px;color:var(--ink-3);font-size:13px;max-width:60ch}
 .rk-eyebrow{display:inline-flex;align-items:center;gap:8px;font:700 11px "Space Grotesk",sans-serif;letter-spacing:.18em;color:var(--steel)}
 .rk-live{width:8px;height:8px;border-radius:50%;background:#34D399;box-shadow:0 0 0 0 rgba(52,211,153,.7);animation:rkPulso 1.8s infinite}
@@ -2549,14 +2574,14 @@ function desenharRK(c, d, silencioso, x) {
   const nH = d.cargas.filter(g => grupoDe(g) === "hoje").length, nP = d.cargas.filter(g => grupoDe(g) === "proxima").length;
   const prox = d.cargas.map(entregaDe).filter(x => x > HOJE).sort()[0];
   const tile = (rot, v, sub, cor, f) => `<button type="button" class="rk-tile" data-rkf="${f || ""}" style="--c:${cor}"><small>${rot}</small><b>${v}</b><span>${sub}</span></button>`;
+  const tam = tamHeroRK(), TAMS = [["normal", "▣", "Quadro grande"], ["compacto", "▤", "Quadro médio"], ["mini", "▭", "Quadro mínimo (uma linha)"]];
   c.innerHTML = `<div class="rk-av">
-    <header class="rk-hero">
-      <div class="rk-hero-txt"><span class="rk-eyebrow"><i class="rk-live"></i> AO VIVO · ${horaBR(d.servidor)}</span>
+    <header class="rk-hero t-${tam}">
+      <div class="rk-hero-txt"><span class="rk-eyebrow"><i class="rk-live"></i> AO VIVO · ${horaBR(d.servidor)}
+          <span class="rk-tam" title="Tamanho do quadro (fica guardado neste navegador)">${TAMS.map(([k, ic, t]) => `<button type="button" data-rktam="${k}" class="${k === tam ? "on" : ""}" title="${t}">${ic}</button>`).join("")}</span></span>
         <h2>${AV.grupo === "hoje" ? "Entregas de hoje" : "Próxima saída" + (prox ? " · " + dataBR(prox) : "")}</h2>
-        <p>Base: <b>Ativo › Cargas do dia</b> do Concierge (${AV.grupo === "hoje" ? "cargas do dia útil anterior" : "cargas montadas hoje"}). O app do motorista registra; o PQI corrige quando precisar.</p>
-        <button type="button" class="rk-btn fantasma rk-links-todos" data-clinks="*" title="Copia o link de cada cliente pendente das cargas mostradas">📋 Copiar todos os links</button>
         <div class="rk-seg"><button type="button" data-rkg="hoje" class="${AV.grupo === "hoje" ? "on" : ""}">Entregas de hoje <em>${nH}</em></button><button type="button" data-rkg="proxima" class="${AV.grupo === "proxima" ? "on" : ""}">Próxima saída <em>${nP}</em></button></div></div>
-      ${anel(pctRK(ent + ret, tot), "#34D399")}
+      ${anel(pctRK(ent + ret, tot), "#34D399", tam === "mini" ? 58 : tam === "compacto" ? 96 : 132)}
       <div class="rk-tiles">${tile("Cargas", int(doGrupo.length), `${naRua} na rua`, "#818CF8", "todas")}${tile("Pedidos", int(tot), `${int(pen)} pendente(s)`, "#22D3EE", "aguardando")}
         ${tile("Entregues", int(ent), pctRK(ent, tot) + "% do total", "#34D399", "concluidas")}${tile("Retorno / parcial", int(ret), "voltam ao CD", "#F59E0B", "retorno")}
         ${tile("No chão", int(noChao), "no Concierge", noChao ? "#EF4444" : "#64748B", "nochao")}${tile("Sem baixa ERP", int(soma("sem_baixa_erp")), "entregues sem lançar", soma("sem_baixa_erp") ? "#EF4444" : "#64748B", "baixa")}</div>
@@ -2571,6 +2596,8 @@ function desenharRK(c, d, silencioso, x) {
   </div>`;
   if (silencioso) window.scrollTo(0, x.scroll);
   c.querySelectorAll("[data-rkg]").forEach(b => b.onclick = () => { AV.grupo = b.dataset.rkg; desenharRK(c, d, false, x); });
+  c.querySelectorAll("[data-rktam]").forEach(b => b.onclick = ev => { ev.stopPropagation(); try { localStorage.setItem("rk_hero_tam", b.dataset.rktam); } catch (_) {} redesenharRK(c, d, x); });
+  medirHeroRK();
   c.querySelectorAll("[data-avf]").forEach(b => b.onclick = () => { AV.filtro = b.dataset.avf; desenharRK(c, d, false, x); });
   c.querySelectorAll("[data-rkf]").forEach(b => b.onclick = () => { AV.filtro = b.dataset.rkf || "todas"; desenharRK(c, d, false, x); });
   c.querySelectorAll("[data-rkc]").forEach(b => b.onclick = () => cliqueCardRK(b.dataset.rkc, c, d, x));
@@ -2598,7 +2625,8 @@ function posicionarMiniPop(c) {
   const naEsquerda = card.offsetLeft + card.offsetWidth / 2 < meio;
   pop.style.width = col + "px";
   pop.style.left = (naEsquerda ? col + gap : 0) + "px";
-  const barra = ($(".bar") || { getBoundingClientRect: () => ({ bottom: 70 }) }).getBoundingClientRect().bottom + 8;
+  const hero = $(".rk-hero"), barra = Math.max(($(".bar") || { getBoundingClientRect: () => ({ bottom: 70 }) }).getBoundingClientRect().bottom,
+    hero && getComputedStyle(hero).position === "sticky" ? hero.getBoundingClientRect().bottom : 0) + 8;
   const visivel = barra - grid.getBoundingClientRect().top;   // nunca nasce escondido atrás da barra de abas
   pop.style.top = Math.max(0, visivel, Math.min(card.offsetTop, grid.scrollHeight - 120)) + "px";
   pop.classList.toggle("da-esq", !naEsquerda);
@@ -2621,6 +2649,16 @@ document.addEventListener("click", e => {
   AV.sel.passo = 1; AV.sel.cli = null;
   if (AV.ultimo) redesenharRK($("#root"), AV.ultimo, AV.x || {});
 });
+// [v8.32] quadro do topo do Ao vivo: 3 tamanhos (guardado no navegador) e TRAVADO no topo ao rolar
+function tamHeroRK() { try { return localStorage.getItem("rk_hero_tam") || "compacto"; } catch (_) { return "compacto"; } }
+function medirHeroRK() {
+  const h = $(".rk-hero"); if (!h) return;
+  const f = () => { if (!h.isConnected) return; const st = document.documentElement.style, b = $(".bar");
+    if (b) st.setProperty("--rktopo", Math.round(b.getBoundingClientRect().bottom) + "px");
+    st.setProperty("--rkhero", h.offsetHeight + "px"); };
+  f(); requestAnimationFrame(f);
+}
+window.addEventListener("resize", () => medirHeroRK());
 function redesenharRK(c, d, x) {   // redesenha sem a página pular para o topo
   const y = scrollY; desenharRK(c, d, true, x); scrollTo(0, y); requestAnimationFrame(() => scrollTo(0, y));
 }
@@ -3207,7 +3245,7 @@ async function rTransportadora(c) {
 
 // ═══ [v8.6] OCORRÊNCIAS — combinados King × transportadora (homologação; ver ocorrencias.py) ═══
 const API_OCO = "/api/routerking/ocorrencias";
-const OC = { v: "pend", status: "todas", transp: "", busca: "", dia: "" };
+const OC = { v: "pend", status: "todas", transp: "", busca: "", dia: "", marc: new Set() };
 const OC_ST = { notificada: ["⏳", "Aguardando transportadora", "p-warn"], ciente: ["🚚", "Confirmada — em execução", "p-azul"],
   validada: ["📦", "Validada — a transportadora informou entregue", "p-azul"],
   cumprida: ["✅", "Cumprida", "p-ok"], descumprida: ["❌", "Descumprida", "p-bad"] };
@@ -3232,12 +3270,13 @@ async function rOcorrencias(c) {
       ${card("respondidas", "Confirmado pela transportadora", g.respondidas, `respondeu (ciente ou entregue) · ${T - g.respondidas} sem resposta`, "k-azul")}</div>
     <div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">${OC_FASES.map(f => card(f[0], f[1], g[f[0]], f[2], f[3])).join("")}</div>`;
   const tabs = abasInternas([["pend", "Pendências", r.abertas], ["dia", "Realinhados do dia", r.dias.filter(x => x.pendentes).length], ["rank", "Quem mais dá problema", null]], OC.v, "data-ov2");
-  const linhaOc = o => `<tr data-oc="${esc(o.id)}" style="cursor:pointer"><td>${ocPill(o)}</td><td>${PVB(o.pedido)}<span class="sub">${o.carga ? "Carga " + esc(o.carga) : "—"}</span></td>
+  const pos = o => o.posicionamento && !o.posicionamento.respondido_em ? ` <span class="pill p-warn" title="Pedido em ${horaBR(o.posicionamento.em)} por ${esc(o.posicionamento.por)}">📣 posicionamento pedido</span>` : "";
+  const linhaOc = o => `<tr data-oc="${esc(o.id)}" style="cursor:pointer"${OC.marc.has(o.id) ? ' class="oc-marc"' : ""}>${pd ? `<td class="oc-ck"><input type="checkbox" data-ocm="${esc(o.id)}" ${OC.marc.has(o.id) ? "checked" : ""} aria-label="Marcar"></td>` : ""}<td>${ocPill(o)}${pos(o)}</td><td>${PVB(o.pedido)}<span class="sub">${o.carga ? "Carga " + esc(o.carga) : "—"}</span></td>
     <td>${esc(o.cliente || "—")}<span class="sub">${esc(o.codigo_cliente || "")}${o.bairro ? " · " + esc(o.bairro) : ""}</span></td><td>${esc(o.transportadora_nome)}</td>
     <td>${esc(o.motorista || "—")}<span class="sub mono">${esc(o.placa || "")}</span></td><td>${esc(o.tipo_nome)}</td>
     <td data-ov="${esc(o.data_combinada || "")}">${dataOc(o)}</td>
     <td><span class="sub">${esc(OC_ORIG[o.origem] || o.origem)}</span></td></tr>`;
-  const tabela = (lst, vazio) => lst.length ? `<div class="tbl-wrap"><table data-ord="oc"><thead><tr><th>Situação</th><th>Pedido</th><th>Cliente</th><th>Transportadora</th><th>Motorista / placa</th><th>Tipo</th><th>Data combinada</th><th>Origem</th></tr></thead><tbody>${lst.map(linhaOc).join("")}</tbody></table></div>` : `<p class="cap">${vazio}</p>`;
+  const tabela = (lst, vazio) => lst.length ? `<div class="tbl-wrap"><table data-ord="oc"><thead><tr>${pd ? `<th class="oc-ck"><input type="checkbox" data-ocall="${esc(lst.map(o => o.id).join(","))}" ${lst.every(o => OC.marc.has(o.id)) ? "checked" : ""} title="Marcar todas desta lista" aria-label="Marcar todas"></th>` : ""}<th>Situação</th><th>Pedido</th><th>Cliente</th><th>Transportadora</th><th>Motorista / placa</th><th>Tipo</th><th>Data combinada</th><th>Origem</th></tr></thead><tbody>${lst.map(linhaOc).join("")}</tbody></table></div>` : `<p class="cap">${vazio}</p>`;
   const filtroTr = `<div class="q-filtro">${OC.v === "pend" && OC.status !== "todas" ? `<span class="pill p-azul">Filtro: ${esc((OC_FASES.find(f => f[0] === OC.status) || [0, OC.status === "respondidas" ? "Confirmado pela transportadora" : OC.status])[1])} <a href="#" id="ocLimpa" style="margin-left:6px">✕</a></span>` : ""}
       <label>Transportadora <select id="ocTr"><option value="">Todas</option>${d.transportadoras.map(t => `<option value="${esc(t.id)}" ${t.id === OC.transp ? "selected" : ""}>${esc(t.nome)}</option>`).join("")}</select></label>
       <input type="search" id="ocB" value="${esc(OC.busca)}" placeholder="🔎 Pedido, carga, cliente, motorista" style="flex:1 1 240px;min-width:0"></div>`;
@@ -3257,7 +3296,20 @@ async function rOcorrencias(c) {
       ${(lst || []).map(x => `<tr><td>${esc(x.nome)}</td><td class="num">${x.total}</td><td class="num">${x.descumpridas}</td><td class="num">${x.reincidencias}</td><td class="num">${x.abertas}</td></tr>`).join("") || '<tr><td colspan="5" class="cap">Sem dados ainda.</td></tr>'}</tbody></table></div></div>`;
     corpo = rk(r.ranking.transportadora, "Por transportadora") + rk(r.ranking.motorista, "Por motorista / placa") + rk(r.ranking.tipo, "Por tipo de ocorrência");
   }
-  c.innerHTML = sec("Ocorrências", "", pd ? '<button type="button" class="primary peq" id="ocNovo">+ Caso solto</button>' : "", `${cards}${tabs}${corpo}`);
+  const visiveis = new Set(d.ocorrencias.map(o => o.id));
+  [...OC.marc].forEach(id => { if (!visiveis.has(id)) OC.marc.delete(id); });   // marcadas = só as que estão na tela
+  const barraLote = pd && OC.v !== "rank" ? `<div class="oc-lote${OC.marc.size ? " on" : ""}"><b>${OC.marc.size}</b> marcada(s)
+      <button type="button" class="primary peq" id="ocPos" ${OC.marc.size ? "" : "disabled"}>📣 Pedir posicionamento à transportadora</button>
+      <button type="button" class="peq" id="ocDesm" ${OC.marc.size ? "" : "disabled"}>Desmarcar</button>
+      <span class="sub" style="display:inline">Marque na 1ª coluna (ou todas pelo cabeçalho).</span></div>` : "";
+  c.innerHTML = sec("Ocorrências", "", pd ? '<button type="button" class="primary peq" id="ocNovo">+ Caso solto</button>' : "", `${cards}${tabs}${barraLote}${corpo}`);
+  c.querySelectorAll("[data-ocm]").forEach(b => b.onclick = ev => { ev.stopPropagation(); b.checked ? OC.marc.add(b.dataset.ocm) : OC.marc.delete(b.dataset.ocm); atualizarLote(c); });
+  c.querySelectorAll(".oc-ck").forEach(td => td.onclick = ev => ev.stopPropagation());
+  c.querySelectorAll("[data-ocall]").forEach(b => b.onclick = ev => { ev.stopPropagation(); const ids = b.dataset.ocall.split(",");
+    ids.forEach(id => b.checked ? OC.marc.add(id) : OC.marc.delete(id));
+    c.querySelectorAll("[data-ocm]").forEach(x => { if (ids.includes(x.dataset.ocm)) x.checked = b.checked; }); atualizarLote(c); });
+  const dm = $("#ocDesm", c); if (dm) dm.onclick = () => { OC.marc.clear(); rOcorrencias(c); };
+  const bp = $("#ocPos", c); if (bp) bp.onclick = () => ocPedirPosicionamento(d, () => rOcorrencias(c));
   c.querySelectorAll("[data-okpi]").forEach(b => b.onclick = () => { OC.v = "pend"; OC.status = b.dataset.okpi; rOcorrencias(c); });
   c.querySelectorAll("[data-ov2]").forEach(b => b.onclick = () => { OC.v = b.dataset.ov2; rOcorrencias(c); });
   c.querySelectorAll("[data-odia]").forEach(b => b.onclick = () => { OC.dia = b.dataset.odia; rOcorrencias(c); });
@@ -3268,6 +3320,27 @@ async function rOcorrencias(c) {
   if ($("#ocNovo", c)) $("#ocNovo", c).onclick = () => ocCasoSolto(d, () => rOcorrencias(c));
   c.querySelectorAll("[data-oc]").forEach(x => x.onclick = () => ocAbrir(x.dataset.oc, pd, () => rOcorrencias(c)));
   ordenaveis(c);
+  requestAnimationFrame(() => { const max = Math.max(0, document.documentElement.scrollHeight - innerHeight); if (scrollY > max) scrollTo(0, max); });
+}
+function atualizarLote(c) {
+  const n = OC.marc.size, l = $(".oc-lote", c); if (!l) return;
+  l.classList.toggle("on", !!n); $("b", l).textContent = n; $("#ocPos", c).disabled = !n; $("#ocDesm", c).disabled = !n;
+  c.querySelectorAll("tr[data-oc]").forEach(tr => tr.classList.toggle("oc-marc", OC.marc.has(tr.dataset.oc)));
+  c.querySelectorAll("[data-ocall]").forEach(b => { const ids = b.dataset.ocall.split(","); b.checked = ids.every(id => OC.marc.has(id)); });
+}
+function ocPedirPosicionamento(d, depois) {
+  const ids = [...OC.marc], sel = d.ocorrencias.filter(o => OC.marc.has(o.id)), porT = {};
+  sel.forEach(o => { porT[o.transportadora_nome] = (porT[o.transportadora_nome] || 0) + 1; });
+  abrirDlg(`<div class="oc-conf"><h3>📣 Pedir posicionamento</h3>
+    <p class="cap">${ids.length} ocorrência(s): ${Object.entries(porT).map(([t, n]) => `<b>${esc(t)}</b> ${n}`).join(" · ")}. Cada uma recebe o recado na linha do tempo e aparece com <b>📣</b> no portal da transportadora até ela responder.</p>
+    <label class="f">Mensagem<textarea id="ppT" maxlength="600">Por favor, nos dê um posicionamento sobre esta entrega.</textarea></label>
+    <div class="acts"><button type="button" id="ppC">Cancelar</button><button type="button" class="primary" id="ppO">Enviar para ${ids.length}</button></div></div>`, (el, fechar) => {
+    $("#ppC", el).onclick = fechar;
+    $("#ppO", el).onclick = async () => {
+      try { const r = await post(`${API_OCO}/pedir-posicionamento`, { ids, texto: $("#ppT", el).value });
+        fechar(); OC.marc.clear(); toast(`Posicionamento pedido em ${r.feitas} ocorrência(s).`); depois(); } catch (e) { toast(e.message, true); }
+    };
+  });
 }
 function ocCasoSolto(d, depois) {
   abrirDlg(`<h3>+ Caso solto</h3><p class="cap">Algo descoberto por acaso (fora do disparo do Ativo). A transportadora passa a ver na hora.</p>

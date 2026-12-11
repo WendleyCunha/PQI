@@ -252,7 +252,7 @@ function cartao(o, varias) {
   const s = ST[o.status] || [o.status, "p-azul"], aberta = ["notificada", "ciente"].includes(o.status);
   return `<div class="oc ${o.status}${o.vencida ? " vencida" : ""}${ABERTO.has(o.id) ? " aberto" : ""}" id="oc-${esc(o.id)}">
     <div class="top"><div>${varias ? `<span class="pill p-azul">${esc(o.transportadora_nome)}</span> ` : ""}<b class="mono">Pedido ${esc(o.pedido)}</b>${o.carga ? ` · Carga ${esc(o.carga)}` : ""} · ${esc(o.tipo_nome)}</div>
-      <div><span class="pill ${s[1]}">${s[0]}</span>${o.vencida ? ' <span class="pill p-bad">⚠️ Vencida</span>' : ""}${o.reincidencia ? ` <span class="pill p-roxo" title="Descumprimento do descumprimento">🔁 ${o.reincidencia}ª reincidência</span>` : ""}</div></div>
+      <div>${o.posicionamento && !o.posicionamento.respondido_em ? `<span class="pill p-warn" title="${esc(o.posicionamento.texto)}">📣 A King pediu posicionamento</span> ` : ""}<span class="pill ${s[1]}">${s[0]}</span>${o.vencida ? ' <span class="pill p-bad">⚠️ Vencida</span>' : ""}${o.reincidencia ? ` <span class="pill p-roxo" title="Descumprimento do descumprimento">🔁 ${o.reincidencia}ª reincidência</span>` : ""}</div></div>
     <div>${(o.alinhamento || {}).status === "aguardando" ? '<span class="pill p-warn">⏳ Aguardando alinhamento com o cliente</span>'
       : (o.alinhamento || {}).status === "combinada" ? `<b>Data combinada: ${dataBR(o.data_combinada)}</b> <span class="pill p-ok">✓ ${esc(o.alinhamento.origem)}</span>`
       : `<b>Data: ${dataBR(o.data_combinada) || "—"}</b>${o.data_sugerida ? ' <span class="cap">(sugerida — o cliente ainda não confirmou)</span>' : ""}`} · ${esc(o.cliente || "—")}${o.bairro ? " · " + esc(o.bairro) : ""}</div>
