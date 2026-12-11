@@ -3312,23 +3312,33 @@ function acessosTransp(ac) {
   return `<div class="box"><b>Portal da transportadora</b>
       <p class="cap" style="margin:6px 0">Endereço para abrir no celular: <b class="mono">${esc(url)}</b> <button type="button" class="peq" data-copia="${esc(url)}">Copiar</button></p>
       <p class="cap" style="margin:0">Crie um acesso para <b>cada pessoa</b> da transportadora: ciente, entrega validada, troca e recados saem com o nome dela (ex.: “Ana (KYODAI)”).
+      Marcando <b>mais de uma</b> transportadora, a pessoa vê tudo num painel só — cada card mostra de qual é.
       Senha inicial <b class="mono">${esc(ac.senha_inicial)}</b> — troca obrigatória no 1º acesso.</p>
       <div class="tbl-wrap" style="margin-top:8px"><table><thead><tr><th>Pessoa</th><th>Login</th><th>Transportadora</th><th>Situação</th><th>Último acesso</th><th></th></tr></thead><tbody>
-      ${ac.pessoas.map(p => `<tr><td><b>${esc(p.nome)}</b><span class="sub">${esc(p.por || "")}${p.em ? " · " + dataBR(p.em) : ""}</span></td><td class="mono">${esc(p.login)}</td><td>${esc(p.transportadora_nome)}</td>
+      ${ac.pessoas.map(p => `<tr><td><b>${esc(p.nome)}</b><span class="sub">${esc(p.por || "")}${p.em ? " · " + dataBR(p.em) : ""}</span></td><td class="mono">${esc(p.login)}</td><td>${esc(p.transportadora_nome)}${ed ? ` <button type="button" class="peq" data-tptr="${esc(p.login)}" title="Mudar as transportadoras deste acesso">✎</button>` : ""}</td>
         <td>${!p.ativo ? '<span class="pill p-cinza">Desligado</span>' : p.trocar ? '<span class="pill p-warn">Senha inicial</span>' : '<span class="pill p-ok">Ativo</span>'}</td>
         <td>${p.ultimo_acesso ? horaBR(p.ultimo_acesso) : "—"}</td>
         <td style="white-space:nowrap">${ed ? `<button type="button" class="peq" data-tpres="${esc(p.login)}">Resetar senha</button> <button type="button" class="peq ${p.ativo ? "warn" : ""}" data-tpat="${esc(p.login)}" data-v2="${p.ativo ? 0 : 1}">${p.ativo ? "Desligar" : "Religar"}</button>` : ""}</td></tr>`).join("")
         || '<tr><td colspan="6" class="muted" style="text-align:center;padding:12px">Nenhuma pessoa cadastrada ainda.</td></tr>'}</tbody></table></div>
       ${ed ? `<div class="q-form" style="align-items:end"><label class="f">Nome da pessoa<input id="tpNome" placeholder="Nome completo"></label>
         <label class="f">Login (e-mail ou usuário)<input id="tpLogin" class="mono" autocapitalize="none" placeholder="ana@kyodai.com.br"></label>
-        <label class="f">Transportadora<select id="tpTr">${ac.transportadoras.map(t => `<option value="${esc(t.id)}">${esc(t.nome)}</option>`).join("")}</select></label>
+        <div class="f"><span>Transportadoras (uma ou mais)</span><div style="display:flex;gap:14px;flex-wrap:wrap;padding:8px 0">${ac.transportadoras.map(t => `<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-tpck value="${esc(t.id)}" style="width:20px;height:20px"> ${esc(t.nome)}</label>`).join("")}</div></div>
         <button type="button" class="primary" id="tpOk">Criar acesso</button></div>
       <p class="cap">Login geral (compartilhado) de cada transportadora: ${ac.transportadoras.map(t => `<b>${esc(t.nome)}</b> <span class="mono">${esc(t.id)}</span> ${t.ativo ? `<button type="button" class="peq warn" data-tgat="${esc(t.id)}" data-v2="0" title="Depois que todos tiverem acesso próprio">Desligar</button>` : `<span class="pill p-cinza">desligado</span> <button type="button" class="peq" data-tgat="${esc(t.id)}" data-v2="1">Religar</button>`}`).join(" · ")}.
         Desligue quando todos já tiverem o acesso próprio — assim nenhuma resposta fica “solta”.</p>` : ""}</div>`;
 }
-function ligarAcessosTransp(c, recarregar) {
+function ligarAcessosTransp(c, recarregar, ac) {
   const env = async (m, u, b, msg) => { try { await api(u, { method: m, headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) }); toast(msg); recarregar(); } catch (e) { toast(e.message, true); } };
-  const ok = $("#tpOk", c); if (ok) ok.onclick = () => env("POST", `${API_OCO}/acessos/transportadora`, { nome: $("#tpNome", c).value, login: $("#tpLogin", c).value, transportadora: $("#tpTr", c).value }, "Acesso criado. Passe o login e a senha inicial para a pessoa.");
+  const ok = $("#tpOk", c); if (ok) ok.onclick = () => env("POST", `${API_OCO}/acessos/transportadora`, { nome: $("#tpNome", c).value, login: $("#tpLogin", c).value, transportadoras: [...c.querySelectorAll("[data-tpck]:checked")].map(x => x.value) }, "Acesso criado. Passe o login e a senha inicial para a pessoa.");
+  c.querySelectorAll("[data-tptr]").forEach(b => b.onclick = () => {
+    const p = ac.pessoas.find(x => x.login === b.dataset.tptr); if (!p) return;
+    abrirDlg(`<h3>Transportadoras de ${esc(p.nome)}</h3><p class="cap">Com mais de uma, ela vê tudo num painel só. Vale no próximo clique dela no portal.</p>
+      <div style="display:flex;gap:14px;flex-wrap:wrap;padding:8px 0">${ac.transportadoras.map(t => `<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-tpe value="${esc(t.id)}" ${p.transportadoras.includes(t.id) ? "checked" : ""} style="width:20px;height:20px"> ${esc(t.nome)}</label>`).join("")}</div>
+      <div class="acts"><button type="button" id="tpeC">Cancelar</button><button type="button" class="primary" id="tpeO">Gravar</button></div>`, (el, fechar) => {
+      $("#tpeC", el).onclick = fechar;
+      $("#tpeO", el).onclick = () => { fechar(); env("PUT", `${API_OCO}/acessos/transportadora/${encodeURIComponent(p.login)}`, { transportadoras: [...el.querySelectorAll("[data-tpe]:checked")].map(x => x.value) }, "Transportadoras do acesso atualizadas."); };
+    });
+  });
   c.querySelectorAll("[data-tpres]").forEach(b => b.onclick = () => env("PUT", `${API_OCO}/acessos/transportadora/${encodeURIComponent(b.dataset.tpres)}`, { resetar: true }, "Senha voltou para a inicial."));
   c.querySelectorAll("[data-tpat]").forEach(b => b.onclick = () => env("PUT", `${API_OCO}/acessos/transportadora/${encodeURIComponent(b.dataset.tpat)}`, { ativo: b.dataset.v2 === "1" }, b.dataset.v2 === "1" ? "Acesso religado." : "Acesso desligado."));
   c.querySelectorAll("[data-tgat]").forEach(b => b.onclick = () => env("PUT", `${API_OCO}/acessos/transportadora-geral/${encodeURIComponent(b.dataset.tgat)}`, { ativo: b.dataset.v2 === "1" }, b.dataset.v2 === "1" ? "Login geral religado." : "Login geral desligado."));
@@ -3402,7 +3412,7 @@ async function rMotoristas(c) {
       ${ed ? `<button type="button" class="peq" id="cotMais">＋ endereço</button><div class="acoes"><button type="button" class="primary" id="cotS">Gravar cotação</button></div>` : ""}</div>`;
   c.innerHTML = sec("Configurações", "Motoristas e app, motivos, tempo do atendimento, cotação e a raspagem do Concierge/SimpliRoute.", "",
     tabs + (v === "motivos" ? corpoMotivos : v === "prazo" ? corpoPrazo : v === "cotacao" ? corpoCot : corpoMot));
-  if (ac) ligarAcessosTransp(c, () => rMotoristas(c));
+  if (ac) ligarAcessosTransp(c, () => rMotoristas(c), ac);
   const cm2 = $("#cotMais", c); if (cm2) cm2.onclick = () => { $("#cotEnds", c).insertAdjacentHTML("beforeend", linhaEnd()); ligarCot(); };
   const ligarCot = () => c.querySelectorAll("[data-cx]").forEach(b => b.onclick = () => b.closest(".av-cot").remove());
   ligarCot();

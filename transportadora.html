@@ -175,23 +175,23 @@ async function renderEntregas() {
       <div class="abas"><button type="button" data-dia="hoje" class="${F.dia === "hoje" ? "on" : ""}">Entregas de hoje <em>${nH}</em></button><button type="button" data-dia="proxima" class="${F.dia === "proxima" ? "on" : ""}">Próxima saída${prox ? " · " + dataBR(prox) : ""} <em>${nP}</em></button></div></div>
     <div class="kpis"><div class="kpi"><span>Cargas</span><b>${doDia.length}</b></div><div class="kpi ci"><span>Pedidos</span><b>${peds.length}</b></div><div class="kpi ok"><span>Entregues</span><b>${n("entregue")}</b></div>
       <div class="kpi am"><span>Parcial</span><b>${n("parcial")}</b></div><div class="kpi bad"><span>Retorno</span><b>${n("retorno")}</b></div><div class="kpi"><span>Pendentes</span><b>${peds.filter(p => !p.desfecho).length}</b></div></div>
-    <div class="card"><h2>Suas entregas</h2><p class="cap">Todas as cargas da ${esc(d.nome)} no Ativo › Cargas do dia. Ajuste a <b>placa e o nome do motorista</b> de cada carga — o motorista entra no app da King com essa placa. Quem registra a entrega é o app; a King confere.</p>
+    <div class="card"><h2>Suas entregas</h2><p class="cap">Todas as suas cargas no Ativo › Cargas do dia. Ajuste a <b>placa e o nome do motorista</b> de cada carga — o motorista entra no app da King com essa placa. Quem registra a entrega é o app; a King confere.</p>
       <input type="search" id="buscaE" value="${esc(F.buscaE)}" placeholder="🔎 Placa, motorista, carga, pedido, cliente, bairro"></div>
-    <div class="grade">${vis.map(cartaoCarga).join("") || '<p class="cap">Nenhuma carga aqui.</p>'}</div>`;
+    <div class="grade">${vis.map(c => cartaoCarga(c, d.varias)).join("") || '<p class="cap">Nenhuma carga aqui.</p>'}</div>`;
   ligarAbas();
   document.querySelectorAll("[data-dia]").forEach(b => b.onclick = () => { F.dia = b.dataset.dia; renderEntregas(); });
   document.querySelectorAll("[data-placa]").forEach(b => b.onclick = () => { const c = d.cargas.find(x => x.numero === b.dataset.placa); editarPlaca(c); });
   document.querySelectorAll("[data-ver]").forEach(b => b.onclick = () => { const id = b.dataset.ver; ABERTAS_C.has(id) ? ABERTAS_C.delete(id) : ABERTAS_C.add(id); $(`#cg-${id}`).classList.toggle("aberta"); });
   const be = $("#buscaE"); let tm = null; be.oninput = () => { clearTimeout(tm); tm = setTimeout(async () => { F.buscaE = be.value; await renderEntregas(); const x = $("#buscaE"); x.focus(); x.setSelectionRange(x.value.length, x.value.length); }, 300); };
 }
-function cartaoCarga(c) {
+function cartaoCarga(c, varias) {
   const tot = c.pedidos.length, k = x => c.pedidos.filter(p => p.desfecho === x).length, feitos = tot - c.pedidos.filter(p => !p.desfecho).length;
   const pc = x => tot ? Math.round(100 * x / tot) : 0, st = CST[(c.conc || {}).status] || ["Aguardando", "p-cinza"];
   const naRua = c.saida || feitos > 0;
   const cor = (c.conc || {}).status === "no_chao" && !naRua ? "#EF4444" : c.chegada || (tot && feitos === tot) ? "#34D399" : naRua ? "#22D3EE" : "#818CF8";
   return `<div class="carga${ABERTAS_C.has(c.numero) ? " aberta" : ""}" id="cg-${esc(c.numero)}" style="--c:${cor}">
     <div class="top"><span class="placa">${esc(c.placa || "SEM PLACA")}</span><span class="pill ${c.chegada || (tot && feitos === tot) ? "p-ok" : naRua ? "p-azul" : st[1]}">${c.chegada ? "Voltou ao CD" : tot && feitos === tot ? "Concluída" : naRua ? "Na rua" : st[0]}</span></div>
-    <div class="mot">${esc(c.motorista || "Motorista a definir")}</div>${c.placa_conferir ? '<p class="aviso-placa">🪪 Placa nova — aguardando conferência da King</p>' : ""}
+    <div class="mot">${esc(c.motorista || "Motorista a definir")}${varias && c.transportadora_nome ? ` <span class="pill p-azul">${esc(c.transportadora_nome)}</span>` : ""}</div>${c.placa_conferir ? '<p class="aviso-placa">🪪 Placa nova — aguardando conferência da King</p>' : ""}
     <div class="cap">Carga ${esc(c.numero)} · entrega ${dataBR(c.data_entrega)}${(c.conc || {}).hora ? " · " + esc(c.conc.hora) : ""}${(c.conc || {}).motivo ? ` · <b style="color:var(--bad)">${esc(c.conc.motivo)}</b>` : ""}</div>
     <div class="barra"><i style="width:${pc(k("entregue"))}%;background:#34D399"></i><i style="width:${pc(k("parcial"))}%;background:#FBBF24"></i><i style="width:${pc(k("retorno"))}%;background:#EF4444"></i></div>
     <div class="nums"><span>✓ ${k("entregue")}</span><span>↩ ${k("retorno") + k("parcial")}</span><span>◷ ${tot - feitos}</span><b>${pc(feitos)}%</b></div>
@@ -237,21 +237,21 @@ async function renderOcorrencias() {
     <div class="card"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><h2>Ocorrências</h2><button type="button" class="pri" id="novo">⚠️ Sinalizar ocorrência</button></div>
       <p class="cap">Cada combinado precisa do seu <b>ciente</b> e, depois de entregar, do <b>📦 Entregue — validar</b>: é a sua confirmação de que o cliente recebeu. Combinado não pode ser recusado: se não for cumprido, vira descumprimento e volta como nova reentrega.</p>
       <div class="filtros">${filtro}<input type="search" id="busca" value="${esc(F.busca)}" placeholder="🔎 Pedido, carga, cliente, motorista" style="flex:1 1 220px;width:auto"></div></div>
-    ${d.ocorrencias.map(o => cartao(o)).join("") || '<p class="cap">Nenhuma ocorrência neste filtro.</p>'}`;
+    ${d.ocorrencias.map(o => cartao(o, (d.transportadoras || []).length > 1)).join("") || '<p class="cap">Nenhuma ocorrência neste filtro.</p>'}`;
   ligarAbas();
   document.querySelectorAll("[data-f]").forEach(b => b.onclick = () => { F.status = b.dataset.f; render(); });
   const bu = $("#busca"); let t = null; bu.oninput = () => { clearTimeout(t); t = setTimeout(async () => { F.busca = bu.value; await render(); const n = $("#busca"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 350); };
-  $("#novo").onclick = () => sinalizar(d.tipos);
+  $("#novo").onclick = () => sinalizar(d.tipos, d.transportadoras || []);
   document.querySelectorAll("[data-ciente]").forEach(b => b.onclick = async () => { try { await post(`/ocorrencias/${b.dataset.ciente}/ciente`); toast("Ciente registrado."); render(); } catch (e) { toast(e.message); } });
   document.querySelectorAll("[data-entregue]").forEach(b => b.onclick = () => entregue(b.dataset.entregue));
   document.querySelectorAll("[data-troca]").forEach(b => b.onclick = () => troca(b.dataset.troca));
   document.querySelectorAll("[data-nota]").forEach(b => b.onclick = () => nota(b.dataset.nota));
   document.querySelectorAll("[data-hist]").forEach(b => b.onclick = () => { const id = b.dataset.hist; ABERTO.has(id) ? ABERTO.delete(id) : ABERTO.add(id); $(`#oc-${id}`).classList.toggle("aberto"); });
 }
-function cartao(o) {
+function cartao(o, varias) {
   const s = ST[o.status] || [o.status, "p-azul"], aberta = ["notificada", "ciente"].includes(o.status);
   return `<div class="oc ${o.status}${o.vencida ? " vencida" : ""}${ABERTO.has(o.id) ? " aberto" : ""}" id="oc-${esc(o.id)}">
-    <div class="top"><div><b class="mono">Pedido ${esc(o.pedido)}</b>${o.carga ? ` · Carga ${esc(o.carga)}` : ""} · ${esc(o.tipo_nome)}</div>
+    <div class="top"><div>${varias ? `<span class="pill p-azul">${esc(o.transportadora_nome)}</span> ` : ""}<b class="mono">Pedido ${esc(o.pedido)}</b>${o.carga ? ` · Carga ${esc(o.carga)}` : ""} · ${esc(o.tipo_nome)}</div>
       <div><span class="pill ${s[1]}">${s[0]}</span>${o.vencida ? ' <span class="pill p-bad">⚠️ Vencida</span>' : ""}${o.reincidencia ? ` <span class="pill p-roxo" title="Descumprimento do descumprimento">🔁 ${o.reincidencia}ª reincidência</span>` : ""}</div></div>
     <div>${(o.alinhamento || {}).status === "aguardando" ? '<span class="pill p-warn">⏳ Aguardando alinhamento com o cliente</span>'
       : (o.alinhamento || {}).status === "combinada" ? `<b>Data combinada: ${dataBR(o.data_combinada)}</b> <span class="pill p-ok">✓ ${esc(o.alinhamento.origem)}</span>`
@@ -270,13 +270,14 @@ function dialogo(html, enviar) {
   d.showModal(); $("#dC").onclick = () => d.close();
   $("#fD").onsubmit = async e => { e.preventDefault(); try { await enviar(); d.close(); render(); } catch (x) { toast(x.message); } };
 }
-function sinalizar(tipos) {
+function sinalizar(tipos, transps) {
   dialogo(`<h3>⚠️ Sinalizar ocorrência</h3><p class="cap">Vale também para pedido baixado como ENTREGUE por engano no app. Sugira a nova data de reentrega.</p>
+    ${transps.length > 1 ? `<label>Transportadora<select id="sTr" required><option value="">Escolha…</option>${transps.map(t => `<option value="${esc(t.id)}">${esc(t.nome)}</option>`).join("")}</select></label>` : ""}
     <label>Tipo<select id="sT">${Object.entries(tipos).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("")}</select></label>
     <label>Pedido<input id="sP" inputmode="numeric" required></label><label>Carga<input id="sC" inputmode="numeric"></label>
     <label>Motorista<input id="sM"></label><label>Placa<input id="sPl"></label>
     <label>Nova data de reentrega<input id="sD" type="date" min="${HOJE}"></label><label>O que aconteceu<textarea id="sN" maxlength="1000"></textarea></label>`,
-    async () => { await post("/ocorrencias", { tipo: $("#sT").value, pedido: $("#sP").value, carga: $("#sC").value, motorista: $("#sM").value, placa: $("#sPl").value, nova_data: $("#sD").value, nota: $("#sN").value }); toast("Ocorrência enviada para a King."); });
+    async () => { await post("/ocorrencias", { transportadora: ($("#sTr") || {}).value || "", tipo: $("#sT").value, pedido: $("#sP").value, carga: $("#sC").value, motorista: $("#sM").value, placa: $("#sPl").value, nova_data: $("#sD").value, nota: $("#sN").value }); toast("Ocorrência enviada para a King."); });
 }
 function troca(id) {
   dialogo(`<h3>🔄 Trocar motorista/placa</h3><label>Novo motorista<input id="tM"></label><label>Nova placa<input id="tP"></label><label>Motivo<textarea id="tN" maxlength="400"></textarea></label>`,
