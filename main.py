@@ -2842,7 +2842,7 @@ def cart_auto_ver(request: Request):
     c = cauto.cfg_auto()
     pv = cauto.ESTADO.get("previa")
     return {"cfg": {k: c.get(k) for k in ("ligado", "hora", "nota", "max")}, "ultima": c.get("ultima") or cauto.ESTADO.get("ultima"),
-            "resultado": cauto.ESTADO.get("resultado") or c.get("resultado"), "itens": cauto.ESTADO.get("itens") or [],
+            "resultado": cauto.ESTADO.get("resultado") or c.get("resultado"), "itens": cauto.ESTADO.get("itens") or c.get("itens") or [],
             "rodando": cauto.ESTADO["rodando"], "erro": cauto.ESTADO.get("erro") or "", "previa": pv}
 
 

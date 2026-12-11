@@ -363,6 +363,16 @@ def atendimentos_do_pedido(op, pedido: str) -> list:
     return out
 
 
+def _motivo_erro(e) -> str:
+    import urllib.error
+    if isinstance(e, urllib.error.HTTPError):
+        return f"Concierge respondeu HTTP {e.code}"
+    if isinstance(e, urllib.error.URLError):
+        return f"sem conexão com o Concierge ({e.reason})"
+    t = str(e) or type(e).__name__
+    return ("tempo esgotado esperando o Concierge" if "timed out" in t.lower() else t)[:200]
+
+
 def _quando(a: dict) -> str:
     m = re.match(r"(\d{2})/(\d{2})/(\d{4})", a.get("aberto_em") or "")
     return f"{m.group(3)}-{m.group(2)}-{m.group(1)}" if m else ""
@@ -486,24 +496,30 @@ def rodar(executar: bool = True, por: str = "Rodada diária", limite: Optional[i
                 item.update(acao="fica com o CX", motivo=f"{trav.get('por') or trav.get('email')} está tratando")
                 res["ficou"] += 1
                 continue
-            try:
-                ats = [a for a in atendimentos_do_pedido(op, p.get("p")) if not a["interno"]]
-            except RuntimeError as e:
-                if "indisponível" in str(e):
-                    item.update(acao="erro", motivo=str(e))
-                    res["erros"] += 1
-                    seguidas = res.get("_indisp", 0) + 1
-                    res["_indisp"] = seguidas
-                    if seguidas >= 5:   # 5 seguidas: o Concierge/Protheus está fora — para e tenta na próxima
-                        res["parou"] = str(e)
+            # [v8.36] a sessão do Concierge cai (ex.: o mesmo usuário entrou em outro lugar) → entra de novo e tenta outra vez
+            ats, falha = None, ""
+            for tentativa in range(3):
+                try:
+                    ats = [a for a in atendimentos_do_pedido(op, p.get("p")) if not a["interno"]]
+                    break
+                except Exception as e:   # noqa: BLE001
+                    falha = _motivo_erro(e)
+                    if "indisponível" in falha:
                         break
-                    continue
-                item.update(acao="erro", motivo=str(e))
+                    time.sleep(2 + 3 * tentativa)
+                    try:
+                        op = rsp.sessao_concierge()
+                        res["relogins"] = res.get("relogins", 0) + 1
+                    except Exception as e2:   # noqa: BLE001
+                        falha = f"não consegui entrar de novo no Concierge: {_motivo_erro(e2)}"
+            if ats is None:
+                item.update(acao="erro", motivo=falha)
                 res["erros"] += 1
-                continue
-            except Exception as e:
-                item.update(acao="erro", motivo=f"Concierge: {e}")
-                res["erros"] += 1
+                seguidas = res.get("_indisp", 0) + 1
+                res["_indisp"] = seguidas
+                if seguidas >= 8:   # 8 seguidas: o Concierge está fora — para e tenta na próxima rodada
+                    res["parou"] = falha
+                    break
                 continue
             res["_indisp"] = 0
             ats.sort(key=lambda a: (_quando(a), a["ticket"]), reverse=True)
@@ -565,14 +581,20 @@ def rodar(executar: bool = True, por: str = "Rodada diária", limite: Optional[i
                 res["erros"] += 1
         res.pop("_indisp", None)
         ESTADO.update(erro="")
+        errs: dict = {}
+        for i in res["itens"]:
+            if i.get("acao") == "erro":
+                errs[i.get("motivo") or "?"] = errs.get(i.get("motivo") or "?", 0) + 1
+        res["erros_por_motivo"] = sorted(([k, v] for k, v in errs.items()), key=lambda x: -x[1])[:8]
         if executar:
             ESTADO.update(ultima=agora_iso(), resultado={k: v for k, v in res.items() if k != "itens"}, itens=res["itens"][:600])
-            CTX["cfg_gravar"]({"ultima_dia": hoje(), "ultima": ESTADO["ultima"], "resultado": ESTADO["resultado"]})
+            CTX["cfg_gravar"]({"ultima_dia": hoje(), "ultima": ESTADO["ultima"], "resultado": ESTADO["resultado"],
+                               "itens": [{k: v for k, v in i.items() if k in ("pedido", "cliente", "acao", "motivo", "nota", "aviso")} for i in res["itens"][:400]]})
         else:
             ESTADO["previa"] = res
         return res
     except Exception as e:
-        ESTADO["erro"] = str(e)
+        ESTADO["erro"] = _motivo_erro(e)
         raise
     finally:
         ESTADO["rodando"] = False

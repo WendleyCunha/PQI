@@ -139,6 +139,23 @@ def teste():
     ok(it["750007"].get("nota", "").startswith("#338000") and "reabre" in it["750007"]["nota"], "nota no ticket encerrado: reabre, grava e conclui")
     ok(not NOTAS and INTER_DOCS["i_01-750001"]["versao"] == 3 and not CRIADOS, "prévia não gravou nada")
 
+    print("Sessão do Concierge caiu no meio [v8.36]")
+    global Op
+    Base = Op
+    class OpCai(Base):
+        n = 0
+        def open(self, url, data=None, timeout=0):
+            u = url.full_url if hasattr(url, "full_url") else url
+            if u.endswith("/cliente/buscar") and OpCai.n == 0:
+                OpCai.n += 1
+                raise RuntimeError("a sessão do Concierge caiu")
+            return Base.open(self, url, data, timeout)
+    R.sessao_concierge = lambda: OpCai()
+    CA.time.sleep = lambda s: None
+    r = CA.rodar(False, "teste")
+    ok(r["erros"] == 0 and r.get("relogins", 0) >= 1, "entra de novo no Concierge e segue sem erro")
+    R.sessao_concierge = lambda: Op()
+
     print("Rodada de verdade")
     r = CA.rodar(True, "teste")
     ok(r["A"] == 1 and r["C"] == 2 and r["notas"] == 2, "1 A, 2 C e 2 notas internas")
