@@ -213,6 +213,40 @@ def teste():
     ok(R.simpli_do_dia("2026-12-10")["idx"]["755274"]["status"] == "failed", "acha a visita pelo pedido dentro da referência")
 
 
+    print("Nota interna no Concierge [v8.26]")
+    ABERTO = """<div id="ks-card-conversa">oi</div><div id="ks-card-responder"><form method="post" action="/operacao/caixa/304343/responder" id="ks-form-resp">
+      <input type="hidden" name="_token" value="TOK1"><input type="radio" name="publica" value="1" checked><input type="radio" name="publica" value="0">
+      <textarea name="texto"></textarea></form></div>"""
+    FECHADO = """<div id="ks-card-conversa">x</div><form method="post" action="https://portal.kingstarcolchoes.com.br/operacao/caixa/304343/reabrir"><input type="hidden" name="_token" value="TOK2"><button>Reabrir</button></form>"""
+    class Op:
+        def __init__(self, fechado):
+            self.fechado, self.posts, self.nota = fechado, [], ""
+        def open(self, url, data=None, timeout=0):
+            if data is not None:
+                self.posts.append((url, R.urllib.parse.parse_qs(data.decode())))
+                if url.endswith("/reabrir"):
+                    self.fechado = False
+                else:
+                    self.nota = R.urllib.parse.parse_qs(data.decode())["texto"][0]
+            h = (FECHADO if self.fechado else ABERTO).replace("oi</div>", "oi " + self.nota + "</div>")
+            class Rsp:
+                def read(s2): return h.encode()
+                def geturl(s2): return url
+            return Rsp()
+    op = Op(False)
+    r = R.nota_concierge("304343", "[PQI] *Cumprida* ok", op=op)
+    u, d = op.posts[0]
+    ok(u.endswith("/operacao/caixa/304343/responder") and d["publica"] == ["0"] and d["_token"] == ["TOK1"], "usa o formulário Responder › Nota interna (publica=0)")
+    ok(r["conferido"] and not r["reaberto"], "confere a nota na conversa")
+    op = Op(True)
+    try:
+        R.nota_concierge("304343", "x", op=op); ok(False, "encerrado sem reabrir devia parar")
+    except R.TicketEncerrado:
+        ok(not op.posts, "ticket encerrado: não mexe sem confirmação")
+    r = R.nota_concierge("304343", "nota depois de reabrir", reabrir=True, op=op)
+    ok([p[0].rsplit("/", 1)[1] for p in op.posts] == ["reabrir", "responder"] and r["reaberto"], "com confirmação: Reabrir do Concierge e depois a nota")
+
+
 if __name__ == "__main__":
     teste()
     print(f"\n{OK} verificações OK")
