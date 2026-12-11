@@ -2764,6 +2764,101 @@ def _inter_criar(dados: dict, request: Request):
     return publico, doc_id
 
 
+# ──────────────────────────────────────────────────────────────────────────
+# [v8.33] BAIXA AUTOMÁTICA DO CX (carteira_auto.py): uma vez por dia, no horário de Configurar
+# ──────────────────────────────────────────────────────────────────────────
+import carteira_auto as cauto   # noqa: E402
+
+_CAUTO_DOC = ("carteira_auto", "cfg")
+
+
+def _cauto_cfg_ler() -> dict:
+    try:
+        snap = db.get_db().collection(_CAUTO_DOC[0]).document(_CAUTO_DOC[1]).get(timeout=db.TIMEOUT_FS)
+        return snap.to_dict() or {} if snap.exists else {}
+    except Exception as e:
+        print(f"[carteira-auto] cfg: {e}")
+        return {}
+
+
+def _cauto_cfg_gravar(mudou: dict) -> None:
+    db.get_db().collection(_CAUTO_DOC[0]).document(_CAUTO_DOC[1]).set(mudou, merge=True, timeout=db.TIMEOUT_FS)
+
+
+def _cauto_inter_criar(dados: dict):
+    agora = datetime.now().isoformat()
+    doc_id = "i_" + re.sub(r"[^0-9A-Za-z_-]", "_", str(dados["chave"]))
+    reg = {"dados": dados, "versao": 1, "excluido": False, "criado_por": cauto.POR, "criado_por_email": cauto.EMAIL,
+           "criado_em": agora, "atualizado_por": cauto.POR, "atualizado_em": agora}
+    try:
+        db.get_db().collection(COLECAO_CART_INTERACOES).document(doc_id).create(reg, timeout=db.TIMEOUT_FS)
+    except Exception as e:
+        if "already exists" in str(e).lower() or "409" in str(e):
+            return None
+        raise
+    return {"id": doc_id, "dados": dados, "versao": 1, "atualizado_por": cauto.POR, "atualizado_em": agora, "criado_por": cauto.POR, "criado_em": agora}
+
+
+cauto.CTX.update(db=db, colecao=COLECAO_CART_INTERACOES, inter_listar=lambda: _CACHE_INTER.listar(), inter_gravar=lambda r: _CACHE_INTER.gravar(r),
+                 inter_criar=_cauto_inter_criar, inter_ler=lambda i: db.docs_ler(COLECAO_CART_INTERACOES, i),
+                 reserva=lambda k: db.cart_reserva_ativa(k), cfg_ler=_cauto_cfg_ler, cfg_gravar=_cauto_cfg_gravar)
+cauto.iniciar()
+
+
+class CautoCfg(BaseModel):
+    ligado: Optional[bool] = None
+    hora: Optional[str] = None
+    nota: Optional[bool] = None
+    max: Optional[int] = None
+
+
+@app.get("/api/carteira/auto")
+def cart_auto_ver(request: Request):
+    c = cauto.cfg_auto()
+    pv = cauto.ESTADO.get("previa")
+    return {"cfg": {k: c.get(k) for k in ("ligado", "hora", "nota", "max")}, "ultima": c.get("ultima") or cauto.ESTADO.get("ultima"),
+            "resultado": cauto.ESTADO.get("resultado") or c.get("resultado"), "itens": cauto.ESTADO.get("itens") or [],
+            "rodando": cauto.ESTADO["rodando"], "erro": cauto.ESTADO.get("erro") or "", "previa": pv}
+
+
+@app.put("/api/carteira/auto")
+def cart_auto_salvar(payload: CautoCfg, request: Request):
+    _exigir_editar_carteira(request, "config")
+    mudou = {}
+    if payload.ligado is not None:
+        mudou["ligado"] = bool(payload.ligado)
+    if payload.nota is not None:
+        mudou["nota"] = bool(payload.nota)
+    if payload.hora is not None:
+        if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", payload.hora):
+            raise HTTPException(status_code=400, detail="Horário inválido (use HH:MM).")
+        mudou["hora"] = payload.hora
+    if payload.max is not None:
+        mudou["max"] = max(10, min(800, int(payload.max)))
+    _cauto_cfg_gravar(mudou)
+    return cart_auto_ver(request)
+
+
+@app.post("/api/carteira/auto/{acao}")
+def cart_auto_rodar(acao: str, request: Request):
+    """previa = busca no Concierge e mostra o que faria (não grava nada) · rodar = faz agora. Roda em segundo plano."""
+    _exigir_editar_carteira(request, "config")
+    if acao not in ("previa", "rodar"):
+        raise HTTPException(status_code=404, detail="Ação inválida.")
+    if cauto.ESTADO["rodando"]:
+        raise HTTPException(status_code=409, detail="Já tem uma rodada em andamento — aguarde terminar.")
+    quem = _nome_de(request)
+
+    def _vai():
+        try:
+            cauto.rodar(acao == "rodar", f"{'Rodada' if acao == 'rodar' else 'Prévia'} pedida por {quem}")
+        except Exception as e:
+            print(f"[carteira-auto] {e}")
+    threading.Thread(target=_vai, daemon=True).start()
+    time.sleep(0.3)
+    return cart_auto_ver(request)
+
+
 def _conferir_interacao(request: Request, antes: dict, novo: dict) -> None:
     """[v4.16] Quem mexe na parte do CX precisa da aba CX; na parte do Compras, da aba Compras.
     Apagar algo que já estava registrado exige “Excluir” na aba daquela parte."""

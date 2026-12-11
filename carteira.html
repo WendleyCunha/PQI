@@ -1778,6 +1778,32 @@ function renderConfig(c){
     D.pedido_minimo=Math.max(0,Number($("#cfMin").value)||0); { const fo=$("#cfFora"); if(fo) D.clientes_fora=tx(fo.value).toUpperCase(); }
     D.setores=D.setores.filter(s=>tx(s.nome)).map(s=>({...s,nome:tx(s.nome)})); D.motivos=D.motivos.filter(x=>tx(x.motivo)).map(x=>({...x,classe:tx(x.classe)||"Outros",motivo:tx(x.motivo),dica:tx(x.dica||""),envia:(x.envia||[]).filter(id=>D.setores.some(s=>s.id===id))})); D.esteira_v=1;
     try{ await salvarConfig(D); m.className="msg ok"; m.textContent="✓ Configuração salva."; render(); toast("✓ Configuração salva."); }catch(e){ m.className="msg erro"; m.textContent=e.message; } };
+  montarAutoCX(c);
+}
+// ═══ [v8.33] BAIXA AUTOMÁTICA DO CX — uma vez por dia, lendo o Concierge ═══
+let _autoT=null;
+async function montarAutoCX(c){
+  let box=$("#autoCX",c); if(!box){ c.insertAdjacentHTML("afterbegin",`<section id="autoCX"></section>`); box=$("#autoCX",c); }
+  let d; try{ ({j:d}=await api(`${API}/auto`)); }catch(e){ box.innerHTML=`<div class="aviso">Baixa automática do CX: ${esc(e.message)}</div>`; return; }
+  const r=d.resultado||{}, pv=d.previa, ACAO={A:"A · Cliente ciente",C:"C · Contato sem sucesso"};
+  const lista=(itens,tit)=>itens&&itens.length?`<details class="pg-det" style="margin-top:8px"><summary>${tit} (${itens.length})</summary><div class="tbl-wrap" style="max-height:50vh"><table><thead><tr><th>Pedido</th><th>Cliente</th><th>O que faz</th><th>Por quê</th><th>Nota interna</th><th>Atendimentos</th></tr></thead><tbody>
+    ${itens.map(i=>`<tr><td class="mono">${esc(i.pedido)}</td><td>${esc(i.cliente||"")}</td><td><b>${esc(ACAO[i.acao]||i.acao||"—")}</b></td><td>${esc(i.motivo||"")}${i.aviso?`<br><span class="txt-bad">${esc(i.aviso)}</span>`:""}</td><td>${esc(i.nota||"—")}</td><td class="muted">${esc((i.tickets||[]).join(" · "))}</td></tr>`).join("")}</tbody></table></div></details>`:"";
+  const resumo=x=>x?`<b>${int(x.pendentes)}</b> pendente(s) com o CX (carteira de ${dataBR(x.foto)}) → <b>${int(x.A)}</b> A · <b>${int(x.C)}</b> C · <b>${int(x.notas)}</b> nota(s) no Concierge${x.reabertos?` (${int(x.reabertos)} reaberto(s) e concluído(s) de novo)`:""} · <b>${int(x.ficou)}</b> ficam com o CX${x.erros?` · <b class="txt-bad">${int(x.erros)} erro(s)</b>`:""}${x.parou?` · <b class="txt-bad">parou: ${esc(x.parou)}</b>`:""}`:"";
+  box.innerHTML=`<header><h2>🤖 Baixa automática do CX</h2><p>Uma vez por dia, no horário abaixo: cada pedido <b>pendente com o CX</b> é buscado no Concierge. <b>Atendimento aberto</b> → tabula <b>A · Cliente ciente do atraso</b> com a data prevista do Compras; <b>sem atendimento aberto</b> → <b>C · Contato sem sucesso</b>. O andamento do <b>Compras</b> vira <b>nota interna</b> no ticket do cliente (ticket encerrado: reabre, grava e conclui de novo). Fora de linha, encaminhado por outro setor e pedido em tratativa com alguém ficam para o CX.</p></header>
+    <div class="grade" style="max-width:860px;align-items:end">
+      <label class="f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="auLig" ${d.cfg.ligado?"checked":""} style="width:20px;height:20px"> Rodada diária ligada</label>
+      <label class="f">Horário<input type="time" id="auHora" value="${esc(d.cfg.hora||"08:00")}"></label>
+      <label class="f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="auNota" ${d.cfg.nota!==false?"checked":""} style="width:20px;height:20px"> Gravar o andamento do Compras como nota interna</label>
+      <button type="button" class="primary" id="auSalvar">Gravar</button></div>
+    <p class="cap">${d.rodando?"⏳ <b>Rodando agora…</b> (busca pedido a pedido no Concierge — pode levar alguns minutos)":d.ultima?`Última rodada: <b>${dataHoraBR(d.ultima)}</b> · ${resumo(r)||esc(r.erro||"")}`:"Ainda não rodou."}${d.erro?` · <b class="txt-bad">${esc(d.erro)}</b>`:""}</p>
+    ${pv?`<div class="alerta" style="display:block"><b>Prévia</b> (${dataHoraBR(pv.em)} · nada foi gravado): ${resumo(pv)}${lista(pv.itens,"ver o que vai acontecer com cada pedido")}</div>`:""}
+    ${lista(d.itens,"ver a última rodada pedido a pedido")}
+    <div class="acoes" style="margin-top:8px"><button type="button" id="auPrevia" ${d.rodando?"disabled":""}>👁 Prévia (não grava nada)</button><button type="button" class="primary" id="auRodar" ${d.rodando?"disabled":""}>▶ Rodar agora</button></div>`;
+  $("#auSalvar",box).onclick=async()=>{ try{ await api(`${API}/auto`,{method:"PUT",body:JSON.stringify({ligado:$("#auLig",box).checked,hora:$("#auHora",box).value,nota:$("#auNota",box).checked})}); toast("✓ Baixa automática salva."); montarAutoCX(c); }catch(e){ toast(e.message); } };
+  const disparar=async acao=>{ try{ const {r:rr,j}=await api(`${API}/auto/${acao}`,{method:"POST"}); if(rr.status===409) return toast(j.detail||"Já está rodando."); toast(acao==="previa"?"Prévia começou — aparece aqui quando terminar.":"Rodada começou — aparece aqui quando terminar."); montarAutoCX(c); }catch(e){ toast(e.message); } };
+  $("#auPrevia",box).onclick=()=>disparar("previa");
+  $("#auRodar",box).onclick=()=>{ if(confirm("Rodar agora a baixa automática do CX? Vai tabular no PQI e gravar notas internas no Concierge.")) disparar("rodar"); };
+  clearTimeout(_autoT); if(d.rodando) _autoT=setTimeout(()=>{ if(box.isConnected) montarAutoCX(c); },8000);
 }
 
 // ═══════════════════════════════════════════════════════════════════
