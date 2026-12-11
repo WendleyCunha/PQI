@@ -626,7 +626,8 @@ def rota_concierge(oid: str, payload: NotaConcierge, request: Request):
     with TRAVA:
         o = _achar(oid)
         o["ticket_concierge"] = r["ticket"]
-        hist(o, "king", q["por"], "Registrado no Concierge", f"ticket #{r['ticket']}{' (reaberto)' if r['reaberto'] else ''} · {texto}")
+        sit = " (reaberto, gravado e concluído de novo)" if r.get("reconcluido") else " (reaberto — ficou aberto)" if r["reaberto"] else ""
+        hist(o, "king", q["por"], "Registrado no Concierge", f"ticket #{r['ticket']}{sit} · {texto}")
         gravar(o)
         return {"ok": True, **r, "ocorrencia": publica(o)}
 

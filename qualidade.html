@@ -172,6 +172,11 @@ section > header .direita{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
 .stamp .code{font:700 17px/1.1 "IBM Plex Sans Condensed",sans-serif;color:var(--steel)}
 .stamp dl{margin:8px 0 0;display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:13px}
 .stamp dt{color:var(--ink-3)} .stamp dd{margin:0;font-weight:600}
+.oc-conf{max-width:520px;margin:0 auto;text-align:left} .oc-conf h3{font-size:20px;margin:0 0 10px} .oc-conf .cap{font-size:14.5px;line-height:1.55}
+.oc-passos{margin:12px 0 4px;padding:0;list-style:none;counter-reset:p;display:grid;gap:8px}
+.oc-passos li{counter-increment:p;display:flex;gap:0;white-space:pre-wrap;align-items:center;padding:9px 12px;border:1px solid var(--rule);border-radius:12px;background:color-mix(in srgb,var(--steel,#818CF8) 8%,transparent)}
+.oc-passos li::before{content:counter(p);flex:none;margin-right:10px;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:12px;color:#fff;background:linear-gradient(135deg,#22D3EE,#818CF8)}
+dialog#dlg:has(.oc-conf){width:min(560px,92vw)}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:12px;margin:12px 0}
 .kpi{background:var(--sheet);border:1px solid var(--rule);border-radius:10px;padding:12px 16px;text-align:left;font:inherit;color:inherit;display:block;width:100%;border-top:4px solid var(--kc,var(--rule))}
 button.kpi{cursor:pointer} button.kpi:hover{border-color:var(--steel)}
@@ -3253,11 +3258,30 @@ async function ocConcierge(id, texto, acao, reabrir = false) {
   if (!String(texto || "").trim()) return;
   try {
     const r = await post(`${API_OCO}/${id}/concierge`, { texto, acao, reabrir });
-    toast(`Registrado no Concierge · ticket #${r.ticket}${r.reaberto ? " (reaberto)" : ""}${r.conferido === false ? " — confira no ticket" : ""}.`);
+    if (r.aviso) toast(r.aviso, true);
+    else toast(`Registrado no Concierge · ticket #${r.ticket}${r.reconcluido ? " · reaberto, gravado e concluído de novo" : ""}${r.conferido === false ? " — confira no ticket" : ""}.`);
   } catch (e) {
-    if (!reabrir && /encerrado/i.test(e.message) && confirm(`${e.message}\n\nReabrir o ticket no Concierge para registrar a nota?`)) return ocConcierge(id, texto, acao, true);
+    if (!reabrir && /encerrado/i.test(e.message)) {
+      const tk = (e.message.match(/#(\d+)/) || [])[1] || "";
+      if (await ocConfirmar("🔒 Ticket encerrado no Concierge", `O ticket <b>#${esc(tk)}</b> já está <b>concluído</b>. Para registrar a nota, o PQI faz sozinho:
+        <ol class="oc-passos"><li><b>Reabre</b> o ticket</li><li><b>Grava</b> a nota interna</li><li><b>Conclui</b> de novo, com a mesma tabulação</li></ol>`, "Reabrir, gravar e concluir")) return ocConcierge(id, texto, acao, true);
+      return;
+    }
     toast(e.message, true);
   }
+}
+// [v8.28] confirmação bonita, no meio da tela (no lugar do confirm do navegador)
+function ocConfirmar(titulo, html, rotulo) {
+  return new Promise(res => {
+    let feito = false; const fim = v => { if (!feito) { feito = true; res(v); } };
+    abrirDlg(`<div class="oc-conf"><h3>${titulo}</h3><div class="cap">${html}</div>
+      <div class="acts"><button type="button" id="ocfN">Agora não</button><button type="button" class="primary" id="ocfS">${esc(rotulo)}</button></div></div>`, (el, fechar) => {
+      $("#ocfS", el).onclick = () => { fim(true); fechar(); };
+      $("#ocfN", el).onclick = () => { fim(false); fechar(); };
+      $("#dlg").onclose = () => fim(false);
+      $("#ocfS", el).focus();
+    });
+  });
 }
 function ocTexto(titulo, sub, obrig) {
   return new Promise(res => {

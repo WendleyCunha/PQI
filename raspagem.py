@@ -397,7 +397,41 @@ def nota_concierge(ticket: str, texto: str, reabrir: bool = False, op=None) -> d
     h2 = op.open(url, timeout=30).read().decode("utf-8", "replace")
     limpa = lambda x: " ".join(re.sub(r"[*_~]", "", x).split()).lower()
     trecho = limpa(texto)[:40]
-    return {"ok": True, "ticket": str(ticket), "reaberto": reaberto, "conferido": bool(trecho) and trecho in limpa(_texto_html(_so_conversa(h2)))}
+    conferido = bool(trecho) and trecho in limpa(_texto_html(_so_conversa(h2)))
+    res = {"ok": True, "ticket": str(ticket), "reaberto": reaberto, "conferido": conferido, "reconcluido": False, "aviso": ""}
+    if reaberto:   # [v8.28] estava encerrado: grava e CONCLUI de novo, com a mesma tabulação
+        try:
+            res["reconcluido"] = concluir_ticket(op, ticket, h2)
+        except Exception as e:
+            res["aviso"] = f"a nota foi gravada, mas não consegui concluir o ticket #{ticket} de novo ({e}) — conclua no Concierge"
+    return res
+
+
+def concluir_ticket(op, ticket: str, h: str) -> bool:
+    """Botão Concluir do próprio Concierge (form ks-tab-form → /concluir), mantendo motivo/submotivo e a etapa atual."""
+    base = url_concierge()
+    i = h.find('id="ks-tab-form"')
+    if i < 0:
+        raise RuntimeError("não achei o botão Concluir")
+    a, j = h.rfind("<form", 0, i), h.find("</form>", i)
+    f = h[a:j]
+    acao = re.search(r'action="([^"]*/concluir)"', f)
+    tok = re.search(r'name="_token"\s+value="([^"]+)"', f)
+    mot = re.search(r'(?is)<select[^>]*name="problema"[^>]*>', f)
+    if not acao or not tok:
+        raise RuntimeError("formulário de conclusão diferente do esperado")
+    if mot and "disabled" not in mot.group(0):
+        raise RuntimeError("o ticket não tem tabulação (motivo/submotivo)")
+    etapa = re.search(r"atual:\s*([^<]+?)\s*</span>", f)
+    dados = {"_token": tok.group(1), "etapa": _html_unesc(etapa.group(1)).strip() if etapa else ""}
+    if 'name="sem_resposta_motivo"' in f:
+        dados["sem_resposta_motivo"] = "Registro do PQI (nota interna) em atendimento já concluído"
+    u = _html_unesc(acao.group(1))
+    op.open(u if u.startswith("http") else base + u, data=urllib.parse.urlencode(dados).encode(), timeout=30)
+    h3 = op.open(f"{base}/operacao/caixa/{urllib.parse.quote(str(ticket))}?modal=1", timeout=30).read().decode("utf-8", "replace")
+    if not _form_ticket(h3, "reabrir"):
+        raise RuntimeError("o Concierge não confirmou a conclusão")
+    return True
 
 
 def ler_alinhamentos(op) -> int:
