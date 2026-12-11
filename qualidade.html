@@ -879,6 +879,12 @@ html.rk[data-theme="light"] .rk-mpop{background:rgba(255,255,255,.95);border-col
 .rk-pin{--p:#64748B;width:26px;height:26px;border-radius:50% 50% 50% 4px;transform:rotate(-45deg);background:var(--p);border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.4);display:grid;place-items:center}
 .rk-pin{font:700 11px/1 "Space Grotesk",sans-serif;color:#fff}
 .rk-pin span{transform:rotate(45deg)}
+.rk-seta{position:relative;width:44px;height:44px;filter:drop-shadow(0 3px 6px rgba(0,0,0,.45))}
+.rk-seta svg{display:block;transition:transform .6s ease}
+.rk-seta .halo{fill:color-mix(in srgb,var(--c) 22%,transparent);stroke:color-mix(in srgb,var(--c) 55%,transparent);stroke-width:1.5}
+.rk-seta .corpo{fill:var(--c);stroke:#fff;stroke-width:2.2;stroke-linejoin:round}
+.rk-seta.aprox .halo{stroke-dasharray:3 3}
+.rk-seta span{position:absolute;left:50%;top:41px;transform:translateX(-50%);background:var(--c);color:#fff;border:1.5px solid #fff;border-radius:7px;padding:0 6px;font:700 10.5px/1.5 "Space Grotesk",monospace;white-space:nowrap}
 .rk-cam{background:#4F46E5;color:#fff;border:2px solid #fff;border-radius:8px;padding:2px 7px;font:700 11px/1.3 "Space Grotesk",monospace;box-shadow:0 2px 8px rgba(0,0,0,.45);white-space:nowrap}
 @media (max-width:1180px){.rk-corpo .rk-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 /* [v8.23] mini lista sobre os cartões do lado oposto */
@@ -2340,10 +2346,11 @@ function desenharAoVivo(c, d, silencioso) {
   const casa = (g, p) => termo && semAcento([p.pv, p.nome, p.cliente, p.nf, p.bairro, p.cidade, p.palavra, p.seq].join(" ")).includes(termo);
   const casaCarga = g => !termo || semAcento([g.numero, g.placa, g.motorista, g.transportadora].join(" ")).includes(termo) || g.pedidos.some(p => casa(g, p));
   const lista = d.cargas.filter(filtros[AV.filtro] || filtros.todas).filter(casaCarga);
-  if (termo && lista.length === 1 && AV.sel !== lista[0].numero) AV.sel = lista[0].numero;
+  if (!RK && termo && lista.length === 1 && AV.sel !== lista[0].numero) AV.sel = lista[0].numero;
   const chats = []; d.cargas.forEach(g => g.pedidos.forEach(p => { if (p.chat && p.chat.aberto) chats.push({ g, p }); }));
   chats.sort((a, b) => (b.p.chat.nao_lidas - a.p.chat.nao_lidas) || String(b.p.chat.ult_em).localeCompare(String(a.p.chat.ult_em)));
-  if (AV.sel && !d.cargas.some(g => g.numero === AV.sel)) AV.sel = null;
+  // [v8.29] no RouterKing AV.sel é {num, passo, cli}: a atualização automática (20 s) não pode apagar a seleção (fechava a lista e o trajeto)
+  if (AV.sel && !d.cargas.some(g => g.numero === (RK ? AV.sel.num : AV.sel))) AV.sel = null;
   const sel = d.cargas.find(g => g.numero === AV.sel);
   const scroll = window.scrollY;
   if (RK) return desenharRK(c, d, silencioso, { chats, libs, pode, scroll });
@@ -2525,6 +2532,7 @@ function cardRK(g) {
   </button>`;
 }
 function desenharRK(c, d, silencioso, x) {
+  AV.x = x;
   AV.grupo = AV.grupo || "hoje";
   const termo = semAcento(AV.busca).trim();
   const casa = g => !termo || semAcento([g.numero, g.placa, g.motorista, g.transportadora].join(" ")).includes(termo) ||
@@ -2606,6 +2614,13 @@ function cliqueCardRK(num, c, d, x) {
   else { AV.sel.passo = 1; AV.sel.cli = null; redesenharRK(c, d, x); return abrirCargaRK(num); }
   redesenharRK(c, d, x);
 }
+// [v8.29] a lista de clientes fica aberta até clicar FORA dela (o mapa, os cards e as janelas não contam)
+document.addEventListener("click", e => {
+  if (!RK || secao !== "aovivo" || !AV.sel || AV.sel.passo !== 2) return;
+  if (!e.target.isConnected || e.target.closest(".rk-mpop, .rk-card, .rk-lado, dialog, .leaflet-container")) return;
+  AV.sel.passo = 1; AV.sel.cli = null;
+  if (AV.ultimo) redesenharRK($("#root"), AV.ultimo, AV.x || {});
+});
 function redesenharRK(c, d, x) {   // redesenha sem a página pular para o topo
   const y = scrollY; desenharRK(c, d, true, x); scrollTo(0, y); requestAnimationFrame(() => scrollTo(0, y));
 }
@@ -2862,6 +2877,13 @@ async function rotaRuasAV(de, para) {
   } catch (_) { AV.rotas[k] = null; }
   return AV.rotas[k];
 }
+// [v8.29] motorista = SETA de navegação, girada para onde ele está indo (rumo do GPS), com a placa embaixo
+function setaRK(g, cor = "#4F46E5") {
+  const r = g.pos && g.pos.rumo != null ? +g.pos.rumo : 0, aprox = g.pos && g.pos.fonte && g.pos.fonte !== "gps";
+  return L.divIcon({ className: "", iconSize: [44, 44], iconAnchor: [22, 22], html: `<div class="rk-seta${aprox ? " aprox" : ""}" style="--c:${cor}">
+    <svg viewBox="0 0 44 44" width="44" height="44" style="transform:rotate(${r}deg)"><circle cx="22" cy="22" r="19" class="halo"/>
+      <path d="M22 7 L33 33 L22 27 L11 33 Z" class="corpo"/></svg><span>${esc(g.placa || "")}</span></div>` });
+}
 async function mapaFocoRK(g) {
   const pts = [], alvo = AV.sel.cli ? g.pedidos.filter(p => p.pv === AV.sel.cli) : g.pedidos;
   alvo.forEach(p => { const q = p.destino || (p.lat != null ? { lat: p.lat, lng: p.lng } : null); if (!q) return;
@@ -2869,11 +2891,10 @@ async function mapaFocoRK(g) {
     L.marker([q.lat, q.lng], { icon: ic }).bindTooltip(`${p.nome}${p.bairro ? " · " + p.bairro : ""} — ${(DESF[p.desfecho] || ["Pendente"])[0]}`).addTo(AV.camadas); pts.push([q.lat, q.lng]); });
   let cam = null;
   if (g.pos) { cam = [g.pos.lat, g.pos.lng];
-    const ic = L.divIcon({ className: "", iconSize: null, html: `<div class="rk-cam">🚚 ${esc(g.placa)}</div>` });
-    L.marker(cam, { icon: ic, zIndexOffset: 900 }).bindTooltip(`${g.motorista || "Motorista"} · ${g.pos.ha_seg != null ? haQuanto(g.pos.ha_seg) : hora(g.pos.em)}`).addTo(AV.camadas); pts.push(cam); }
+    L.marker(cam, { icon: setaRK(g), zIndexOffset: 900 }).bindTooltip(`${g.motorista || "Motorista"} · ${g.pos.ha_seg != null ? haQuanto(g.pos.ha_seg) : hora(g.pos.em)}`).addTo(AV.camadas); pts.push(cam); }
   const info = $("#avMapaInfo");
   if (info) info.textContent = !pts.length ? "Esta carga ainda não tem pontos no mapa (endereços sendo localizados)." : !cam ? "O motorista ainda não mandou posição pelo app." : "";
-  if (pts.length) AV.mapa.fitBounds(pts, { padding: [40, 40], maxZoom: 15 });
+  if (pts.length) AV.mapa.fitBounds(pts, { padding: [40, 40], maxZoom: 15, animate: false });
   setTimeout(() => AV.mapa && AV.mapa.invalidateSize(), 50);
   if (AV.sel.cli && cam && pts.length > 1) {   // só um cliente: caminho pelas ruas até ele
     const rt = await rotaRuasAV(cam, pts[0]);
@@ -2899,10 +2920,10 @@ async function mapaAoVivo(d) {
     if (g.trilha && g.trilha.length > 1) L.polyline(g.trilha.map(t => [t[0], t[1]]), { color: cor, weight: 3, opacity: .7 }).addTo(AV.camadas);
     g.pedidos.forEach(p => { if (p.lat != null && p.lng != null) { const f = p.desfecho === "entregue" ? "#2F7D4F" : p.desfecho ? "#B83232" : "#8A93A3";
       L.circleMarker([p.lat, p.lng], { radius: 7, color: "#fff", weight: 2, fillColor: f, fillOpacity: 1 }).bindTooltip(`${g.numero} · ${p.seq} ${p.nome}: ${(DESF[p.desfecho] || ["—"])[0]} ${hora(p.em)}`).addTo(AV.camadas); pts.push([p.lat, p.lng]); } });
-    if (g.pos) { const ic = L.divIcon({ className: "", html: `<div style="background:${cor};color:#fff;border:2px solid #fff;border-radius:6px;padding:1px 5px;font:700 11px/1.3 'IBM Plex Mono',monospace;box-shadow:0 1px 4px rgba(0,0,0,.4);white-space:nowrap">🚚 ${esc(g.placa)}</div>`, iconSize: null });
+    if (g.pos) { const ic = RK ? setaRK(g, cor) : L.divIcon({ className: "", html: `<div style="background:${cor};color:#fff;border:2px solid #fff;border-radius:6px;padding:1px 5px;font:700 11px/1.3 'IBM Plex Mono',monospace;box-shadow:0 1px 4px rgba(0,0,0,.4);white-space:nowrap">🚚 ${esc(g.placa)}</div>`, iconSize: null });
       L.marker([g.pos.lat, g.pos.lng], { icon: ic }).bindTooltip(`${g.motorista} · ${g.cont.entregue + g.cont.retorno + g.cont.parcial}/${g.cont.total} · ${g.pos.ha_seg != null ? haQuanto(g.pos.ha_seg) : hora(g.pos.em)}`).addTo(AV.camadas); pts.push([g.pos.lat, g.pos.lng]); }
   });
-  if (pts.length && !AV.enquadrado) { AV.mapa.fitBounds(pts, { padding: [30, 30], maxZoom: 14 }); AV.enquadrado = true; }
+  if (pts.length && !AV.enquadrado) { AV.mapa.fitBounds(pts, { padding: [30, 30], maxZoom: 14, animate: false }); AV.enquadrado = true; }
   setTimeout(() => AV.mapa && AV.mapa.invalidateSize(), 50);
 }
 
