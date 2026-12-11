@@ -59,7 +59,8 @@ CFG_PADRAO = {
 }
 ESTADO: dict = {"concierge": {"rodando": False, "ultima": "", "resultado": "", "erro": "", "proxima": ""},
                 "simpliroute": {"rodando": False, "ultima": "", "resultado": "", "erro": "", "proxima": ""}}
-MEM: dict = {"cfg": None, "prog": {}, "simpli": {}, "cargas": None}
+MEM: dict = {"cfg": None, "prog": {}, "simpli": {}, "cargas": None, "end": None}
+DOC_END = "rk_enderecos"   # [v8.30] endereço do CADASTRO do cliente no ERP (via Concierge), por código do cliente
 TRAVA = threading.RLock()
 _ACORDA = {"concierge": threading.Event(), "simpliroute": threading.Event()}
 _LACOS = {"ligados": False}
@@ -241,6 +242,11 @@ def raspar_concierge(datas: Optional[list] = None, por: str = "Raspagem automát
     if casos:
         r = oco.receber_casos(casos, "Coleta do Concierge")
         tot["ocorrencias_novas"] = r.get("criadas", 0)
+    try:   # [v8.30] pedido sem rua/CEP na tela de Cargas ("rua e CEP no cadastro do cliente no ERP") → busca o cadastro
+        tot["enderecos"] = completar_enderecos(op)
+    except Exception as e:
+        print(f"[raspagem] endereços do cadastro: {e}")
+        tot["enderecos"] = 0
     try:   # [v8.14] data REAL combinada com o cliente (ticket do aviso no Concierge) — nunca derruba a raspagem
         tot["alinhadas"] = ler_alinhamentos(op)
     except Exception as e:
@@ -434,6 +440,132 @@ def concluir_ticket(op, ticket: str, h: str) -> bool:
     return True
 
 
+# ══════════════════════════════════════════════════════════════════════════
+# [v8.30] ENDEREÇO DO CADASTRO — a tela de Cargas do dia traz rua e CEP só de parte dos pedidos; o resto diz
+#   "rua e CEP no cadastro do cliente no ERP". Busca no Concierge (só LEITURA):
+#     Buscar cliente (por pedido) → um atendimento do cliente → "ver cadastro no ERP" (/operacao/caixa/<id>/cadastro)
+#   Guarda por código do cliente (não repete a busca). Limite por rodada para não pesar no Concierge/Protheus.
+# ══════════════════════════════════════════════════════════════════════════
+MAX_CADASTROS = 120
+REFAZER_SEM_DIAS = 2
+
+
+def enderecos() -> dict:
+    if MEM["end"] is None:
+        MEM["end"] = (_fs_get(qld.COL_CAD, DOC_END) or {}).get("por_cliente") or {}
+    return MEM["end"]
+
+
+def _salvar_enderecos() -> None:
+    _fs_set(qld.COL_CAD, DOC_END, {"por_cliente": enderecos(), "em": agora()})
+
+
+def ler_endereco_cadastro(txt: str) -> dict:
+    """'Rua da Fonte, 139 · Jardim Bela Vista · SANTO ANDRE - SP · CEP 09040-270' → partes."""
+    partes = [x.strip() for x in str(txt or "").split("·") if x.strip()]
+    cep = next((re.search(r"\d{5}-?\d{3}", x).group(0) for x in partes if re.search(r"CEP\s*\d{5}-?\d{3}", x, re.I)), "")
+    resto = [x for x in partes if not re.search(r"CEP\s*\d", x, re.I)]
+    cid = next((x for x in reversed(resto) if re.search(r"\s-\s?[A-Z]{2}$|/[A-Z]{2}$", x)), "")
+    rua = resto[0] if resto and resto[0] != cid else ""
+    bairro = next((x for x in resto[1:] if x != cid), "")
+    if cep and len(re.sub(r"\D", "", cep)) == 8:
+        d = re.sub(r"\D", "", cep); cep = f"{d[:5]}-{d[5:]}"
+    return {"endereco": rua, "bairro": bairro, "cidade": re.sub(r"\s*-\s*", "/", cid), "cep": cep, "completo": str(txt or "").strip()}
+
+
+def cadastro_do_pedido(op, pedido: str) -> Optional[dict]:
+    base = url_concierge()
+    h = op.open(f"{base}/operacao/cliente", timeout=30).read().decode("utf-8", "replace")
+    f = re.search(r'(?is)<form[^>]*action="[^"]*/operacao/cliente/buscar"[^>]*>.*?</form>', h)
+    tok = re.search(r'name="_token"\s+value="([^"]+)"', f.group(0) if f else h)
+    r = op.open(f"{base}/operacao/cliente/buscar", data=urllib.parse.urlencode({"_token": tok.group(1) if tok else "", "busca": str(pedido), "tipo": "pedido"}).encode(), timeout=40)
+    if "/operacao/login" in r.geturl():
+        raise RuntimeError("a sessão do Concierge caiu")
+    h = r.read().decode("utf-8", "replace")
+    if "indisponível" in h and "Protheus" in h:
+        raise RuntimeError("busca do Concierge indisponível (WS do Protheus)")
+    tickets = list(dict.fromkeys(re.findall(r"/operacao/caixa/(\d+)", h)))
+    for tk in tickets[:3]:
+        try:
+            j = json.loads(op.open(urllib.request.Request(f"{base}/operacao/caixa/{tk}/cadastro", headers={"Accept": "application/json"}), timeout=40).read().decode("utf-8", "replace"))
+        except Exception:
+            continue
+        cad = (j or {}).get("cadastro") or {}
+        if cad.get("endereco"):
+            return {**ler_endereco_cadastro(cad["endereco"]), "ticket": tk}
+    return None
+
+
+def completar_enderecos(op, limite: int = MAX_CADASTROS) -> int:
+    import motorista as mtr
+    feitos, buscas, mudou_cache = 0, 0, False
+    hoje_d = date.fromisoformat(hoje())
+    with mtr.TRAVA:
+        cargas = [c for c in cargas_rk().values() if (c.get("data_iso") or "") >= dia_util_anterior(hoje())]
+    for c in cargas:
+        alvo = []
+        for p in c.get("pedidos") or []:
+            if p.get("endereco") and p.get("cep"):
+                continue
+            cod = str(p.get("cliente") or "").strip()
+            alvo.append((p.get("pv"), cod))
+        if not alvo:
+            continue
+        achados = {}
+        for pv, cod in alvo:
+            e = enderecos().get(cod) if cod else None
+            if e and e.get("sem") and (hoje_d - date.fromisoformat(e.get("em", "2000-01-01")[:10])).days < REFAZER_SEM_DIAS:
+                continue
+            if not e or e.get("sem"):
+                if buscas >= limite:
+                    continue
+                buscas += 1
+                try:
+                    e = cadastro_do_pedido(op, pv)
+                except RuntimeError as x:
+                    if "indisponível" in str(x):
+                        return feitos
+                    raise
+                except Exception as x:
+                    print(f"[raspagem] cadastro do pedido {pv}: {x}")
+                    continue
+                if cod:
+                    enderecos()[cod] = {**e, "em": agora()} if e else {"sem": True, "em": agora()}
+                    mudou_cache = True
+                if not e:
+                    continue
+            if e and not e.get("sem"):
+                achados[str(pv)] = e
+        if not achados:
+            continue
+        with mtr.TRAVA:
+            cc = cargas_rk().get(c["numero"])
+            if not cc:
+                continue
+            geo = (cc.get("rua") or {}).get("geo") or {}
+            for p in cc.get("pedidos") or []:
+                e = achados.get(str(p.get("pv")))
+                if not e or (p.get("endereco") and p.get("cep")):
+                    continue
+                p["endereco"] = e["endereco"] or p.get("endereco") or ""
+                p["cep"] = e["cep"] or p.get("cep") or ""
+                p["bairro"] = p.get("bairro") or e["bairro"]
+                p["cidade"] = p.get("cidade") or e["cidade"]
+                p["end_fonte"] = "cadastro"
+                k = mtr.chave_pv(p.get("pv"))
+                if k in geo and geo[k].get("fonte") not in ("endereço", "endereco"):
+                    geo.pop(k, None)   # o ponto era aproximado (bairro/CEP/falhou): localiza de novo pela rua
+                feitos += 1
+            gravar_carga(cc)
+            try:
+                mtr.pedir_geo(cc)
+            except Exception:
+                pass
+    if mudou_cache:
+        _salvar_enderecos()
+    return feitos
+
+
 def ler_alinhamentos(op) -> int:
     """Para cada ocorrência ABERTA vinda do Ativo (carga no chão): lê o ticket do aviso e aplica a data combinada."""
     import ocorrencias as oco
@@ -508,8 +640,10 @@ def gravar_carga(c: dict) -> None:
 
 def _ped_rk(p: dict, antigo: Optional[dict]) -> dict:
     base = dict(antigo or {})
-    base.update({"seq": p.get("seq"), "pv": p.get("pedido"), "nf": p.get("nf"), "nome": p.get("cliente"), "telefone": p.get("telefone"),
-                 "bairro": p.get("bairro"), "cidade": p.get("cidade")})
+    base.update({"seq": p.get("seq"), "pv": p.get("pedido"), "nf": p.get("nf"), "nome": p.get("cliente"), "telefone": p.get("telefone")})
+    for k in ("bairro", "cidade"):   # [v8.30] não apaga o que veio do cadastro
+        if p.get(k) or not base.get(k):
+            base[k] = p.get(k)
     # [v8.19] o que a tela nova traz: endereço de entrega, CEP, código do cliente e os itens (só preenche, nunca apaga)
     if p.get("endereco"):
         base["endereco"] = p["endereco"]
@@ -736,7 +870,8 @@ def _rodar(qual: str) -> None:
         if qual == "concierge":
             r = raspar_concierge()
             est.update(resultado=f"{r['cargas']} carga(s) · {r['pedidos']} pedido(s) · {r['no_chao']} no chão · "
-                                 f"{r['ocorrencias_novas']} ocorrência(s) nova(s)", erro="")
+                                 f"{r['ocorrencias_novas']} ocorrência(s) nova(s)"
+                                 + (f" · {r['enderecos']} endereço(s) do cadastro" if r.get("enderecos") else ""), erro="")
         else:
             r = puxar_simpli()
             est.update(resultado=f"{r['visitas']} visita(s) · " + ", ".join(f"{k or '—'} {n}" for k, n in r["por_status"].items()), erro="")
