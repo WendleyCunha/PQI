@@ -228,6 +228,59 @@ def teste():
     gi = pq.get("/api/routerking/ocorrencias?status=todas&transp=kyodai").json()["resumo"]["governanca"]
     ok(gi["total"] == sum(o.get("transportadora") == "kyodai" for o in O.ocs().values()), "números seguem o filtro de transportadora")
 
+    print("Acesso por pessoa da transportadora [v8.26]")
+    ok(pq.post("/api/routerking/ocorrencias/acessos/transportadora", json={"nome": "Ana", "login": "ana@kyodai.com", "transportadora": "kyodai"}).status_code == 403, "nível 2 não cria acesso")
+    USUARIO["abas"] = {"ocorrencias": 3}
+    ok(pq.post("/api/routerking/ocorrencias/acessos/transportadora", json={"nome": "Ana", "login": "a b", "transportadora": "kyodai"}).status_code == 400, "login inválido recusado")
+    r = pq.post("/api/routerking/ocorrencias/acessos/transportadora", json={"nome": "Ana Souza", "login": "Ana@Kyodai.com", "transportadora": "kyodai"})
+    ok(r.status_code == 200 and any(x["login"] == "ana@kyodai.com" and x["trocar"] for x in r.json()["pessoas"]), "criou acesso da Ana (senha inicial)")
+    ok(pq.post("/api/routerking/ocorrencias/acessos/transportadora", json={"nome": "Ana", "login": "ana@kyodai.com", "transportadora": "kyodai"}).status_code == 409, "login repetido recusado")
+    an = TestClient(app)
+    ok(an.post("/api/transportadora/login", json={"usuario": "ana@kyodai.com", "senha": "x"}).status_code == 401, "senha errada")
+    r = an.post("/api/transportadora/login", json={"usuario": "ANA@kyodai.com", "senha": O.SENHA_INICIAL})
+    ok(r.status_code == 200 and r.json()["trocar_senha"], "Ana entra com a inicial e precisa trocar")
+    ok(an.post("/api/transportadora/senha", json={"nova": "ana12345", "repetir": "ana12345"}).status_code == 200, "Ana trocou a senha")
+    me = an.get("/api/transportadora/me").json()
+    ok(me["usuario"] == "kyodai" and "Ana Souza" in me["nome"] and "KYODAI" in me["nome"], "sessão da Ana é da KYODAI com o nome dela")
+    ok(all(o["transportadora"] == "kyodai" for o in an.get("/api/transportadora/ocorrencias?status=todas").json()["ocorrencias"]), "Ana vê só as da KYODAI")
+    novo = pq.post("/api/routerking/ocorrencias", json={"pedido": "777", "transportadora": "kyodai"}).json()["ocorrencia"]["id"]
+    r = an.post(f"/api/transportadora/ocorrencias/{novo}/ciente")
+    ok(r.json()["ocorrencia"]["ciente_por"] == "Ana Souza (KYODAI)" and r.json()["ocorrencia"]["historico"][-1]["por"] == "Ana Souza (KYODAI)", "o ciente sai com o nome da Ana")
+    pq.put("/api/routerking/ocorrencias/acessos/transportadora/ana@kyodai.com", json={"ativo": False})
+    ok(an.get("/api/transportadora/ocorrencias").status_code == 401, "desligar derruba a sessão")
+    ok(an.post("/api/transportadora/login", json={"usuario": "ana@kyodai.com", "senha": "ana12345"}).status_code == 401, "desligada não entra")
+    pq.put("/api/routerking/ocorrencias/acessos/transportadora/ana@kyodai.com", json={"ativo": True, "resetar": True})
+    ok(an.post("/api/transportadora/login", json={"usuario": "ana@kyodai.com", "senha": O.SENHA_INICIAL}).json()["trocar_senha"], "religada com a senha resetada")
+    pq.put("/api/routerking/ocorrencias/acessos/transportadora-geral/kyodai", json={"ativo": False})
+    ok(ky.get("/api/transportadora/me").json()["logado"] is False, "login geral desligado derruba a sessão geral")
+    ok(an.get("/api/transportadora/me").json()["logado"], "o acesso da pessoa continua")
+    pq.put("/api/routerking/ocorrencias/acessos/transportadora-geral/kyodai", json={"ativo": True})
+
+    print("Registro no Concierge [v8.26]")
+    import raspagem as RSP
+    enviados = []
+    RSP.sessao_concierge = lambda: "op"
+    def _nota(tk, texto, reabrir=False, op=None):
+        if tk == "999" and not reabrir:
+            raise RSP.TicketEncerrado("o ticket #999 está encerrado no Concierge")
+        enviados.append((tk, texto, reabrir)); return {"ok": True, "ticket": tk, "reaberto": reabrir, "conferido": True}
+    RSP.nota_concierge = _nota
+    RSP.ticket_do_pedido = lambda op, carga, ped, datas: "555" if ped == "751892" else ""
+    ok(pq.post(f"/api/routerking/ocorrencias/{novo}/concierge", json={"texto": "oi"}).status_code == 404, "sem ticket → avisa")
+    O.ocs()[novo]["alinhamento"] = {"status": "combinada", "ticket": "343142"}
+    r = pq.post(f"/api/routerking/ocorrencias/{novo}/concierge", json={"texto": "Cliente confirmou", "acao": "Cumprida"})
+    ok(r.status_code == 200 and enviados[-1][0] == "343142" and "Cumprida" in enviados[-1][1] and "Cliente confirmou" in enviados[-1][1], "nota interna no ticket do alinhamento")
+    ok(r.json()["ocorrencia"]["historico"][-1]["acao"] == "Registrado no Concierge", "fica na linha do tempo")
+    oit = next(o["id"] for o in O.ocs().values() if o.get("pedido") == "751892")
+    O.ocs()[oit].pop("alinhamento", None); O.ocs()[oit].pop("ticket_concierge", None)
+    ok(pq.post(f"/api/routerking/ocorrencias/{oit}/concierge", json={"texto": "x"}).json()["ticket"] == "555", "acha o ticket pela carga/pedido")
+    O.ocs()[novo]["alinhamento"]["ticket"] = "999"
+    ok(pq.post(f"/api/routerking/ocorrencias/{novo}/concierge", json={"texto": "y"}).status_code == 409, "ticket encerrado pede confirmação")
+    ok(pq.post(f"/api/routerking/ocorrencias/{novo}/concierge", json={"texto": "y", "reabrir": True}).json()["reaberto"], "com reabrir=True grava")
+    USUARIO["abas"] = {"ocorrencias": 1}
+    ok(pq.post(f"/api/routerking/ocorrencias/{novo}/concierge", json={"texto": "z"}).status_code == 403, "Visualizar não registra no Concierge")
+    USUARIO["abas"] = {"ocorrencias": 2}
+
     print("Persistência")
     O.MEM["ocs"] = None
     ok(len(O.ocs()) == len(BANCO["rk_ocorrencias"]) >= 6, "recarrega tudo do banco")

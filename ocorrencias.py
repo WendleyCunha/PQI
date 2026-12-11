@@ -136,10 +136,20 @@ def cfg() -> dict:
             if u not in usuarios:
                 usuarios[u] = {**info, "hash": seg.gerar_hash(SENHA_INICIAL), "trocar": True, "versao": 1, "em": agora()}
                 mudou = True
-        CFG["dados"] = {"usuarios": usuarios}
+        CFG["dados"] = {"usuarios": usuarios, "pessoas": d.get("pessoas") or {}}   # [v8.26] pessoas = um acesso por pessoa da transportadora
         if mudou:
             cfg_salvar()
     return CFG["dados"]
+
+
+def pessoas() -> dict:
+    return cfg().setdefault("pessoas", {})
+
+
+def login_pessoa(x) -> str:
+    """[v8.26] Login de pessoa: e-mail ou usuário (minúsculo, sem espaço)."""
+    x = str(x or "").strip().lower()
+    return x if re.fullmatch(r"[a-z0-9._@+-]{3,80}", x) else ""
 
 
 def cfg_salvar() -> None:
@@ -470,6 +480,135 @@ def rota_fechar(oid: str, payload: Fechar, request: Request):
         return resposta
 
 
+class PessoaIn(BaseModel):
+    nome: str
+    login: str
+    transportadora: str
+
+
+class PessoaAlt(BaseModel):
+    ativo: Optional[bool] = None
+    resetar: Optional[bool] = False
+    nome: Optional[str] = None
+
+
+def _acessos() -> dict:
+    us = cfg()["usuarios"]
+    return {"transportadoras": [{"id": k, "nome": v.get("nome") or k.upper(), "ativo": v.get("ativo") is not False, "ultimo_acesso": v.get("ultimo_acesso") or ""}
+                                for k, v in sorted(us.items())],
+            "pessoas": sorted(({"login": k, "nome": v.get("nome") or k, "transportadora": v.get("transportadora"),
+                                "transportadora_nome": nome_transp(v.get("transportadora")), "ativo": v.get("ativo") is not False,
+                                "trocar": bool(v.get("trocar")), "ultimo_acesso": v.get("ultimo_acesso") or "", "por": v.get("por") or "", "em": v.get("em") or ""}
+                               for k, v in pessoas().items()), key=lambda x: (x["transportadora_nome"], x["nome"])),
+            "senha_inicial": SENHA_INICIAL, "portal_url": "/transportadora/"}
+
+
+@painel_api.get("/acessos/transportadora")
+def rota_acessos(request: Request):
+    exigir(request, 1, "Ver acessos do portal")
+    with TRAVA:
+        return {**_acessos(), "pode_editar": qld.nivel(request, ABA, MODULO_RK) >= 3}
+
+
+@painel_api.post("/acessos/transportadora")
+def rota_acesso_novo(payload: PessoaIn, request: Request):
+    """[v8.26] Um acesso por PESSOA da transportadora: quem responde aparece com o próprio nome."""
+    exigir(request, 3, "Criar acesso ao portal da transportadora")
+    lp, nome = login_pessoa(payload.login), str(payload.nome or "").strip()[:80]
+    if not nome:
+        raise HTTPException(400, "Informe o nome da pessoa.")
+    if not lp:
+        raise HTTPException(400, "Login inválido: use o e-mail ou um usuário sem espaço (mín. 3 letras).")
+    q = qld.quem(request)
+    with TRAVA:
+        if payload.transportadora not in cfg()["usuarios"]:
+            raise HTTPException(400, "Escolha a transportadora.")
+        if lp in pessoas() or lp in cfg()["usuarios"]:
+            raise HTTPException(409, "Este login já existe.")
+        pessoas()[lp] = {"nome": nome, "transportadora": payload.transportadora, "hash": seg.gerar_hash(SENHA_INICIAL), "trocar": True,
+                         "versao": 1, "ativo": True, "em": agora(), "por": q["por"]}
+        cfg_salvar()
+        return {"ok": True, **_acessos()}
+
+
+@painel_api.put("/acessos/transportadora/{login}")
+def rota_acesso_alt(login: str, payload: PessoaAlt, request: Request):
+    exigir(request, 3, "Alterar acesso ao portal da transportadora")
+    lp = login_pessoa(login)
+    with TRAVA:
+        p = pessoas().get(lp)
+        if not p:
+            raise HTTPException(404, "Acesso não encontrado.")
+        if payload.nome is not None and str(payload.nome).strip():
+            p["nome"] = str(payload.nome).strip()[:80]
+        if payload.ativo is not None:
+            p["ativo"] = bool(payload.ativo)
+            p["versao"] = int(p.get("versao", 1)) + 1   # desligar derruba a sessão aberta
+        if payload.resetar:
+            p.update(hash=seg.gerar_hash(SENHA_INICIAL), trocar=True, versao=int(p.get("versao", 1)) + 1)
+            seg.limpar_falhas(f"tpes:{lp}")
+        cfg_salvar()
+        return {"ok": True, **_acessos()}
+
+
+@painel_api.put("/acessos/transportadora-geral/{tid}")
+def rota_acesso_geral(tid: str, payload: PessoaAlt, request: Request):
+    """Liga/desliga o login GERAL da transportadora (ex.: 'kyodai'), para valer só o acesso por pessoa."""
+    exigir(request, 3, "Alterar acesso ao portal da transportadora")
+    with TRAVA:
+        u = cfg()["usuarios"].get(tid)
+        if not u:
+            raise HTTPException(404, "Transportadora não encontrada.")
+        if payload.ativo is not None:
+            u["ativo"] = bool(payload.ativo)
+            u["versao"] = int(u.get("versao", 1)) + 1
+        cfg_salvar()
+        return {"ok": True, **_acessos()}
+
+
+class NotaConcierge(BaseModel):
+    texto: str
+    acao: Optional[str] = ""        # Recado / Cumprida / Descumprida / Reaberta (só para o cabeçalho da nota)
+    reabrir: Optional[bool] = False  # ticket encerrado: usa o Reabrir do próprio Concierge
+
+
+@painel_api.post("/{oid}/concierge")
+def rota_concierge(oid: str, payload: NotaConcierge, request: Request):
+    """[v8.26] O que a King escreve vira NOTA INTERNA no ticket do cliente no Concierge (formulário que já existe lá)."""
+    import raspagem as rsp
+    exigir(request, 2, "Registrar no Concierge")
+    texto = str(payload.texto or "").strip()
+    if not texto:
+        raise HTTPException(400, "Escreva o que vai para o Concierge.")
+    q = qld.quem(request)
+    with TRAVA:
+        o = dict(_achar(oid))
+    try:
+        op = rsp.sessao_concierge()
+        tk = (o.get("alinhamento") or {}).get("ticket") or o.get("ticket_concierge") or ""
+        if not tk and o.get("carga") and o.get("pedido"):
+            dc = (str(o.get("chave") or "").split(":") + [""] * 4)[3]
+            datas = [(rsp.cargas_rk().get(o["carga"]) or {}).get("data_iso"), dc, rsp.dia_util_anterior(dc) if dc else "",
+                     (o.get("criada_em") or "")[:10], rsp.dia_util_anterior((o.get("criada_em") or "")[:10]) if o.get("criada_em") else ""]
+            tk = rsp.ticket_do_pedido(op, o["carga"], o["pedido"], datas)
+        if not tk:
+            raise HTTPException(404, "Não achei o ticket deste pedido no Concierge (só existe para cargas avisadas pelo Concierge).")
+        cab = f"[PQI · Ocorrência{' · ' + payload.acao if payload.acao else ''}] {q['por']}"
+        r = rsp.nota_concierge(tk, f"{cab}\n{texto}", bool(payload.reabrir), op)
+    except HTTPException:
+        raise
+    except rsp.TicketEncerrado as e:
+        raise HTTPException(409, f"{e}. Marque “reabrir o ticket” para registrar.")
+    except Exception as e:
+        raise HTTPException(502, f"Concierge: {e}")
+    with TRAVA:
+        o = _achar(oid)
+        o["ticket_concierge"] = r["ticket"]
+        hist(o, "king", q["por"], "Registrado no Concierge", f"ticket #{r['ticket']}{' (reaberto)' if r['reaberto'] else ''} · {texto}")
+        gravar(o)
+        return {"ok": True, **r, "ocorrencia": publica(o)}
+
+
 class Reabrir(BaseModel):
     nova_data: str
     nota: Optional[str] = ""
@@ -569,13 +708,23 @@ class Troca(BaseModel):
     nota: Optional[str] = ""
 
 
-def _gravar_cookie(resp, usuario: str, versao: int) -> None:
-    resp.set_cookie(COOKIE, seg.criar_token(f"transp:{usuario}", versao, DURACAO_SESSAO), max_age=DURACAO_SESSAO, httponly=True,
+def _gravar_cookie(resp, usuario: str, versao: int, pessoa: str = "") -> None:
+    resp.set_cookie(COOKIE, seg.criar_token(f"tpes:{pessoa}" if pessoa else f"transp:{usuario}", versao, DURACAO_SESSAO), max_age=DURACAO_SESSAO, httponly=True,
                     samesite="lax", secure=os.environ.get("RENDER") is not None, path="/")
 
 
 def sessao(request: Request, exige_senha_trocada: bool = True) -> dict:
     d = seg.ler_token(request.cookies.get(COOKIE)) or {}
+    mp = re.fullmatch(r"tpes:(.+)", str(d.get("e") or ""))
+    if mp:   # [v8.26] acesso de uma PESSOA da transportadora: a resposta sai com o nome dela
+        p = pessoas().get(mp.group(1))
+        t = cfg()["usuarios"].get((p or {}).get("transportadora") or "")
+        if not p or not t or p.get("ativo") is False or int(p.get("versao", 1)) != int(d.get("v", -1)):
+            raise HTTPException(401, "A senha mudou ou o acesso foi desligado. Entre de novo.")
+        if exige_senha_trocada and p.get("trocar"):
+            raise HTTPException(403, "Troque a senha inicial antes de continuar.")
+        tn = t.get("nome") or p["transportadora"].upper()
+        return {"usuario": p["transportadora"], "nome": f"{p.get('nome') or mp.group(1)} ({tn})", "reg": p, "pessoa": mp.group(1)}
     m = re.fullmatch(r"transp:([a-z0-9_]{2,30})", str(d.get("e") or ""))
     if not m:
         raise HTTPException(401, "Entre de novo com o usuário e a senha.")
@@ -596,6 +745,23 @@ def _da_transp(oid: str, s: dict) -> dict:
 
 @portal_api.post("/login")
 def rota_login(payload: Login):
+    lp = login_pessoa(payload.usuario)
+    with TRAVA:
+        p = pessoas().get(lp) if lp else None
+    if p:   # [v8.26] acesso individual
+        chave = f"tpes:{lp}"
+        if seg.bloqueado_ate(chave):
+            raise HTTPException(429, "Muitas tentativas erradas. Espere alguns minutos.")
+        with TRAVA:
+            if p.get("ativo") is False or p.get("transportadora") not in cfg()["usuarios"] or not seg.conferir_senha(payload.senha, p.get("hash")):
+                seg.registrar_falha(chave, "email")
+                raise HTTPException(401, "Usuário ou senha não conferem.")
+            seg.limpar_falhas(chave)
+            p["ultimo_acesso"] = agora()
+            cfg_salvar()
+            r = JSONResponse({"usuario": p["transportadora"], "nome": p.get("nome"), "trocar_senha": bool(p.get("trocar"))})
+            _gravar_cookie(r, p["transportadora"], int(p.get("versao", 1)), lp)
+            return r
     usuario = sem(payload.usuario).lower().replace(" ", "")
     chave = f"transp:{usuario}"
     if seg.bloqueado_ate(chave):
@@ -624,11 +790,11 @@ def rota_senha(payload: NovaSenha, request: Request):
     if n == SENHA_INICIAL:
         raise HTTPException(400, "Use uma senha diferente da inicial.")
     with TRAVA:
-        u = cfg()["usuarios"][s["usuario"]]
+        u = pessoas()[s["pessoa"]] if s.get("pessoa") else cfg()["usuarios"][s["usuario"]]
         u.update(hash=seg.gerar_hash(n), trocar=False, versao=int(u.get("versao", 1)) + 1, senha_em=agora())
         cfg_salvar()
         r = JSONResponse({"ok": True})
-        _gravar_cookie(r, s["usuario"], u["versao"])
+        _gravar_cookie(r, s["usuario"], u["versao"], s.get("pessoa") or "")
         return r
 
 

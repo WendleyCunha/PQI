@@ -137,7 +137,7 @@ const post = (u, b) => api(u, { method: "POST", body: JSON.stringify(b || {}) })
 function telaLogin(msg) {
   $("#sair").hidden = true; $("#quem").textContent = "";
   $("#root").innerHTML = `<form class="card login" id="fL"><h2>Entrar</h2><p class="cap">Acesso da transportadora às entregas e às ocorrências combinadas com a King Star.</p>
-    ${msg ? `<div class="erro">${esc(msg)}</div>` : ""}<label>Usuário<input id="lU" autocomplete="username" autocapitalize="none" required></label>
+    ${msg ? `<div class="erro">${esc(msg)}</div>` : ""}<label>Usuário ou e-mail<input id="lU" autocomplete="username" autocapitalize="none" required></label>
     <label>Senha<input id="lS" type="password" autocomplete="current-password" required></label><button class="pri">Entrar</button></form>`;
   $("#fL").onsubmit = async e => { e.preventDefault();
     try { const r = await post("/login", { usuario: $("#lU").value, senha: $("#lS").value }); r.trocar_senha ? telaSenha() : iniciar(); }

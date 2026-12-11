@@ -3247,6 +3247,30 @@ function ocCasoSolto(d, depois) {
     };
   });
 }
+// [v8.26] o que a King escreve vira NOTA INTERNA no ticket do Concierge (formulário que já existe lá)
+const OC_CC = `<label class="f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="ocCc" checked style="width:20px;height:20px"> 📨 Registrar também no Concierge (nota interna no ticket do cliente)</label>`;
+async function ocConcierge(id, texto, acao, reabrir = false) {
+  if (!String(texto || "").trim()) return;
+  try {
+    const r = await post(`${API_OCO}/${id}/concierge`, { texto, acao, reabrir });
+    toast(`Registrado no Concierge · ticket #${r.ticket}${r.reaberto ? " (reaberto)" : ""}${r.conferido === false ? " — confira no ticket" : ""}.`);
+  } catch (e) {
+    if (!reabrir && /encerrado/i.test(e.message) && confirm(`${e.message}\n\nReabrir o ticket no Concierge para registrar a nota?`)) return ocConcierge(id, texto, acao, true);
+    toast(e.message, true);
+  }
+}
+function ocTexto(titulo, sub, obrig) {
+  return new Promise(res => {
+    let feito = false; const fim = v => { if (!feito) { feito = true; res(v); } };
+    abrirDlg(`<h3>${esc(titulo)}</h3><p class="cap">${sub}</p><textarea id="otT" maxlength="1000"></textarea>${OC_CC}
+      <div class="acts"><button type="button" id="otC">Cancelar</button><button type="button" class="primary" id="otO">Confirmar</button></div>`, (el, fechar) => {
+      $("#otT", el).focus();
+      $("#otO", el).onclick = () => { const v = $("#otT", el).value.trim(); if (obrig && !v) { $("#otT", el).focus(); return; } fim({ t: v, cc: $("#ocCc", el).checked }); fechar(); };
+      $("#otC", el).onclick = () => { fim(null); fechar(); };
+      $("#dlg").onclose = () => fim(null);
+    });
+  });
+}
 async function ocAbrir(id, pd, depois) {
   const d = await api(`${API_OCO}/${encodeURIComponent(id)}`), o = d.ocorrencia, aberta = ["notificada", "ciente", "validada"].includes(o.status);
   const lado = h => h.lado === "transp" ? "🏢" : "👑";
@@ -3257,32 +3281,65 @@ async function ocAbrir(id, pd, depois) {
     <tr><td class="q">Combinado</td><td>${esc(o.combinado || "—")}</td></tr><tr><td class="q">Origem</td><td>${esc(OC_ORIG[o.origem] || o.origem)}</td></tr></table>
     <h3>Linha do tempo</h3><table class="msgs">${(o.historico || []).map(h => `<tr><td class="h">${horaBR(h.em)}</td><td class="q">${lado(h)} ${esc(h.por)}</td><td>${esc(h.acao)}${h.det ? " — " + esc(h.det) : ""}</td></tr>`).join("")}</table>
     ${d.anteriores.length ? `<h3>Ocorrências anteriores deste combinado</h3>${d.anteriores.map(a => `<p class="cap">${dataBR(a.criada_em)} · ${esc(a.tipo_nome)} · ${ocPill(a)}</p>`).join("")}` : ""}
-    <div class="acts">${pd ? '<button type="button" id="oNota">✉️ Recado à transportadora</button>' : ""}${pd && !aberta ? '<button type="button" class="warn" id="oReab" title="Volta para a transportadora com nova data">🔁 Reabrir · descumprimento do descumprimento</button>' : ""}${pd && aberta ? '<button type="button" id="oDesc">❌ Descumprida</button><button type="button" class="primary" id="oCump">✅ Cumprida</button>' : ""}<button type="button" id="oFecha">Fechar</button></div>`, (el, fechar) => {
+    <div class="acts">${pd ? '<button type="button" id="oConc" title="Vira nota interna no ticket do cliente no Concierge">📨 Enviar ao Concierge</button><button type="button" id="oNota">✉️ Recado à transportadora</button>' : ""}${pd && !aberta ? '<button type="button" class="warn" id="oReab" title="Volta para a transportadora com nova data">🔁 Reabrir · descumprimento do descumprimento</button>' : ""}${pd && aberta ? '<button type="button" id="oDesc">❌ Descumprida</button><button type="button" class="primary" id="oCump">✅ Cumprida</button>' : ""}<button type="button" id="oFecha">Fechar</button></div>`, (el, fechar) => {
     $("#oFecha", el).onclick = fechar;
-    const feito = async (u, b, msg) => { try { await post(u, b); fechar(); toast(msg); depois(); } catch (e) { toast(e.message, true); } };
-    if ($("#oNota", el)) $("#oNota", el).onclick = async () => { const t = await pedirTexto("Recado à transportadora", "Fica na linha do tempo desta ocorrência; a transportadora vê no portal.", true); if (t) feito(`${API_OCO}/${id}/nota`, { texto: t }, "Recado enviado."); };
-    if ($("#oCump", el)) $("#oCump", el).onclick = async () => { const t = await pedirTexto("Cumprida", "Como foi confirmado? (ex.: cliente confirmou no ticket, foto no app)", false); if (t !== null) feito(`${API_OCO}/${id}/fechar`, { resultado: "cumprida", nota: t }, "Fechada como cumprida."); };
+    const feito = async (u, b, msg) => { try { await post(u, b); fechar(); toast(msg); depois(); return true; } catch (e) { toast(e.message, true); return false; } };
+    if ($("#oConc", el)) $("#oConc", el).onclick = async () => { const t = await pedirTexto("📨 Enviar ao Concierge", "Vira <b>nota interna</b> no ticket do cliente no Concierge (o cliente não vê). Fica também na linha do tempo.", true); if (t) { await ocConcierge(id, t, ""); fechar(); depois(); } };
+    if ($("#oNota", el)) $("#oNota", el).onclick = async () => { const r = await ocTexto("Recado à transportadora", "Fica na linha do tempo desta ocorrência; a transportadora vê no portal.", true); if (r) { if (await feito(`${API_OCO}/${id}/nota`, { texto: r.t }, "Recado enviado.") && r.cc) await ocConcierge(id, `Recado à transportadora: ${r.t}`, "Recado"); } };
+    if ($("#oCump", el)) $("#oCump", el).onclick = async () => { const r = await ocTexto("Cumprida", "Como foi confirmado? (ex.: cliente confirmou no ticket, foto no app)", false); if (r) { if (await feito(`${API_OCO}/${id}/fechar`, { resultado: "cumprida", nota: r.t }, "Fechada como cumprida.") && r.cc) await ocConcierge(id, `Entrega CUMPRIDA.${r.t ? " " + r.t : ""}`, "Cumprida"); } };
     if ($("#oReab", el)) $("#oReab", el).onclick = () => abrirDlg(`<h3>🔁 Reabrir para a transportadora</h3><p class="cap">Conta como <b>descumprimento do descumprimento</b>${o.status === "cumprida" ? " (esta deixa de contar como cumprida)" : ""} e abre um novo caso com a nova data — o processo começa de novo (aguardando a transportadora).</p>
-      <label class="f">Nova data<input type="date" id="rData" min="${HOJE}"></label><label class="f">O que aconteceu<textarea id="rTxt" maxlength="400"></textarea></label>
+      <label class="f">Nova data<input type="date" id="rData" min="${HOJE}"></label><label class="f">O que aconteceu<textarea id="rTxt" maxlength="400"></textarea></label>${OC_CC}
       <div class="acts"><button type="button" id="rC">Cancelar</button><button type="button" class="primary" id="rO">Reabrir</button></div>`, (e2, f2) => {
       $("#rC", e2).onclick = f2;
       $("#rO", e2).onclick = async () => { if (!$("#rData", e2).value) return toast("Informe a nova data.", true);
-        try { await post(`${API_OCO}/${id}/reabrir`, { nova_data: $("#rData", e2).value, nota: $("#rTxt", e2).value }); f2(); fechar(); toast("Reaberta. A transportadora já vê o novo caso."); depois(); } catch (e) { toast(e.message, true); } };
+        const nd = $("#rData", e2).value, tx = $("#rTxt", e2).value.trim(), cc = $("#ocCc", e2).checked;
+        try { await post(`${API_OCO}/${id}/reabrir`, { nova_data: nd, nota: tx }); f2(); fechar(); toast("Reaberta. A transportadora já vê o novo caso."); if (cc) await ocConcierge(id, `REABERTA — descumprimento do descumprimento. Nova data: ${dataBR(nd)}.${tx ? " " + tx : ""}`, "Reaberta"); depois(); } catch (e) { toast(e.message, true); } };
     });
     if ($("#oDesc", el)) $("#oDesc", el).onclick = () => abrirDlg(`<h3>❌ Descumprida</h3><p class="cap">Conta no indicador e já abre a reentrega ligada a esta (a transportadora não pode recusar).</p>
-      <label class="f">Nova data de reentrega<input type="date" id="dData" min="${HOJE}"></label><label class="f">O que aconteceu<textarea id="dTxt" maxlength="400"></textarea></label>
+      <label class="f">Nova data de reentrega<input type="date" id="dData" min="${HOJE}"></label><label class="f">O que aconteceu<textarea id="dTxt" maxlength="400"></textarea></label>${OC_CC}
       <div class="acts"><button type="button" id="dC">Cancelar</button><button type="button" class="primary" id="dO">Registrar</button></div>`, (e2, f2) => {
       $("#dC", e2).onclick = f2;
       $("#dO", e2).onclick = async () => { if (!$("#dData", e2).value) return toast("Informe a nova data.", true);
-        try { await post(`${API_OCO}/${id}/fechar`, { resultado: "descumprida", nova_data: $("#dData", e2).value, nota: $("#dTxt", e2).value }); f2(); toast("Registrado. A reentrega já está com a transportadora."); depois(); } catch (e) { toast(e.message, true); } };
+        const nd = $("#dData", e2).value, tx = $("#dTxt", e2).value.trim(), cc = $("#ocCc", e2).checked;
+        try { await post(`${API_OCO}/${id}/fechar`, { resultado: "descumprida", nova_data: nd, nota: tx }); f2(); toast("Registrado. A reentrega já está com a transportadora."); if (cc) await ocConcierge(id, `DESCUMPRIDA. Nova data de reentrega: ${dataBR(nd)}.${tx ? " " + tx : ""}`, "Descumprida"); depois(); } catch (e) { toast(e.message, true); } };
     });
   });
+}
+
+// ═══ [v8.26] PORTAL DA TRANSPORTADORA — um acesso por PESSOA (a resposta sai com o nome de quem respondeu) ═══
+function acessosTransp(ac) {
+  const url = location.origin + ac.portal_url, ed = ac.pode_editar;
+  return `<div class="box"><b>Portal da transportadora</b>
+      <p class="cap" style="margin:6px 0">Endereço para abrir no celular: <b class="mono">${esc(url)}</b> <button type="button" class="peq" data-copia="${esc(url)}">Copiar</button></p>
+      <p class="cap" style="margin:0">Crie um acesso para <b>cada pessoa</b> da transportadora: ciente, entrega validada, troca e recados saem com o nome dela (ex.: “Ana (KYODAI)”).
+      Senha inicial <b class="mono">${esc(ac.senha_inicial)}</b> — troca obrigatória no 1º acesso.</p>
+      <div class="tbl-wrap" style="margin-top:8px"><table><thead><tr><th>Pessoa</th><th>Login</th><th>Transportadora</th><th>Situação</th><th>Último acesso</th><th></th></tr></thead><tbody>
+      ${ac.pessoas.map(p => `<tr><td><b>${esc(p.nome)}</b><span class="sub">${esc(p.por || "")}${p.em ? " · " + dataBR(p.em) : ""}</span></td><td class="mono">${esc(p.login)}</td><td>${esc(p.transportadora_nome)}</td>
+        <td>${!p.ativo ? '<span class="pill p-cinza">Desligado</span>' : p.trocar ? '<span class="pill p-warn">Senha inicial</span>' : '<span class="pill p-ok">Ativo</span>'}</td>
+        <td>${p.ultimo_acesso ? horaBR(p.ultimo_acesso) : "—"}</td>
+        <td style="white-space:nowrap">${ed ? `<button type="button" class="peq" data-tpres="${esc(p.login)}">Resetar senha</button> <button type="button" class="peq ${p.ativo ? "warn" : ""}" data-tpat="${esc(p.login)}" data-v2="${p.ativo ? 0 : 1}">${p.ativo ? "Desligar" : "Religar"}</button>` : ""}</td></tr>`).join("")
+        || '<tr><td colspan="6" class="muted" style="text-align:center;padding:12px">Nenhuma pessoa cadastrada ainda.</td></tr>'}</tbody></table></div>
+      ${ed ? `<div class="q-form" style="align-items:end"><label class="f">Nome da pessoa<input id="tpNome" placeholder="Nome completo"></label>
+        <label class="f">Login (e-mail ou usuário)<input id="tpLogin" class="mono" autocapitalize="none" placeholder="ana@kyodai.com.br"></label>
+        <label class="f">Transportadora<select id="tpTr">${ac.transportadoras.map(t => `<option value="${esc(t.id)}">${esc(t.nome)}</option>`).join("")}</select></label>
+        <button type="button" class="primary" id="tpOk">Criar acesso</button></div>
+      <p class="cap">Login geral (compartilhado) de cada transportadora: ${ac.transportadoras.map(t => `<b>${esc(t.nome)}</b> <span class="mono">${esc(t.id)}</span> ${t.ativo ? `<button type="button" class="peq warn" data-tgat="${esc(t.id)}" data-v2="0" title="Depois que todos tiverem acesso próprio">Desligar</button>` : `<span class="pill p-cinza">desligado</span> <button type="button" class="peq" data-tgat="${esc(t.id)}" data-v2="1">Religar</button>`}`).join(" · ")}.
+        Desligue quando todos já tiverem o acesso próprio — assim nenhuma resposta fica “solta”.</p>` : ""}</div>`;
+}
+function ligarAcessosTransp(c, recarregar) {
+  const env = async (m, u, b, msg) => { try { await api(u, { method: m, headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) }); toast(msg); recarregar(); } catch (e) { toast(e.message, true); } };
+  const ok = $("#tpOk", c); if (ok) ok.onclick = () => env("POST", `${API_OCO}/acessos/transportadora`, { nome: $("#tpNome", c).value, login: $("#tpLogin", c).value, transportadora: $("#tpTr", c).value }, "Acesso criado. Passe o login e a senha inicial para a pessoa.");
+  c.querySelectorAll("[data-tpres]").forEach(b => b.onclick = () => env("PUT", `${API_OCO}/acessos/transportadora/${encodeURIComponent(b.dataset.tpres)}`, { resetar: true }, "Senha voltou para a inicial."));
+  c.querySelectorAll("[data-tpat]").forEach(b => b.onclick = () => env("PUT", `${API_OCO}/acessos/transportadora/${encodeURIComponent(b.dataset.tpat)}`, { ativo: b.dataset.v2 === "1" }, b.dataset.v2 === "1" ? "Acesso religado." : "Acesso desligado."));
+  c.querySelectorAll("[data-tgat]").forEach(b => b.onclick = () => env("PUT", `${API_OCO}/acessos/transportadora-geral/${encodeURIComponent(b.dataset.tgat)}`, { ativo: b.dataset.v2 === "1" }, b.dataset.v2 === "1" ? "Login geral religado." : "Login geral desligado."));
+  c.querySelectorAll("[data-copia]").forEach(b => { if (!b.onclick) b.onclick = () => { try { navigator.clipboard.writeText(b.dataset.copia); toast("Endereço copiado."); } catch (_) {} }; });
 }
 
 // ═══ MOTORISTAS E APP [v5.2] — quem dirige cada placa, palavra por motorista, senha da placa ═══
 async function rMotoristas(c) {
   const d = await api(`${API_RUA}/motoristas`);
   const ed = d.pode_editar, url = location.origin + d.app_url;
+  let ac = null; try { ac = await api(`${API_OCO}/acessos/transportadora`); } catch (_) { }   // [v8.26] acessos por pessoa da transportadora
   const ACESSO = { sem: ["Ainda não entrou", "p-cinza"], inicial: ["Senha inicial — troca no 1º acesso", "p-warn"], propria: ["Senha própria", "p-ok"] };
   const v = VIS.mot || "motoristas";
   const tabs = abasInternas([["motoristas", "Motoristas e app", null], ["motivos", "Motivos (chat, retorno e parcial)", null], ["prazo", "⚙️ Regras do app", null], ["cotacao", "📦 Cotação", null], ["raspagem", "🔌 Raspagem (Concierge · SimpliRoute)", null], ["links", "🔗 Links dos apps", null]], v, "data-v");
@@ -3292,6 +3349,7 @@ async function rMotoristas(c) {
       <p class="cap" style="margin:6px 0">Endereço para abrir no celular: <b class="mono" id="mUrl">${esc(url)}</b> <button type="button" class="peq" id="mCopia">Copiar</button></p>
       <p class="cap" style="margin:0">No Chrome do Android, o próprio app oferece <b>Instalar</b> e vira ícone na tela. Login: <b>placa</b> + senha inicial padrão; o app obriga a trocar no primeiro acesso.
       A carga só aparece para o motorista depois de <b>validada</b> (montagem, doca ou importada direto na fase 1). O GPS só funciona com o app aberto.</p></div>
+    ${ac ? acessosTransp(ac) : ""}
     <h3>Motoristas</h3>
     <p class="cap">Ligue a <b>palavra da entrega</b> por motorista, para implantar aos poucos. Com ela ligada, o app só registra <b>Entregue</b> com a palavra que o cliente recebeu.
       Errou ${int(d.cfg.tentativas)} vezes → trava e o motorista pede liberação (aba Ao vivo).</p>
@@ -3344,6 +3402,7 @@ async function rMotoristas(c) {
       ${ed ? `<button type="button" class="peq" id="cotMais">＋ endereço</button><div class="acoes"><button type="button" class="primary" id="cotS">Gravar cotação</button></div>` : ""}</div>`;
   c.innerHTML = sec("Configurações", "Motoristas e app, motivos, tempo do atendimento, cotação e a raspagem do Concierge/SimpliRoute.", "",
     tabs + (v === "motivos" ? corpoMotivos : v === "prazo" ? corpoPrazo : v === "cotacao" ? corpoCot : corpoMot));
+  if (ac) ligarAcessosTransp(c, () => rMotoristas(c));
   const cm2 = $("#cotMais", c); if (cm2) cm2.onclick = () => { $("#cotEnds", c).insertAdjacentHTML("beforeend", linhaEnd()); ligarCot(); };
   const ligarCot = () => c.querySelectorAll("[data-cx]").forEach(b => b.onclick = () => b.closest(".av-cot").remove());
   ligarCot();

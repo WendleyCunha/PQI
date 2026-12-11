@@ -192,7 +192,7 @@ def sessao_concierge():
         raise RuntimeError("faltam o e-mail e a senha do usuário de serviço do Concierge")
     jar = http.cookiejar.CookieJar()
     op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
-    op.addheaders = [("User-Agent", "PQI-RouterKing/raspagem (somente leitura)")]
+    op.addheaders = [("User-Agent", "PQI-RouterKing")]
     base = url_concierge()
     pagina = op.open(f"{base}/operacao/login", timeout=20).read().decode("utf-8", "replace")
     tok = re.search(r'name="_token"\s+value="([^"]+)"', pagina)
@@ -333,6 +333,71 @@ def _tickets_da_carga(op, data_carga: str, numero: str) -> dict:
         if tk and ped:
             out[ped.group(1)] = tk.group(1)
     return out
+
+
+class TicketEncerrado(RuntimeError):
+    pass
+
+
+def _form_ticket(h: str, acao: str) -> Optional[tuple]:
+    """Acha o <form> do ticket cuja action termina em /<acao>: (action, _token)."""
+    for f in re.findall(r"(?is)<form\b[^>]*>.*?</form>", h):
+        a = re.search(r'action="([^"]*/' + acao + r')"', f)
+        if a:
+            tok = re.search(r'name="_token"\s+value="([^"]+)"', f)
+            return _html_unesc(a.group(1)), tok.group(1) if tok else ""
+    return None
+
+
+def _html_unesc(x: str) -> str:
+    import html as _h
+    return _h.unescape(x)
+
+
+def ticket_do_pedido(op, carga: str, pedido: str, datas: list) -> str:
+    for d in dict.fromkeys(x for x in datas if x):
+        try:
+            tk = _tickets_da_carga(op, d, carga).get(str(pedido))
+        except Exception:
+            tk = None
+        if tk:
+            return tk
+    return ""
+
+
+def nota_concierge(ticket: str, texto: str, reabrir: bool = False, op=None) -> dict:
+    """[v8.26] Grava NOTA INTERNA no ticket do Concierge usando o formulário que já existe lá
+    (Responder › 🔒 Nota interna: POST /operacao/caixa/<id>/responder com publica=0). O cliente NÃO vê.
+    Ticket encerrado não tem o formulário: só reabre (botão Reabrir do próprio Concierge) se reabrir=True."""
+    op = op or sessao_concierge()
+    base = url_concierge()
+    url = f"{base}/operacao/caixa/{urllib.parse.quote(str(ticket))}?modal=1"
+    h = op.open(url, timeout=30).read().decode("utf-8", "replace")
+    f = _form_ticket(h, "responder")
+    reaberto = False
+    if not f:
+        rf = _form_ticket(h, "reabrir")
+        if not rf:
+            raise RuntimeError(f"não achei o formulário de resposta do ticket #{ticket} no Concierge")
+        if not reabrir:
+            raise TicketEncerrado(f"o ticket #{ticket} está encerrado no Concierge")
+        acao, tok = rf
+        op.open(acao if acao.startswith("http") else base + acao, data=urllib.parse.urlencode({"_token": tok}).encode(), timeout=30)
+        reaberto = True
+        h = op.open(url, timeout=30).read().decode("utf-8", "replace")
+        f = _form_ticket(h, "responder")
+        if not f:
+            raise RuntimeError(f"reabri o ticket #{ticket}, mas o formulário de resposta não apareceu")
+    acao, tok = f
+    r = op.open(acao if acao.startswith("http") else base + acao,
+                data=urllib.parse.urlencode({"_token": tok, "publica": "0", "macro_id": "", "texto": texto}).encode(), timeout=30)
+    if "/operacao/login" in r.geturl():
+        raise RuntimeError("a sessão do Concierge caiu ao gravar a nota")
+    # confere: a nota aparece na conversa do ticket
+    h2 = op.open(url, timeout=30).read().decode("utf-8", "replace")
+    limpa = lambda x: " ".join(re.sub(r"[*_~]", "", x).split()).lower()
+    trecho = limpa(texto)[:40]
+    return {"ok": True, "ticket": str(ticket), "reaberto": reaberto, "conferido": bool(trecho) and trecho in limpa(_texto_html(_so_conversa(h2)))}
 
 
 def ler_alinhamentos(op) -> int:
