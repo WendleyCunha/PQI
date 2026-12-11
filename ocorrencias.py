@@ -220,6 +220,8 @@ def nome_transp(chave: str) -> str:
 
 def hist(o: dict, lado: str, por: str, acao: str, det: str = "") -> None:
     o.setdefault("historico", []).append({"em": agora(), "lado": lado, "por": por, "acao": acao, "det": str(det or "")[:600]})
+    if lado == "transp" and o.get("posicionamento"):   # [v8.32] respondeu: o pedido de posicionamento foi atendido
+        o["posicionamento"]["respondido_em"] = agora()
 
 
 def nova(dados: dict, lado: str, por: str) -> dict:
@@ -586,6 +588,36 @@ def rota_acesso_geral(tid: str, payload: PessoaAlt, request: Request):
             u["versao"] = int(u.get("versao", 1)) + 1
         cfg_salvar()
         return {"ok": True, **_acessos()}
+
+
+class Posicionamento(BaseModel):
+    ids: list
+    texto: Optional[str] = ""
+
+
+@painel_api.post("/pedir-posicionamento")
+def rota_posicionamento(payload: Posicionamento, request: Request):
+    """[v8.32] Pede posicionamento de VÁRIAS ocorrências de uma vez: vira recado na linha do tempo de cada uma
+    e um aviso "📣 A King pediu posicionamento" no portal da transportadora (some quando ela responder)."""
+    exigir(request, 2, "Pedir posicionamento à transportadora")
+    ids = [str(x) for x in (payload.ids or [])][:500]
+    if not ids:
+        raise HTTPException(400, "Marque pelo menos uma ocorrência.")
+    texto = str(payload.texto or "").strip()[:600] or "Por favor, nos dê um posicionamento sobre esta entrega."
+    q = qld.quem(request)
+    feitas, por_transp = 0, {}
+    with TRAVA:
+        for oid in dict.fromkeys(ids):
+            o = ocs().get(oid)
+            if not o:
+                continue
+            o["posicionamento"] = {"em": agora(), "por": q["por"], "texto": texto}
+            hist(o, "king", q["por"], "Pedido de posicionamento", texto)
+            gravar(o)
+            feitas += 1
+            t = nome_transp(o.get("transportadora"))
+            por_transp[t] = por_transp.get(t, 0) + 1
+    return {"ok": True, "feitas": feitas, "por_transportadora": por_transp}
 
 
 class NotaConcierge(BaseModel):
