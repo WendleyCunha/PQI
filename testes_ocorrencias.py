@@ -199,6 +199,35 @@ def teste():
     pq.post("/api/routerking/ocorrencias", json={"pedido": "999", "transportadora": "kyodai", "data_combinada": hoje_iso})
     ok(any(o["pedido"] == "999" for o in pq.get("/api/routerking/ocorrencias").json()["resumo"]["realinhados_hoje"]), "realinhados de hoje")
 
+    print("Governança [v8.25]")
+    g = pq.get("/api/routerking/ocorrencias?status=todas").json()["resumo"]["governanca"]
+    ok(sum(g[f] for f in O.FASES) == g["total"] == len(O.ocs()), "as fases somam o total (100%)")
+    ontem = (date.fromisoformat(hoje_iso) - timedelta(days=1)).isoformat()
+    v = pq.post("/api/routerking/ocorrencias", json={"pedido": "888", "transportadora": "itiban", "data_combinada": ontem}).json()["ocorrencia"]
+    g2 = pq.get("/api/routerking/ocorrencias?status=todas").json()["resumo"]["governanca"]
+    ok(g2["vencida"] == g["vencida"] + 1 and g2["total"] == g["total"] + 1, "data passada sem validar = vencido")
+    ok(any(o["id"] == v["id"] for o in pq.get("/api/routerking/ocorrencias?status=vencida").json()["ocorrencias"]), "card Vencidos filtra")
+    r = tr.post(f"/api/transportadora/ocorrencias/{v['id']}/entregue", json={"nota": "recebido pelo filho"})
+    ok(r.status_code == 200 and r.json()["ocorrencia"]["status"] == "validada" and r.json()["ocorrencia"]["fase"] == "validada", "transportadora valida a entrega")
+    ok(tr.post(f"/api/transportadora/ocorrencias/{v['id']}/entregue", json={}).status_code == 409, "validar duas vezes não")
+    g3 = pq.get("/api/routerking/ocorrencias?status=todas").json()["resumo"]["governanca"]
+    ok(g3["vencida"] == g["vencida"] and g3["validada"] == g["validada"] + 1 and sum(g3[f] for f in O.FASES) == g3["total"], "validada sai de vencidos e a soma continua fechando")
+    ok(g3["respondidas"] >= 3, "conta o que a transportadora respondeu")
+    ok(any(o["id"] == v["id"] for o in pq.get("/api/routerking/ocorrencias?status=respondidas").json()["ocorrencias"]), "card Confirmado pela transportadora filtra")
+    ok(pq.post(f"/api/routerking/ocorrencias/{v['id']}/reabrir", json={"nova_data": hoje_iso}).status_code == 409, "aberta não reabre")
+    ok(pq.post(f"/api/routerking/ocorrencias/{v['id']}/fechar", json={"resultado": "cumprida"}).status_code == 200, "King conclui a validada")
+    ok(pq.post(f"/api/routerking/ocorrencias/{v['id']}/reabrir", json={}).status_code == 422, "reabrir exige nova data")
+    r = pq.post(f"/api/routerking/ocorrencias/{v['id']}/reabrir", json={"nova_data": hoje_iso, "nota": "cliente diz que não recebeu"})
+    ok(r.status_code == 200 and r.json()["ocorrencia"]["status"] == "descumprida" and r.json()["nova"]["status"] == "notificada"
+       and r.json()["nova"]["anterior"] == v["id"] and r.json()["nova"]["tipo"] == "descumprimento", "reaberta: descumprimento do descumprimento com nova data")
+    g4 = pq.get("/api/routerking/ocorrencias?status=todas").json()["resumo"]["governanca"]
+    ok(sum(g4[f] for f in O.FASES) == g4["total"] == g3["total"] + 1, "depois de reabrir a soma continua fechando")
+    dd = pq.get("/api/routerking/ocorrencias?status=todas").json()["resumo"]["dias"]
+    ok(any(x["data"] == hoje_iso and x["pendentes"] >= 1 for x in dd) and any(x["data"] == ontem and x["feitas"] >= 1 for x in dd), "realinhados por dia: pendentes × feitas")
+    ok(all(o["data_combinada"] == ontem for o in pq.get(f"/api/routerking/ocorrencias?status=todas&dia={ontem}").json()["ocorrencias"]), "aba do dia filtra o dia")
+    gi = pq.get("/api/routerking/ocorrencias?status=todas&transp=kyodai").json()["resumo"]["governanca"]
+    ok(gi["total"] == sum(o.get("transportadora") == "kyodai" for o in O.ocs().values()), "números seguem o filtro de transportadora")
+
     print("Persistência")
     O.MEM["ocs"] = None
     ok(len(O.ocs()) == len(BANCO["rk_ocorrencias"]) >= 6, "recarrega tudo do banco")

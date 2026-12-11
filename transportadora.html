@@ -119,7 +119,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const dataBR = iso => iso ? iso.slice(0, 10).split("-").reverse().join("/") : "";
 const horaBR = iso => iso ? `${dataBR(iso)} ${iso.slice(11, 16)}` : "";
 const HOJE = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-const ST = { notificada: ["⏳ Aguardando seu ciente", "p-warn"], ciente: ["🚚 Ciente — executar", "p-azul"], cumprida: ["✅ Cumprida", "p-ok"], descumprida: ["❌ Descumprida", "p-bad"] };
+const ST = { notificada: ["⏳ Aguardando sua resposta", "p-warn"], ciente: ["🚚 Confirmada — executar", "p-azul"], validada: ["📦 Entrega validada — aguardando a King", "p-ok"], cumprida: ["✅ Cumprida", "p-ok"], descumprida: ["❌ Descumprida", "p-bad"] };
 const F = { status: "abertas", busca: "", aba: "entregas", dia: "hoje", buscaE: "" };
 let ABERTAS_C = new Set();
 let ABERTO = new Set();
@@ -231,11 +231,11 @@ async function renderOcorrencias() {
   try { d = await api(`/ocorrencias?status=${F.status}&busca=${encodeURIComponent(F.busca)}`); } catch (e) { return; }
   const r = d.resumo;
   const kpi = (t, v, cls) => `<div class="kpi ${cls || ""}"><span>${t}</span><b>${v}</b></div>`;
-  const filtro = [["abertas", "Abertas"], ["notificada", "Aguardando ciente"], ["vencidas", "Vencidas"], ["cumprida", "Cumpridas"], ["descumprida", "Descumpridas"], ["todas", "Todas"]]
+  const filtro = [["abertas", "Abertas"], ["notificada", "Aguardando ciente"], ["ciente", "Confirmadas"], ["validada", "Entregues (validadas)"], ["vencidas", "Vencidas"], ["cumprida", "Cumpridas"], ["descumprida", "Descumpridas"], ["todas", "Todas"]]
     .map(([k, t]) => `<button type="button" class="peq" data-f="${k}" aria-pressed="${k === F.status}">${t}</button>`).join("");
-  $("#root").innerHTML = `<div>${abas("", d.ocorrencias.length)}</div><div class="kpis">${kpi("Aguardando seu ciente", r.aguardando_ciente, r.aguardando_ciente ? "bad" : "")}${kpi("Em execução", r.em_execucao)}${kpi("Vencidas", r.vencidas, r.vencidas ? "bad" : "")}${kpi("Para hoje", r.realinhados_hoje.length)}${kpi("Próximo dia útil", r.realinhados_amanha.length)}</div>
+  $("#root").innerHTML = `<div>${abas("", d.ocorrencias.length)}</div><div class="kpis">${kpi("Aguardando seu ciente", r.aguardando_ciente, r.aguardando_ciente ? "bad" : "")}${kpi("Confirmadas", (r.governanca || {}).confirmada ?? r.em_execucao)}${kpi("Entregues (validadas)", (r.governanca || {}).validada ?? 0)}${kpi("Vencidas", r.vencidas, r.vencidas ? "bad" : "")}${kpi("Para hoje", r.realinhados_hoje.length)}${kpi("Próximo dia útil", r.realinhados_amanha.length)}</div>
     <div class="card"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><h2>Ocorrências</h2><button type="button" class="pri" id="novo">⚠️ Sinalizar ocorrência</button></div>
-      <p class="cap">Cada combinado precisa do seu <b>ciente</b>. Combinado não pode ser recusado: se não for cumprido, vira descumprimento e volta como nova reentrega.</p>
+      <p class="cap">Cada combinado precisa do seu <b>ciente</b> e, depois de entregar, do <b>📦 Entregue — validar</b>: é a sua confirmação de que o cliente recebeu. Combinado não pode ser recusado: se não for cumprido, vira descumprimento e volta como nova reentrega.</p>
       <div class="filtros">${filtro}<input type="search" id="busca" value="${esc(F.busca)}" placeholder="🔎 Pedido, carga, cliente, motorista" style="flex:1 1 220px;width:auto"></div></div>
     ${d.ocorrencias.map(o => cartao(o)).join("") || '<p class="cap">Nenhuma ocorrência neste filtro.</p>'}`;
   ligarAbas();
@@ -243,6 +243,7 @@ async function renderOcorrencias() {
   const bu = $("#busca"); let t = null; bu.oninput = () => { clearTimeout(t); t = setTimeout(async () => { F.busca = bu.value; await render(); const n = $("#busca"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 350); };
   $("#novo").onclick = () => sinalizar(d.tipos);
   document.querySelectorAll("[data-ciente]").forEach(b => b.onclick = async () => { try { await post(`/ocorrencias/${b.dataset.ciente}/ciente`); toast("Ciente registrado."); render(); } catch (e) { toast(e.message); } });
+  document.querySelectorAll("[data-entregue]").forEach(b => b.onclick = () => entregue(b.dataset.entregue));
   document.querySelectorAll("[data-troca]").forEach(b => b.onclick = () => troca(b.dataset.troca));
   document.querySelectorAll("[data-nota]").forEach(b => b.onclick = () => nota(b.dataset.nota));
   document.querySelectorAll("[data-hist]").forEach(b => b.onclick = () => { const id = b.dataset.hist; ABERTO.has(id) ? ABERTO.delete(id) : ABERTO.add(id); $(`#oc-${id}`).classList.toggle("aberto"); });
@@ -258,6 +259,7 @@ function cartao(o) {
     <div class="cap">Motorista: ${esc(o.motorista || "—")} ${o.placa ? "· placa " + esc(o.placa) : ""}</div>
     ${o.combinado ? `<div>📝 ${esc(o.combinado)}</div>` : ""}
     <div class="acts">${o.status === "notificada" ? `<button type="button" class="pri peq" data-ciente="${esc(o.id)}">✔️ Ciente, vamos executar</button>` : ""}
+      ${aberta ? `<button type="button" class="pri peq" data-entregue="${esc(o.id)}">📦 Entregue — validar</button>` : ""}
       ${aberta ? `<button type="button" class="peq" data-troca="${esc(o.id)}">🔄 Trocar motorista/placa</button>` : ""}
       <button type="button" class="peq" data-nota="${esc(o.id)}">✉️ Recado à King</button>
       <button type="button" class="peq" data-hist="${esc(o.id)}">🕓 Linha do tempo</button></div>
@@ -279,6 +281,11 @@ function sinalizar(tipos) {
 function troca(id) {
   dialogo(`<h3>🔄 Trocar motorista/placa</h3><label>Novo motorista<input id="tM"></label><label>Nova placa<input id="tP"></label><label>Motivo<textarea id="tN" maxlength="400"></textarea></label>`,
     async () => { await post(`/ocorrencias/${id}/troca`, { motorista: $("#tM").value, placa: $("#tP").value, nota: $("#tN").value }); toast("Troca registrada."); });
+}
+function entregue(id) {
+  dialogo(`<h3>📦 Entregue — validar</h3><p class="cap">Confirme só se o cliente <b>recebeu</b>. É esta confirmação que a King usa (a baixa do app pode estar errada).</p>
+    <label>Observação (opcional)<textarea id="eN" maxlength="400" placeholder="Ex.: recebido pela esposa, às 14h"></textarea></label>`,
+    async () => { await post(`/ocorrencias/${id}/entregue`, { nota: $("#eN").value }); toast("Entrega validada. A King já vê."); });
 }
 function nota(id) {
   dialogo(`<h3>✉️ Recado à King</h3><label>Mensagem<textarea id="nT" maxlength="600" required></textarea></label>`,

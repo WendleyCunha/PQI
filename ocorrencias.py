@@ -68,8 +68,10 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 TIPOS = {"reentrega": "Reentrega combinada", "descumprimento": "Descumprimento", "baixa_errada": "Baixa errada no app",
          "troca_motorista": "Troca de carga/motorista", "info_cliente": "Recado do cliente", "outro": "Outro"}
-STATUS = ("notificada", "ciente", "cumprida", "descumprida")
-ABERTOS = ("notificada", "ciente")
+STATUS = ("notificada", "ciente", "validada", "cumprida", "descumprida")
+ABERTOS = ("notificada", "ciente", "validada")    # [v8.25] validada = a transportadora informou ENTREGUE; falta a King concluir
+# [v8.25] GOVERNANÇA: cada ocorrência cai em UMA fase só — a soma das fases é sempre o total (100%)
+FASES = ("aguardando", "confirmada", "validada", "vencida", "cumprida", "descumprida")
 ORIGENS = ("ativo", "solto", "transportadora", "concierge")
 
 # usuários do portal criados na 1ª leitura (senha inicial + troca obrigatória). "casa": pedaços do nome no ERP.
@@ -219,7 +221,22 @@ def data_br(iso: str) -> str:
 def vencida(o: dict) -> bool:
     if (o.get("alinhamento") or {}).get("status") == "aguardando":
         return False   # [v8.14] ainda sem data: o cliente está alinhando com o atendimento
-    return o["status"] in ABERTOS and bool(o.get("data_combinada")) and o["data_combinada"] < hoje()
+    return o["status"] in ("notificada", "ciente") and bool(o.get("data_combinada")) and o["data_combinada"] < hoje()
+
+
+def fase(o: dict) -> str:
+    """[v8.25] Fase única da governança (a soma de todas dá o total)."""
+    st = o.get("status")
+    if st in ("cumprida", "descumprida", "validada"):
+        return st
+    if vencida(o):
+        return "vencida"
+    return "confirmada" if st == "ciente" else "aguardando"
+
+
+def respondida(o: dict) -> bool:
+    """A transportadora deu retorno (ciente ou entregue)."""
+    return bool(o.get("ciente_em") or o.get("validada_em")) or o.get("status") in ("ciente", "validada")
 
 
 def aplicar_alinhamento(oid: str, al: dict) -> bool:
@@ -251,6 +268,7 @@ def publica(o: dict) -> dict:
     p["tipo_nome"] = TIPOS.get(o["tipo"], o["tipo"])
     p["transportadora_nome"] = nome_transp(o.get("transportadora"))
     p["vencida"] = vencida(o)
+    p["fase"] = fase(o)
     return p
 
 
@@ -284,20 +302,52 @@ def resumo(lista: list) -> dict:
             "cumpridas": sum(o["status"] == "cumprida" for o in lista),
             "descumpridas": sum(o["status"] == "descumprida" for o in lista),
             "abertas": len(abertas),
+            "governanca": governanca(lista), "dias": dias(lista),
             "realinhados_hoje": sorted((publica(o) for o in abertas if o.get("data_combinada") == h), key=lambda x: x["pedido"]),
             "realinhados_amanha": sorted((publica(o) for o in abertas if o.get("data_combinada") == amanha), key=lambda x: x["pedido"]),
             "ranking": {k: ordena(v) for k, v in rank.items()}}
 
 
-def filtrar(lista: list, status: str = "", transp: str = "", busca: str = "") -> list:
+def governanca(lista: list) -> dict:
+    g = {f: 0 for f in FASES}
+    for o in lista:
+        g[fase(o)] += 1
+    g["total"] = len(lista)
+    g["respondidas"] = sum(respondida(o) for o in lista)
+    return g
+
+
+def dias(lista: list) -> list:
+    """[v8.25] Dias com combinado (14 dias para trás · 30 para frente): pendentes × feitas em cada um."""
+    h = hoje()
+    de = (date.fromisoformat(h) - timedelta(days=14)).isoformat()
+    ate = (date.fromisoformat(h) + timedelta(days=30)).isoformat()
+    out: dict = {}
+    for o in lista:
+        d = o.get("data_combinada") or ""
+        if not (de <= d <= ate):
+            continue
+        x = out.setdefault(d, {"data": d, "total": 0, "pendentes": 0, "feitas": 0})
+        x["total"] += 1
+        x["pendentes" if fase(o) in ("aguardando", "confirmada", "vencida") else "feitas"] += 1
+    return sorted(out.values(), key=lambda x: x["data"])
+
+
+def filtrar(lista: list, status: str = "", transp: str = "", busca: str = "", dia: str = "") -> list:
     t = sem(busca)
     out = []
     for o in lista:
+        if dia and o.get("data_combinada") != dia:
+            continue
+        if status in FASES and fase(o) != status:
+            continue
+        if status == "respondidas" and not respondida(o):
+            continue
         if status == "abertas" and o["status"] not in ABERTOS:
             continue
         if status == "vencidas" and not vencida(o):
             continue
-        if status in STATUS and o["status"] != status:
+        if status in STATUS and status not in FASES and o["status"] != status:
             continue
         if transp and o.get("transportadora") != transp:
             continue
@@ -339,11 +389,12 @@ class Nota(BaseModel):
 
 
 @painel_api.get("")
-def rota_listar(request: Request, status: str = "abertas", transp: str = "", busca: str = ""):
+def rota_listar(request: Request, status: str = "abertas", transp: str = "", busca: str = "", dia: str = ""):
     exigir(request, 1, "Ver ocorrências")
     with TRAVA:
         todas = list(ocs().values())
-        return {"ocorrencias": [publica(o) for o in filtrar(todas, status, transp, busca)][:500], "resumo": resumo(todas),
+        base = [o for o in todas if not transp or o.get("transportadora") == transp]   # os números seguem o filtro de transportadora
+        return {"ocorrencias": [publica(o) for o in filtrar(todas, status, transp, busca, data_ok(dia))][:500], "resumo": resumo(base),
                 "tipos": TIPOS, "transportadoras": [{"id": k, "nome": v.get("nome") or k} for k, v in sorted(cfg()["usuarios"].items())],
                 "pode_tratar": qld.nivel(request, ABA, MODULO_RK) >= 2, "coleta": estado_coleta(),
                 "portal_url": "/transportadora/"}
@@ -417,6 +468,37 @@ def rota_fechar(oid: str, payload: Fechar, request: Request):
             resposta["nova"] = publica(n)
         gravar(o)
         return resposta
+
+
+class Reabrir(BaseModel):
+    nova_data: str
+    nota: Optional[str] = ""
+
+
+@painel_api.post("/{oid}/reabrir")
+def rota_reabrir(oid: str, payload: Reabrir, request: Request):
+    """[v8.25] Caso já finalizado volta para a transportadora: descumprimento do descumprimento + nova data (o processo recomeça)."""
+    exigir(request, 2, "Reabrir ocorrência")
+    nd = data_ok(payload.nova_data)
+    if not nd:
+        raise HTTPException(400, "Informe a nova data.")
+    q = qld.quem(request)
+    with TRAVA:
+        o = _achar(oid)
+        if o["status"] not in ("cumprida", "descumprida"):
+            raise HTTPException(409, "Só um caso finalizado pode ser reaberto.")
+        if o["status"] == "cumprida":   # a baixa estava errada: passa a contar como descumprida
+            o.update(status="descumprida", fechada_em=agora(), fechada_por=q["por"])
+        reinc = int(o.get("reincidencia", 0)) + 1
+        hist(o, "king", q["por"], "Reaberta — descumprimento do descumprimento", f"nova data {data_br(nd)}" + (f" · {payload.nota}" if payload.nota else ""))
+        n = nova({**{k: o.get(k) for k in ("pedido", "carga", "cliente", "codigo_cliente", "telefone", "bairro", "transportadora",
+                                           "motorista", "placa", "origem")},
+                  "tipo": "descumprimento", "data_combinada": nd, "anterior": o["id"], "reincidencia": reinc,
+                  "combinado": f"Descumprimento do descumprimento ({reinc}ª reincidência). {payload.nota or ''}".strip()}, "king", q["por"])
+        o["seguinte"] = n["id"]
+        gravar(n)
+        gravar(o)
+        return {"ok": True, "ocorrencia": publica(o), "nova": publica(n)}
 
 
 # ══════════════════════════════════════════════════════════════════════════
@@ -652,6 +734,26 @@ def rota_ciente(oid: str, request: Request):
             raise HTTPException(409, "Esta ocorrência não está aguardando ciente.")
         o.update(status="ciente", ciente_em=agora(), ciente_por=s["nome"])
         hist(o, "transp", s["nome"], "Ciente — vamos executar")
+        gravar(o)
+        return {"ok": True, "ocorrencia": publica(o)}
+
+
+class Entregue(BaseModel):
+    nota: Optional[str] = ""
+
+
+@portal_api.post("/ocorrencias/{oid}/entregue")
+def rota_entregue(oid: str, payload: Entregue, request: Request):
+    """[v8.25] A transportadora VALIDA que entregou (a única confirmação confiável — a baixa do app pode estar errada)."""
+    s = sessao(request)
+    with TRAVA:
+        o = _da_transp(oid, s)
+        if o["status"] not in ("notificada", "ciente"):
+            raise HTTPException(409, "Esta ocorrência não está em aberto para validar.")
+        if not o.get("ciente_em"):
+            o.update(ciente_em=agora(), ciente_por=s["nome"])
+        o.update(status="validada", validada_em=agora(), validada_por=s["nome"])
+        hist(o, "transp", s["nome"], "Entregue — validado pela transportadora", payload.nota or "")
         gravar(o)
         return {"ok": True, "ocorrencia": publica(o)}
 
