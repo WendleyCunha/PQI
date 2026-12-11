@@ -3164,49 +3164,64 @@ async function rTransportadora(c) {
 
 // ═══ [v8.6] OCORRÊNCIAS — combinados King × transportadora (homologação; ver ocorrencias.py) ═══
 const API_OCO = "/api/routerking/ocorrencias";
-const OC = { v: "pend", status: "abertas", transp: "", busca: "" };
-const OC_ST = { notificada: ["⏳", "Aguardando ciente da transportadora", "p-warn"], ciente: ["🚚", "Ciente — em execução", "p-azul"],
+const OC = { v: "pend", status: "todas", transp: "", busca: "", dia: "" };
+const OC_ST = { notificada: ["⏳", "Aguardando transportadora", "p-warn"], ciente: ["🚚", "Confirmada — em execução", "p-azul"],
+  validada: ["📦", "Validada — a transportadora informou entregue", "p-azul"],
   cumprida: ["✅", "Cumprida", "p-ok"], descumprida: ["❌", "Descumprida", "p-bad"] };
 const OC_ORIG = { ativo: "Ativo (carga no chão)", solto: "Caso solto", transportadora: "Transportadora", concierge: "Concierge" };
+// [v8.25] GOVERNANÇA: cada caso numa fase só — a soma das fases fecha com o total (100%)
+const OC_FASES = [["aguardando", "Aguardando transportadora", "ainda não respondeu", "k-warn"], ["confirmada", "Confirmados", "deu ciente · executando", "k-azul"],
+  ["validada", "Validados", "transportadora informou entregue", "k-azul"], ["vencida", "Vencidos", "data passou sem validar a entrega", "k-bad"],
+  ["cumprida", "Cumpridas", "concluídas pela King", "k-ok"], ["descumprida", "Descumpridas", "concluídas pela King", "k-roxo"]];
+const ocPct = (n, t) => t ? `${(100 * n / t).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%` : "0%";
+const ocDia = iso => { const d = new Date(iso + "T12:00:00"); return `${["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"][d.getDay()]} ${dataBR(iso).slice(0, 5)}`; };
 const ocPill = o => { const s = OC_ST[o.status] || ["•", o.status, "p-cinza"];
-  return `<span class="pill ${s[2]}" title="${esc(s[1])}">${s[0]} ${esc(s[1].split(" — ")[0])}</span>${o.vencida ? ' <span class="pill p-bad" title="A data combinada passou e a ocorrência continua aberta">⚠️ Vencida</span>' : ""}${o.reincidencia ? ` <span class="pill p-roxo" title="Descumprimento do descumprimento">🔁 ${o.reincidencia}ª</span>` : ""}`; };
+  return `<span class="pill ${s[2]}" title="${esc(s[1])}">${s[0]} ${esc(s[1].split(" — ")[0])}</span>${o.vencida ? ' <span class="pill p-bad" title="A data combinada passou e a transportadora não validou a entrega">⚠️ Vencida</span>' : ""}${o.reincidencia ? ` <span class="pill p-roxo" title="Descumprimento do descumprimento">🔁 ${o.reincidencia}ª</span>` : ""}`; };
 async function rOcorrencias(c) {
-  const d = await api(`${API_OCO}?status=${OC.status}&transp=${encodeURIComponent(OC.transp)}&busca=${encodeURIComponent(OC.busca)}`);
-  const r = d.resumo, pd = d.pode_tratar, url = location.origin + d.portal_url;
-  const cl = d.coleta || {};
-  const coleta = cl.ligada ? `🔄 Coleta do Concierge ligada · última ${horaBR(cl.ultima) || "ainda não rodou"}${cl.erro ? ` · <b style="color:var(--bad)">${esc(cl.erro)}</b>` : cl.resultado ? " · " + esc(cl.resultado) : ""}`
-    : "🔌 Coleta do Concierge desligada — configure o usuário de serviço em Configurações › 🔌 Raspagem. Enquanto isso, use “+ Caso solto”.";
-  const tabs = abasInternas([["pend", "Pendências", r.abertas], ["dia", "Realinhados do dia", r.realinhados_hoje.length + r.realinhados_amanha.length], ["rank", "Quem mais dá problema", null]], OC.v, "data-ov2");
+  if (OC.v === "dia" && !OC.dia) OC.dia = HOJE;
+  const q = OC.v === "dia" ? `status=todas&dia=${OC.dia}` : `status=${OC.status}`;
+  const d = await api(`${API_OCO}?${q}&transp=${encodeURIComponent(OC.transp)}&busca=${encodeURIComponent(OC.busca)}`);
+  const r = d.resumo, pd = d.pode_tratar, g = r.governanca, T = g.total;
+  const soma = OC_FASES.reduce((x, f) => x + g[f[0]], 0);
+  const card = (id, rot, n, sub, cls) => `<button type="button" class="kpi ${cls}${OC.v === "pend" && OC.status === id ? " ativo" : ""}" data-okpi="${id}"><span>${rot}</span><b>${n} <small style="display:inline;font-size:15px;margin:0">${ocPct(n, T)}</small></b><small>${sub}</small></button>`;
+  const cards = `<div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr));margin-top:0">
+      ${card("todas", "Casos descumpridos", T, `base de tudo${soma === T ? " · ✓ as fases somam o total" : ` · ⚠️ fases somam ${soma}`}`, "k-cinza")}
+      ${card("respondidas", "Confirmado pela transportadora", g.respondidas, `respondeu (ciente ou entregue) · ${T - g.respondidas} sem resposta`, "k-azul")}</div>
+    <div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">${OC_FASES.map(f => card(f[0], f[1], g[f[0]], f[2], f[3])).join("")}</div>`;
+  const tabs = abasInternas([["pend", "Pendências", r.abertas], ["dia", "Realinhados do dia", r.dias.filter(x => x.pendentes).length], ["rank", "Quem mais dá problema", null]], OC.v, "data-ov2");
   const linhaOc = o => `<tr data-oc="${esc(o.id)}" style="cursor:pointer"><td>${ocPill(o)}</td><td>${PVB(o.pedido)}<span class="sub">${o.carga ? "Carga " + esc(o.carga) : "—"}</span></td>
     <td>${esc(o.cliente || "—")}<span class="sub">${esc(o.codigo_cliente || "")}${o.bairro ? " · " + esc(o.bairro) : ""}</span></td><td>${esc(o.transportadora_nome)}</td>
     <td>${esc(o.motorista || "—")}<span class="sub mono">${esc(o.placa || "")}</span></td><td>${esc(o.tipo_nome)}</td>
     <td data-ov="${esc(o.data_combinada || "")}">${dataOc(o)}</td>
     <td><span class="sub">${esc(OC_ORIG[o.origem] || o.origem)}</span></td></tr>`;
   const tabela = (lst, vazio) => lst.length ? `<div class="tbl-wrap"><table data-ord="oc"><thead><tr><th>Situação</th><th>Pedido</th><th>Cliente</th><th>Transportadora</th><th>Motorista / placa</th><th>Tipo</th><th>Data combinada</th><th>Origem</th></tr></thead><tbody>${lst.map(linhaOc).join("")}</tbody></table></div>` : `<p class="cap">${vazio}</p>`;
+  const filtroTr = `<div class="q-filtro">${OC.v === "pend" && OC.status !== "todas" ? `<span class="pill p-azul">Filtro: ${esc((OC_FASES.find(f => f[0] === OC.status) || [0, OC.status === "respondidas" ? "Confirmado pela transportadora" : OC.status])[1])} <a href="#" id="ocLimpa" style="margin-left:6px">✕</a></span>` : ""}
+      <label>Transportadora <select id="ocTr"><option value="">Todas</option>${d.transportadoras.map(t => `<option value="${esc(t.id)}" ${t.id === OC.transp ? "selected" : ""}>${esc(t.nome)}</option>`).join("")}</select></label>
+      <input type="search" id="ocB" value="${esc(OC.busca)}" placeholder="🔎 Pedido, carga, cliente, motorista" style="flex:1 1 240px;min-width:0"></div>`;
   let corpo = "";
   if (OC.v === "pend") {
-    corpo = `<div class="q-filtro">${seg2([["abertas", "Abertas"], ["vencidas", "Vencidas"], ["notificada", "Aguardando ciente"], ["ciente", "Em execução"], ["cumprida", "Cumpridas"], ["descumprida", "Descumpridas"], ["todas", "Todas"]], OC.status, "data-ost")}
-      <label>Transportadora <select id="ocTr"><option value="">Todas</option>${d.transportadoras.map(t => `<option value="${esc(t.id)}" ${t.id === OC.transp ? "selected" : ""}>${esc(t.nome)}</option>`).join("")}</select></label>
-      <input type="search" id="ocB" value="${esc(OC.busca)}" placeholder="🔎 Pedido, carga, cliente, motorista" style="flex:1 1 240px;min-width:0"></div>
-      ${tabela(d.ocorrencias, "Nenhuma ocorrência neste filtro.")}`;
+    corpo = filtroTr + tabela(d.ocorrencias, "Nenhuma ocorrência neste filtro.");
   } else if (OC.v === "dia") {
-    corpo = `<h3>Hoje · ${dataBR(r.hoje)}</h3>${tabela(r.realinhados_hoje, "Nada combinado para hoje.")}<h3>Próximo dia útil · ${dataBR(r.amanha)}</h3>${tabela(r.realinhados_amanha, "Nada combinado para o próximo dia útil.")}`;
+    const ds = r.dias.some(x => x.data === OC.dia) ? r.dias : [...r.dias, { data: OC.dia, total: 0, pendentes: 0, feitas: 0 }].sort((a, b) => a.data < b.data ? -1 : 1);
+    const abaDia = x => `<button type="button" role="tab" class="tab-cx" data-odia="${x.data}" aria-selected="${x.data === OC.dia}" style="white-space:nowrap">${x.data === r.hoje ? "Hoje · " : ""}${ocDia(x.data)}
+      <span class="sub" style="display:block">${x.pendentes ? `<b style="color:var(--bad)">${x.pendentes} pend.</b>` : "0 pend."} · ${x.feitas} feita(s)</span></button>`;
+    const lst = d.ocorrencias, pend = lst.filter(o => ["aguardando", "confirmada", "vencida"].includes(o.fase)), feitas = lst.filter(o => !pend.includes(o));
+    corpo = `<div class="tabs-cx" role="tablist" style="margin:0 0 12px;overflow-x:auto;flex-wrap:nowrap">${ds.map(abaDia).join("")}</div>${filtroTr}
+      <h3>Pendências de ${ocDia(OC.dia)} <span class="sub" style="display:inline">· ${pend.length} de ${lst.length}</span></h3>${tabela(pend, "Nada pendente neste dia.")}
+      <h3>Executadas em ${ocDia(OC.dia)} <span class="sub" style="display:inline">· validadas pela transportadora ou concluídas pela King</span></h3>${tabela(feitas, "Nada executado neste dia ainda.")}`;
   } else {
     const rk = (lst, tit) => `<div class="box"><b>${tit}</b><div class="tbl-wrap"><table data-ord="ocr"><thead><tr><th>Nome</th><th class="num">Ocorrências</th><th class="num">Descumprimentos</th><th class="num">Reincidências</th><th class="num">Abertas</th></tr></thead><tbody>
       ${(lst || []).map(x => `<tr><td>${esc(x.nome)}</td><td class="num">${x.total}</td><td class="num">${x.descumpridas}</td><td class="num">${x.reincidencias}</td><td class="num">${x.abertas}</td></tr>`).join("") || '<tr><td colspan="5" class="cap">Sem dados ainda.</td></tr>'}</tbody></table></div></div>`;
     corpo = rk(r.ranking.transportadora, "Por transportadora") + rk(r.ranking.motorista, "Por motorista / placa") + rk(r.ranking.tipo, "Por tipo de ocorrência");
   }
-  c.innerHTML = sec("Ocorrências", "Cada combinado de entrega vira um registro que a King e a transportadora enxergam ao mesmo tempo. Só fecha quando a King confirma: cumprida ou descumprida.",
-    pd ? '<button type="button" class="primary peq" id="ocNovo">+ Caso solto</button>' : "",
-    `<div class="kpis">${kpi("Aguardando ciente", r.aguardando_ciente, "a transportadora ainda não confirmou", "k-bad")}${kpi("Em execução", r.em_execucao, "ciente dada")}${kpi("Vencidas", r.vencidas, "data passou e segue aberta", "k-bad")}${kpi("Cumpridas", r.cumpridas, "", "k-ok")}${kpi("Descumpridas", r.descumpridas, "indicador", "k-roxo")}</div>
-    <p class="cap" style="margin:6px 0">${coleta}</p>
-    <p class="cap" style="margin:0 0 10px">Portal da transportadora: <b class="mono">${esc(url)}</b> <button type="button" class="peq" id="ocCopia">Copiar</button></p>
-    ${tabs}${corpo}`);
+  c.innerHTML = sec("Ocorrências", "", pd ? '<button type="button" class="primary peq" id="ocNovo">+ Caso solto</button>' : "", `${cards}${tabs}${corpo}`);
+  c.querySelectorAll("[data-okpi]").forEach(b => b.onclick = () => { OC.v = "pend"; OC.status = b.dataset.okpi; rOcorrencias(c); });
   c.querySelectorAll("[data-ov2]").forEach(b => b.onclick = () => { OC.v = b.dataset.ov2; rOcorrencias(c); });
-  c.querySelectorAll("[data-ost]").forEach(b => b.onclick = () => { OC.status = b.dataset.ost; rOcorrencias(c); });
+  c.querySelectorAll("[data-odia]").forEach(b => b.onclick = () => { OC.dia = b.dataset.odia; rOcorrencias(c); });
+  const lp = $("#ocLimpa", c); if (lp) lp.onclick = e => { e.preventDefault(); OC.status = "todas"; rOcorrencias(c); };
+  const sel = c.querySelector('[data-odia][aria-selected="true"]'); if (sel) sel.scrollIntoView({ block: "nearest", inline: "center" });
   const tr = $("#ocTr", c); if (tr) tr.onchange = () => { OC.transp = tr.value; rOcorrencias(c); };
   const b = $("#ocB", c); if (b) { let tb = null; b.oninput = () => { clearTimeout(tb); tb = setTimeout(async () => { OC.busca = b.value; await rOcorrencias(c); const n = $("#ocB", c); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 300); }; }
-  $("#ocCopia", c).onclick = () => { try { navigator.clipboard.writeText(url); toast("Endereço copiado."); } catch (_) {} };
   if ($("#ocNovo", c)) $("#ocNovo", c).onclick = () => ocCasoSolto(d, () => rOcorrencias(c));
   c.querySelectorAll("[data-oc]").forEach(x => x.onclick = () => ocAbrir(x.dataset.oc, pd, () => rOcorrencias(c)));
   ordenaveis(c);
@@ -3233,7 +3248,7 @@ function ocCasoSolto(d, depois) {
   });
 }
 async function ocAbrir(id, pd, depois) {
-  const d = await api(`${API_OCO}/${encodeURIComponent(id)}`), o = d.ocorrencia, aberta = ["notificada", "ciente"].includes(o.status);
+  const d = await api(`${API_OCO}/${encodeURIComponent(id)}`), o = d.ocorrencia, aberta = ["notificada", "ciente", "validada"].includes(o.status);
   const lado = h => h.lado === "transp" ? "🏢" : "👑";
   abrirDlg(`<h3>${PVB(o.pedido)} · ${esc(o.tipo_nome)}</h3><p>${ocPill(o)}</p>
     <table class="msgs"><tr><td class="q">Cliente</td><td>${esc(o.cliente || "—")} ${o.codigo_cliente ? "· cód. " + esc(o.codigo_cliente) : ""} ${o.telefone ? "· " + esc(o.telefone) : ""}</td></tr>
@@ -3242,11 +3257,18 @@ async function ocAbrir(id, pd, depois) {
     <tr><td class="q">Combinado</td><td>${esc(o.combinado || "—")}</td></tr><tr><td class="q">Origem</td><td>${esc(OC_ORIG[o.origem] || o.origem)}</td></tr></table>
     <h3>Linha do tempo</h3><table class="msgs">${(o.historico || []).map(h => `<tr><td class="h">${horaBR(h.em)}</td><td class="q">${lado(h)} ${esc(h.por)}</td><td>${esc(h.acao)}${h.det ? " — " + esc(h.det) : ""}</td></tr>`).join("")}</table>
     ${d.anteriores.length ? `<h3>Ocorrências anteriores deste combinado</h3>${d.anteriores.map(a => `<p class="cap">${dataBR(a.criada_em)} · ${esc(a.tipo_nome)} · ${ocPill(a)}</p>`).join("")}` : ""}
-    <div class="acts">${pd ? '<button type="button" id="oNota">✉️ Recado à transportadora</button>' : ""}${pd && aberta ? '<button type="button" id="oDesc">❌ Descumprida</button><button type="button" class="primary" id="oCump">✅ Cumprida</button>' : ""}<button type="button" id="oFecha">Fechar</button></div>`, (el, fechar) => {
+    <div class="acts">${pd ? '<button type="button" id="oNota">✉️ Recado à transportadora</button>' : ""}${pd && !aberta ? '<button type="button" class="warn" id="oReab" title="Volta para a transportadora com nova data">🔁 Reabrir · descumprimento do descumprimento</button>' : ""}${pd && aberta ? '<button type="button" id="oDesc">❌ Descumprida</button><button type="button" class="primary" id="oCump">✅ Cumprida</button>' : ""}<button type="button" id="oFecha">Fechar</button></div>`, (el, fechar) => {
     $("#oFecha", el).onclick = fechar;
     const feito = async (u, b, msg) => { try { await post(u, b); fechar(); toast(msg); depois(); } catch (e) { toast(e.message, true); } };
     if ($("#oNota", el)) $("#oNota", el).onclick = async () => { const t = await pedirTexto("Recado à transportadora", "Fica na linha do tempo desta ocorrência; a transportadora vê no portal.", true); if (t) feito(`${API_OCO}/${id}/nota`, { texto: t }, "Recado enviado."); };
     if ($("#oCump", el)) $("#oCump", el).onclick = async () => { const t = await pedirTexto("Cumprida", "Como foi confirmado? (ex.: cliente confirmou no ticket, foto no app)", false); if (t !== null) feito(`${API_OCO}/${id}/fechar`, { resultado: "cumprida", nota: t }, "Fechada como cumprida."); };
+    if ($("#oReab", el)) $("#oReab", el).onclick = () => abrirDlg(`<h3>🔁 Reabrir para a transportadora</h3><p class="cap">Conta como <b>descumprimento do descumprimento</b>${o.status === "cumprida" ? " (esta deixa de contar como cumprida)" : ""} e abre um novo caso com a nova data — o processo começa de novo (aguardando a transportadora).</p>
+      <label class="f">Nova data<input type="date" id="rData" min="${HOJE}"></label><label class="f">O que aconteceu<textarea id="rTxt" maxlength="400"></textarea></label>
+      <div class="acts"><button type="button" id="rC">Cancelar</button><button type="button" class="primary" id="rO">Reabrir</button></div>`, (e2, f2) => {
+      $("#rC", e2).onclick = f2;
+      $("#rO", e2).onclick = async () => { if (!$("#rData", e2).value) return toast("Informe a nova data.", true);
+        try { await post(`${API_OCO}/${id}/reabrir`, { nova_data: $("#rData", e2).value, nota: $("#rTxt", e2).value }); f2(); fechar(); toast("Reaberta. A transportadora já vê o novo caso."); depois(); } catch (e) { toast(e.message, true); } };
+    });
     if ($("#oDesc", el)) $("#oDesc", el).onclick = () => abrirDlg(`<h3>❌ Descumprida</h3><p class="cap">Conta no indicador e já abre a reentrega ligada a esta (a transportadora não pode recusar).</p>
       <label class="f">Nova data de reentrega<input type="date" id="dData" min="${HOJE}"></label><label class="f">O que aconteceu<textarea id="dTxt" maxlength="400"></textarea></label>
       <div class="acts"><button type="button" id="dC">Cancelar</button><button type="button" class="primary" id="dO">Registrar</button></div>`, (e2, f2) => {
