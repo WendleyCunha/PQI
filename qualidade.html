@@ -2867,15 +2867,21 @@ const corPt = p => p.desfecho === "entregue" ? "#16A34A" : p.desfecho === "parci
 async function rotaRuasAV(de, para) {
   const k = [de[0].toFixed(3), de[1].toFixed(3), para[0].toFixed(4), para[1].toFixed(4)].join(",");
   AV.rotas = AV.rotas || {};
-  if (k in AV.rotas) return AV.rotas[k];
-  try {
-    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 8000);
-    const r = await fetch(`https://router.project-osrm.org/route/v1/driving/${de[1]},${de[0]};${para[1]},${para[0]}?overview=full&geometries=geojson`, { signal: ctl.signal });
-    clearTimeout(to);
-    const j = await r.json(), rt = j && j.code === "Ok" && j.routes && j.routes[0];
-    AV.rotas[k] = rt ? { pts: rt.geometry.coordinates.map(c => [c[1], c[0]]), km: rt.distance / 1000, min: Math.round(rt.duration / 60) } : null;
-  } catch (_) { AV.rotas[k] = null; }
-  return AV.rotas[k];
+  const v = AV.rotas[k];
+  // [v8.31] falha NÃO fica guardada para sempre (tenta de novo em 30 s); pedido igual em andamento é reaproveitado
+  if (v && (v.pts || v.then || Date.now() - v.falhou < 30000)) return v.then ? v : (v.pts ? v : null);
+  const prom = (async () => {
+    try {
+      const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 12000);
+      const r = await fetch(`https://router.project-osrm.org/route/v1/driving/${de[1]},${de[0]};${para[1]},${para[0]}?overview=full&geometries=geojson`, { signal: ctl.signal });
+      clearTimeout(to);
+      const j = await r.json(), rt = j && j.code === "Ok" && j.routes && j.routes[0];
+      AV.rotas[k] = rt ? { pts: rt.geometry.coordinates.map(c => [c[1], c[0]]), km: rt.distance / 1000, min: Math.round(rt.duration / 60) } : { falhou: Date.now() };
+    } catch (_) { AV.rotas[k] = { falhou: Date.now() }; }
+    return AV.rotas[k].pts ? AV.rotas[k] : null;
+  })();
+  AV.rotas[k] = prom;
+  return prom;
 }
 // [v8.29] motorista = SETA de navegação, girada para onde ele está indo (rumo do GPS), com a placa embaixo
 function setaRK(g, cor = "#4F46E5") {
@@ -2897,9 +2903,20 @@ async function mapaFocoRK(g) {
   if (pts.length) AV.mapa.fitBounds(pts, { padding: [40, 40], maxZoom: 15, animate: false });
   setTimeout(() => AV.mapa && AV.mapa.invalidateSize(), 50);
   if (AV.sel.cli && cam && pts.length > 1) {   // só um cliente: caminho pelas ruas até ele
+    const seq = AV.focoSeq = (AV.focoSeq || 0) + 1, chave = `${g.numero}|${AV.sel.cli}`, camadas = AV.camadas;
+    AV.ultRota = AV.ultRota || {};
+    // enquanto calcula (ou se o serviço de rotas falhar) fica o último caminho bom deste cliente — a linha não some
+    const desenhar = (rt, velho) => { if (seq !== AV.focoSeq || !AV.sel || !AV.sel.cli || AV.camadas !== camadas) return;
+      if (AV.linhaRota) camadas.removeLayer(AV.linhaRota);
+      AV.linhaRota = rt ? L.polyline([cam, ...rt.pts, pts[0]], { color: "#2563EB", weight: 5, opacity: velho ? .55 : .85 }).addTo(camadas)
+        : L.polyline([cam, pts[0]], { color: "#2563EB", weight: 3, opacity: .6, dashArray: "6 8" }).addTo(camadas);
+      if (info) info.textContent = rt ? `pelas ruas: ${rt.km.toFixed(1).replace(".", ",")} km · cerca de ${rt.min} min${velho ? " (atualizando…)" : ""}`
+        : "caminho pelas ruas indisponível agora — tracejado só de referência, tenta de novo sozinho";
+    };
+    if (AV.ultRota[chave]) desenhar(AV.ultRota[chave], true);
     const rt = await rotaRuasAV(cam, pts[0]);
-    if (rt && AV.sel && AV.sel.cli) { L.polyline(rt.pts, { color: "#2563EB", weight: 5, opacity: .85 }).addTo(AV.camadas);
-      if (info) info.textContent = `pelas ruas: ${rt.km.toFixed(1).replace(".", ",")} km · cerca de ${rt.min} min`; }
+    if (rt) AV.ultRota[chave] = rt;
+    desenhar(rt || AV.ultRota[chave] || null, !rt && !!AV.ultRota[chave]);
   }
 }
 async function mapaAoVivo(d) {
