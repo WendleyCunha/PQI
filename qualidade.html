@@ -3385,6 +3385,7 @@ function rLinks(c, tabs) {
       <p class="cap">É <b>um link por cliente</b>, gerado sozinho para cada pedido da carga: <code>${esc(o)}/entrega/&lt;código&gt;</code>. O cliente acompanha o caminhão, vê a palavra-chave e fala com a King pelo chat.
       Para mandar: <b>Ao vivo › carga › cliente › 🔗 Copiar / WhatsApp</b>. Não existe um link geral do cliente.</p></div></div></div>`);
   c.querySelectorAll("[data-copia]").forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copia); toast("Link copiado."); } catch (_) { prompt("Copie o link:", b.dataset.copia); } });
+  c.querySelectorAll("[data-v]").forEach(b => b.onclick = () => { VIS.mot = b.dataset.v; rMotoristas(c); });   // [v8.24] sair de Links para as outras abas
 }
 async function rRaspagem(c, tabs) {
   const d = await api(`${API_RUA}/raspagem`), ed = d.pode_editar, C = d.concierge, Sr = d.simpliroute;
