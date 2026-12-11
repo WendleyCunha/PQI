@@ -152,6 +152,20 @@ def login_pessoa(x) -> str:
     return x if re.fullmatch(r"[a-z0-9._@+-]{3,80}", x) else ""
 
 
+def transps_pessoa(p: dict) -> list:
+    """[v8.27] Transportadoras de um acesso (uma ou mais)."""
+    us = cfg()["usuarios"]
+    lst = [t for t in (p.get("transportadoras") or [p.get("transportadora")]) if t in us]
+    return list(dict.fromkeys(lst))
+
+
+def quem_transp(s: dict, transp: str = "") -> str:
+    """Nome que vai na linha do tempo: a pessoa + a transportadora DAQUELE caso."""
+    if s.get("pessoa"):
+        return f"{s['pessoa_nome']} ({nome_transp(transp or s['usuario'])})"
+    return s["nome"]
+
+
 def cfg_salvar() -> None:
     _fs_set(qld.COL_CAD, DOC_TRANSP, cfg())
 
@@ -483,10 +497,12 @@ def rota_fechar(oid: str, payload: Fechar, request: Request):
 class PessoaIn(BaseModel):
     nome: str
     login: str
-    transportadora: str
+    transportadora: Optional[str] = ""
+    transportadoras: Optional[list] = None   # [v8.27] uma ou mais
 
 
 class PessoaAlt(BaseModel):
+    transportadoras: Optional[list] = None
     ativo: Optional[bool] = None
     resetar: Optional[bool] = False
     nome: Optional[str] = None
@@ -496,8 +512,8 @@ def _acessos() -> dict:
     us = cfg()["usuarios"]
     return {"transportadoras": [{"id": k, "nome": v.get("nome") or k.upper(), "ativo": v.get("ativo") is not False, "ultimo_acesso": v.get("ultimo_acesso") or ""}
                                 for k, v in sorted(us.items())],
-            "pessoas": sorted(({"login": k, "nome": v.get("nome") or k, "transportadora": v.get("transportadora"),
-                                "transportadora_nome": nome_transp(v.get("transportadora")), "ativo": v.get("ativo") is not False,
+            "pessoas": sorted(({"login": k, "nome": v.get("nome") or k, "transportadoras": transps_pessoa(v),
+                                "transportadora_nome": " · ".join(nome_transp(t) for t in transps_pessoa(v)), "ativo": v.get("ativo") is not False,
                                 "trocar": bool(v.get("trocar")), "ultimo_acesso": v.get("ultimo_acesso") or "", "por": v.get("por") or "", "em": v.get("em") or ""}
                                for k, v in pessoas().items()), key=lambda x: (x["transportadora_nome"], x["nome"])),
             "senha_inicial": SENHA_INICIAL, "portal_url": "/transportadora/"}
@@ -521,11 +537,12 @@ def rota_acesso_novo(payload: PessoaIn, request: Request):
         raise HTTPException(400, "Login inválido: use o e-mail ou um usuário sem espaço (mín. 3 letras).")
     q = qld.quem(request)
     with TRAVA:
-        if payload.transportadora not in cfg()["usuarios"]:
-            raise HTTPException(400, "Escolha a transportadora.")
+        ts = [t for t in dict.fromkeys(payload.transportadoras or [payload.transportadora]) if t in cfg()["usuarios"]]
+        if not ts:
+            raise HTTPException(400, "Marque pelo menos uma transportadora.")
         if lp in pessoas() or lp in cfg()["usuarios"]:
             raise HTTPException(409, "Este login já existe.")
-        pessoas()[lp] = {"nome": nome, "transportadora": payload.transportadora, "hash": seg.gerar_hash(SENHA_INICIAL), "trocar": True,
+        pessoas()[lp] = {"nome": nome, "transportadora": ts[0], "transportadoras": ts, "hash": seg.gerar_hash(SENHA_INICIAL), "trocar": True,
                          "versao": 1, "ativo": True, "em": agora(), "por": q["por"]}
         cfg_salvar()
         return {"ok": True, **_acessos()}
@@ -541,6 +558,11 @@ def rota_acesso_alt(login: str, payload: PessoaAlt, request: Request):
             raise HTTPException(404, "Acesso não encontrado.")
         if payload.nome is not None and str(payload.nome).strip():
             p["nome"] = str(payload.nome).strip()[:80]
+        if payload.transportadoras is not None:
+            ts = [t for t in dict.fromkeys(payload.transportadoras) if t in cfg()["usuarios"]]
+            if not ts:
+                raise HTTPException(400, "Marque pelo menos uma transportadora.")
+            p.update(transportadora=ts[0], transportadoras=ts)
         if payload.ativo is not None:
             p["ativo"] = bool(payload.ativo)
             p["versao"] = int(p.get("versao", 1)) + 1   # desligar derruba a sessão aberta
@@ -692,6 +714,7 @@ class NovaSenha(BaseModel):
 
 
 class Sinalizar(BaseModel):
+    transportadora: Optional[str] = ""   # [v8.27] acesso com mais de uma transportadora escolhe
     tipo: str                     # descumprimento | baixa_errada | info_cliente | outro
     pedido: str
     carga: Optional[str] = ""
@@ -718,13 +741,14 @@ def sessao(request: Request, exige_senha_trocada: bool = True) -> dict:
     mp = re.fullmatch(r"tpes:(.+)", str(d.get("e") or ""))
     if mp:   # [v8.26] acesso de uma PESSOA da transportadora: a resposta sai com o nome dela
         p = pessoas().get(mp.group(1))
-        t = cfg()["usuarios"].get((p or {}).get("transportadora") or "")
-        if not p or not t or p.get("ativo") is False or int(p.get("versao", 1)) != int(d.get("v", -1)):
+        ts = transps_pessoa(p or {})
+        if not p or not ts or p.get("ativo") is False or int(p.get("versao", 1)) != int(d.get("v", -1)):
             raise HTTPException(401, "A senha mudou ou o acesso foi desligado. Entre de novo.")
         if exige_senha_trocada and p.get("trocar"):
             raise HTTPException(403, "Troque a senha inicial antes de continuar.")
-        tn = t.get("nome") or p["transportadora"].upper()
-        return {"usuario": p["transportadora"], "nome": f"{p.get('nome') or mp.group(1)} ({tn})", "reg": p, "pessoa": mp.group(1)}
+        pn = p.get("nome") or mp.group(1)
+        return {"usuario": ts[0], "transps": ts, "nome": f"{pn} ({' · '.join(nome_transp(t) for t in ts)})", "reg": p,
+                "pessoa": mp.group(1), "pessoa_nome": pn}
     m = re.fullmatch(r"transp:([a-z0-9_]{2,30})", str(d.get("e") or ""))
     if not m:
         raise HTTPException(401, "Entre de novo com o usuário e a senha.")
@@ -733,12 +757,12 @@ def sessao(request: Request, exige_senha_trocada: bool = True) -> dict:
         raise HTTPException(401, "A senha mudou. Entre de novo.")
     if exige_senha_trocada and u.get("trocar"):
         raise HTTPException(403, "Troque a senha inicial antes de continuar.")
-    return {"usuario": m.group(1), "nome": u.get("nome") or m.group(1).upper(), "reg": u}
+    return {"usuario": m.group(1), "transps": [m.group(1)], "nome": u.get("nome") or m.group(1).upper(), "reg": u}
 
 
 def _da_transp(oid: str, s: dict) -> dict:
     o = _achar(oid)
-    if o.get("transportadora") != s["usuario"]:
+    if o.get("transportadora") not in s["transps"]:
         raise HTTPException(404, "Ocorrência não encontrada.")
     return o
 
@@ -753,14 +777,14 @@ def rota_login(payload: Login):
         if seg.bloqueado_ate(chave):
             raise HTTPException(429, "Muitas tentativas erradas. Espere alguns minutos.")
         with TRAVA:
-            if p.get("ativo") is False or p.get("transportadora") not in cfg()["usuarios"] or not seg.conferir_senha(payload.senha, p.get("hash")):
+            if p.get("ativo") is False or not transps_pessoa(p) or not seg.conferir_senha(payload.senha, p.get("hash")):
                 seg.registrar_falha(chave, "email")
                 raise HTTPException(401, "Usuário ou senha não conferem.")
             seg.limpar_falhas(chave)
             p["ultimo_acesso"] = agora()
             cfg_salvar()
-            r = JSONResponse({"usuario": p["transportadora"], "nome": p.get("nome"), "trocar_senha": bool(p.get("trocar"))})
-            _gravar_cookie(r, p["transportadora"], int(p.get("versao", 1)), lp)
+            r = JSONResponse({"usuario": transps_pessoa(p)[0], "nome": p.get("nome"), "trocar_senha": bool(p.get("trocar"))})
+            _gravar_cookie(r, transps_pessoa(p)[0], int(p.get("versao", 1)), lp)
             return r
     usuario = sem(payload.usuario).lower().replace(" ", "")
     chave = f"transp:{usuario}"
@@ -804,7 +828,8 @@ def rota_me(request: Request):
         s = sessao(request, exige_senha_trocada=False)
     except HTTPException:
         return {"logado": False}
-    return {"logado": True, "usuario": s["usuario"], "nome": s["nome"], "trocar_senha": bool(s["reg"].get("trocar"))}
+    return {"logado": True, "usuario": s["usuario"], "nome": s["nome"], "trocar_senha": bool(s["reg"].get("trocar")),
+            "transportadoras": [{"id": t, "nome": nome_transp(t)} for t in s["transps"]]}
 
 
 @portal_api.post("/sair")
@@ -818,10 +843,11 @@ def rota_sair():
 def rota_portal_listar(request: Request, status: str = "abertas", busca: str = ""):
     s = sessao(request)
     with TRAVA:
-        minhas = [o for o in ocs().values() if o.get("transportadora") == s["usuario"]]
+        minhas = [o for o in ocs().values() if o.get("transportadora") in s["transps"]]
         r = resumo(minhas)
         r.pop("ranking", None)
         return {"nome": s["nome"], "ocorrencias": [publica(o) for o in filtrar(minhas, status, "", busca)][:300], "resumo": r,
+                "transportadoras": [{"id": t, "nome": nome_transp(t)} for t in s["transps"]],
                 "tipos": {k: v for k, v in TIPOS.items() if k in ("descumprimento", "baixa_errada", "info_cliente", "outro")}}
 
 
@@ -833,7 +859,7 @@ def _entregas_da_transp(s: dict) -> list:
     desde = rsp.dia_util_anterior(hoje())
     out = []
     for c in mtr.rk_todas():
-        if c.get("avulsa") or transp_de(c.get("transportadora")) != s["usuario"] or (c.get("data_iso") or "") < desde:
+        if c.get("avulsa") or transp_de(c.get("transportadora")) not in s["transps"] or (c.get("data_iso") or "") < desde:
             continue
         r = c.get("rua") or {}
         evs = r.get("pedidos") or {}
@@ -846,7 +872,8 @@ def _entregas_da_transp(s: dict) -> list:
                     ev.update(desfecho=v["desfecho"], motivo=v["motivo"], em=v["em"])
             peds.append({"seq": p.get("seq"), "pv": p.get("pv"), "nf": p.get("nf"), "nome": p.get("nome"), "bairro": p.get("bairro"),
                          "cidade": p.get("cidade"), "desfecho": ev.get("desfecho") or "", "motivo": ev.get("motivo") or "", "em": ev.get("em") or ""})
-        out.append({"numero": c["numero"], "data_iso": c.get("data_iso"), "data_entrega": c.get("data_entrega") or rsp.dia_util_seguinte(c.get("data_iso") or hoje()),
+        tk = transp_de(c.get("transportadora"))
+        out.append({"numero": c["numero"], "transportadora": tk, "transportadora_nome": nome_transp(tk), "data_iso": c.get("data_iso"), "data_entrega": c.get("data_entrega") or rsp.dia_util_seguinte(c.get("data_iso") or hoje()),
                     "placa": c.get("placa") or "", "motorista": mtr.nome_motorista(c),
                     "conc": c.get("conc") or {}, "saida": (r.get("saida") or {}).get("em") or "", "chegada": (r.get("chegada") or {}).get("em") or "",
                     "placa_conferir": bool(c.get("placa_conferir")), "pedidos": peds})
@@ -858,7 +885,7 @@ def rota_portal_entregas(request: Request):
     import motorista as mtr
     s = sessao(request)
     with mtr.TRAVA:   # mesma trava das cargas do RouterKing (não a das ocorrências)
-        return {"nome": s["nome"], "hoje": hoje(), "cargas": _entregas_da_transp(s)}
+        return {"nome": s["nome"], "hoje": hoje(), "cargas": _entregas_da_transp(s), "varias": len(s["transps"]) > 1}
 
 
 class PlacaTransp(BaseModel):
@@ -874,10 +901,11 @@ def rota_portal_placa(numero: str, payload: PlacaTransp, request: Request):
     if not str(payload.motorista or "").strip():
         raise HTTPException(400, "Informe o nome do motorista.")
     c = mtr.rk_carga(numero)
-    if transp_de(c.get("transportadora")) != s["usuario"]:
+    tk = transp_de(c.get("transportadora"))
+    if tk not in s["transps"]:
         raise HTTPException(404, "Carga não encontrada.")
     return mtr.trocar_placa_rk(numero, payload.placa, payload.motorista, payload.motivo or "",
-                               {"por": f"{s['nome']} (transportadora)", "email": f"transp:{s['usuario']}"}, conferir_nova=True)
+                               {"por": f"{quem_transp(s, tk)} (transportadora)", "email": f"transp:{s.get('pessoa') or tk}"}, conferir_nova=True)
 
 
 @portal_api.get("/placas")
@@ -886,7 +914,7 @@ def rota_portal_placas(request: Request):
     import motorista as mtr
     s = sessao(request)
     with mtr.TRAVA:
-        out = [{"placa": pl, "motorista": v.get("motorista") or "", "minha": transp_de(v.get("transportadora")) == s["usuario"]}
+        out = [{"placa": pl, "motorista": v.get("motorista") or "", "minha": transp_de(v.get("transportadora")) in s["transps"]}
                for pl, v in mtr.placas_conhecidas().items() if len(pl) >= 5]
     return {"placas": sorted(out, key=lambda x: (not x["minha"], x["placa"]))}
 
@@ -898,8 +926,9 @@ def rota_ciente(oid: str, request: Request):
         o = _da_transp(oid, s)
         if o["status"] != "notificada":
             raise HTTPException(409, "Esta ocorrência não está aguardando ciente.")
-        o.update(status="ciente", ciente_em=agora(), ciente_por=s["nome"])
-        hist(o, "transp", s["nome"], "Ciente — vamos executar")
+        q = quem_transp(s, o.get("transportadora"))
+        o.update(status="ciente", ciente_em=agora(), ciente_por=q)
+        hist(o, "transp", q, "Ciente — vamos executar")
         gravar(o)
         return {"ok": True, "ocorrencia": publica(o)}
 
@@ -916,10 +945,11 @@ def rota_entregue(oid: str, payload: Entregue, request: Request):
         o = _da_transp(oid, s)
         if o["status"] not in ("notificada", "ciente"):
             raise HTTPException(409, "Esta ocorrência não está em aberto para validar.")
+        q = quem_transp(s, o.get("transportadora"))
         if not o.get("ciente_em"):
-            o.update(ciente_em=agora(), ciente_por=s["nome"])
-        o.update(status="validada", validada_em=agora(), validada_por=s["nome"])
-        hist(o, "transp", s["nome"], "Entregue — validado pela transportadora", payload.nota or "")
+            o.update(ciente_em=agora(), ciente_por=q)
+        o.update(status="validada", validada_em=agora(), validada_por=q)
+        hist(o, "transp", q, "Entregue — validado pela transportadora", payload.nota or "")
         gravar(o)
         return {"ok": True, "ocorrencia": publica(o)}
 
@@ -939,7 +969,7 @@ def rota_troca(oid: str, payload: Troca, request: Request):
             o["motorista"] = mot
         if pl:
             o["placa"] = pl
-        hist(o, "transp", s["nome"], "Trocou motorista/placa", f"{antes} → {o.get('motorista') or '—'} / {o.get('placa') or '—'}"
+        hist(o, "transp", quem_transp(s, o.get("transportadora")), "Trocou motorista/placa", f"{antes} → {o.get('motorista') or '—'} / {o.get('placa') or '—'}"
              + (f" · {payload.nota}" if payload.nota else ""))
         gravar(o)
         return {"ok": True, "ocorrencia": publica(o)}
@@ -953,7 +983,7 @@ def rota_nota_transp(oid: str, payload: Nota, request: Request):
         raise HTTPException(400, "Escreva o recado.")
     with TRAVA:
         o = _da_transp(oid, s)
-        hist(o, "transp", s["nome"], "Recado da transportadora", texto)
+        hist(o, "transp", quem_transp(s, o.get("transportadora")), "Recado da transportadora", texto)
         gravar(o)
         return {"ok": True, "ocorrencia": publica(o)}
 
@@ -969,10 +999,14 @@ def rota_sinalizar(payload: Sinalizar, request: Request):
     nd = data_ok(payload.nova_data)
     if payload.tipo in ("descumprimento", "baixa_errada") and not nd:
         raise HTTPException(400, "Sugira a nova data de reentrega.")
+    tk = payload.transportadora or (s["transps"][0] if len(s["transps"]) == 1 else "")
+    if tk not in s["transps"]:
+        raise HTTPException(400, "Escolha de qual transportadora é esta ocorrência.")
     with TRAVA:
-        o = nova({**payload.model_dump(), "origem": "transportadora", "transportadora": s["usuario"], "data_combinada": nd,
-                  "combinado": payload.nota or ""}, "transp", s["nome"])
-        o.update(status="ciente", ciente_em=agora(), ciente_por=s["nome"])   # quem sinalizou já está ciente
+        q = quem_transp(s, tk)
+        o = nova({**payload.model_dump(), "origem": "transportadora", "transportadora": tk, "data_combinada": nd,
+                  "combinado": payload.nota or ""}, "transp", q)
+        o.update(status="ciente", ciente_em=agora(), ciente_por=q)   # quem sinalizou já está ciente
         gravar(o)
         return {"ok": True, "ocorrencia": publica(o)}
 

@@ -256,6 +256,28 @@ def teste():
     ok(an.get("/api/transportadora/me").json()["logado"], "o acesso da pessoa continua")
     pq.put("/api/routerking/ocorrencias/acessos/transportadora-geral/kyodai", json={"ativo": True})
 
+    print("Acesso com mais de uma transportadora [v8.27]")
+    USUARIO["abas"] = {"ocorrencias": 3}
+    ok(pq.post("/api/routerking/ocorrencias/acessos/transportadora", json={"nome": "Bia", "login": "bia", "transportadoras": []}).status_code == 400, "sem transportadora marcada recusa")
+    r = pq.post("/api/routerking/ocorrencias/acessos/transportadora", json={"nome": "Bia Lima", "login": "bia", "transportadoras": ["kyodai", "itiban"]})
+    ok(r.status_code == 200 and next(x for x in r.json()["pessoas"] if x["login"] == "bia")["transportadoras"] == ["kyodai", "itiban"], "acesso com duas transportadoras")
+    bi = TestClient(app)
+    bi.post("/api/transportadora/login", json={"usuario": "bia", "senha": O.SENHA_INICIAL})
+    bi.post("/api/transportadora/senha", json={"nova": "bia12345", "repetir": "bia12345"})
+    d = bi.get("/api/transportadora/ocorrencias?status=todas").json()
+    tot = {t: sum(o.get("transportadora") == t for o in O.ocs().values()) for t in ("kyodai", "itiban")}
+    ok({o["transportadora"] for o in d["ocorrencias"]} == {"kyodai", "itiban"} and len(d["ocorrencias"]) == tot["kyodai"] + tot["itiban"], "vê as duas num painel só")
+    ok(len(d["transportadoras"]) == 2 and d["resumo"]["governanca"]["total"] == tot["kyodai"] + tot["itiban"], "números somam as duas")
+    oi = next(o["id"] for o in d["ocorrencias"] if o["transportadora"] == "itiban" and o["status"] == "notificada")
+    ok(bi.post(f"/api/transportadora/ocorrencias/{oi}/ciente").json()["ocorrencia"]["ciente_por"] == "Bia Lima (ITIBAN)", "o nome sai com a transportadora do caso")
+    ok(bi.post("/api/transportadora/ocorrencias", json={"tipo": "outro", "pedido": "1"}).status_code == 400, "sinalizar com duas pede a transportadora")
+    r = bi.post("/api/transportadora/ocorrencias", json={"tipo": "outro", "pedido": "1", "transportadora": "itiban"})
+    ok(r.status_code == 200 and r.json()["ocorrencia"]["transportadora"] == "itiban", "sinalizou para a transportadora escolhida")
+    pq.put("/api/routerking/ocorrencias/acessos/transportadora/bia", json={"transportadoras": ["itiban"]})
+    ok({o["transportadora"] for o in bi.get("/api/transportadora/ocorrencias?status=todas").json()["ocorrencias"]} == {"itiban"}, "tirou a KYODAI: não vê mais")
+    ok(bi.post(f"/api/transportadora/ocorrencias/{novo}/nota", json={"texto": "x"}).status_code == 404, "não mexe na que saiu do acesso")
+    USUARIO["abas"] = {"ocorrencias": 2}
+
     print("Registro no Concierge [v8.26]")
     import raspagem as RSP
     enviados = []
