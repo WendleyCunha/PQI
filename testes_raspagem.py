@@ -216,7 +216,11 @@ def teste():
     print("Nota interna no Concierge [v8.26]")
     ABERTO = """<div id="ks-card-conversa">oi</div><div id="ks-card-responder"><form method="post" action="/operacao/caixa/304343/responder" id="ks-form-resp">
       <input type="hidden" name="_token" value="TOK1"><input type="radio" name="publica" value="1" checked><input type="radio" name="publica" value="0">
-      <textarea name="texto"></textarea></form></div>"""
+      <textarea name="texto"></textarea></form></div>
+      <form method="post" action="/operacao/caixa/304343/concluir" id="ks-tab-form"><input type="hidden" name="_token" value="TOK3">
+      <select name="problema" id="ks-tab-motivo" disabled><option value="Logística" selected>Logística</option></select>
+      <span class="muted"> · atual: Apurar</span><select name="etapa"><option value="">— sem etapa —</option></select>
+      <input type="text" name="sem_resposta_motivo" value=""><button id="ks-btn-concluir">Concluir</button></form>"""
     FECHADO = """<div id="ks-card-conversa">x</div><form method="post" action="https://portal.kingstarcolchoes.com.br/operacao/caixa/304343/reabrir"><input type="hidden" name="_token" value="TOK2"><button>Reabrir</button></form>"""
     class Op:
         def __init__(self, fechado):
@@ -226,6 +230,8 @@ def teste():
                 self.posts.append((url, R.urllib.parse.parse_qs(data.decode())))
                 if url.endswith("/reabrir"):
                     self.fechado = False
+                elif url.endswith("/concluir"):
+                    self.fechado = True
                 else:
                     self.nota = R.urllib.parse.parse_qs(data.decode())["texto"][0]
             h = (FECHADO if self.fechado else ABERTO).replace("oi</div>", "oi " + self.nota + "</div>")
@@ -244,7 +250,10 @@ def teste():
     except R.TicketEncerrado:
         ok(not op.posts, "ticket encerrado: não mexe sem confirmação")
     r = R.nota_concierge("304343", "nota depois de reabrir", reabrir=True, op=op)
-    ok([p[0].rsplit("/", 1)[1] for p in op.posts] == ["reabrir", "responder"] and r["reaberto"], "com confirmação: Reabrir do Concierge e depois a nota")
+    ok([p[0].rsplit("/", 1)[1] for p in op.posts] == ["reabrir", "responder", "concluir"] and r["reaberto"], "com confirmação: Reabrir, a nota e Concluir de novo")
+    ok(r["reconcluido"] and not r["aviso"], "voltou para concluído")
+    dc = op.posts[2][1]
+    ok(dc["etapa"] == ["Apurar"] and "sem_resposta_motivo" in dc and "problema" not in dc, "conclui mantendo a etapa atual e a tabulação")
 
 
 if __name__ == "__main__":
