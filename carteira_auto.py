@@ -575,10 +575,14 @@ def rodar(executar: bool = True, por: str = "Rodada diária", limite: Optional[i
 
 def _laco() -> None:
     """Uma vez por dia, no horário de Configurar. Se o PQI estava dormindo na hora, roda quando acordar (no mesmo dia)."""
-    time.sleep(90)
+    time.sleep(600)
     while True:
         try:
             ca = cfg_auto()
+            if not ca.get("ultima_dia"):   # 1ª vez no ar: não roda sozinho hoje — começa amanhã (hoje: Prévia / Rodar agora em Configurar)
+                CTX["cfg_gravar"]({"ultima_dia": hoje()})
+                time.sleep(300)
+                continue
             agora = datetime.now(TZ)
             hh, mm = (ca.get("hora") or "08:00").split(":")[:2]
             if (ca.get("ligado") and agora.weekday() < 6 and ca.get("ultima_dia") != hoje()
