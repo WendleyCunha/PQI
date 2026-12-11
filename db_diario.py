@@ -529,9 +529,23 @@ def mapa_salvar(processo_id: str, dados: dict, versao_esperada: Optional[int], u
             return "conflito", _mapa_publico(processo_id, atual)
         novo = {"dados": dados, "versao": versao_atual + 1, "atualizado_por": usuario, "atualizado_em": _now_iso()}
         t.update(ref, novo)
+        # [v8.35] guarda a versão ANTERIOR do processo (dá para recuperar um ajuste que foi perdido)
+        t.set(get_db().collection(COLECAO_MAPA_VERSOES).document(f"{processo_id}__{versao_atual:05d}"),
+              {"processo_id": processo_id, "versao": versao_atual, "dados": atual.get("dados") or {},
+               "atualizado_por": atual.get("atualizado_por"), "atualizado_em": atual.get("atualizado_em"), "substituida_por": usuario,
+               "substituida_em": novo["atualizado_em"]})
         return "ok", _mapa_publico(processo_id, {**atual, **novo})
 
     return _tx(transacao)
+
+
+COLECAO_MAPA_VERSOES = "mapa_processos_versoes"
+
+
+def mapa_versoes(processo_id: str, limite: int = 40) -> list[dict]:
+    lst = [d.to_dict() or {} for d in get_db().collection(COLECAO_MAPA_VERSOES).where("processo_id", "==", processo_id).stream(timeout=TIMEOUT_FS)]
+    lst.sort(key=lambda x: int(x.get("versao") or 0), reverse=True)
+    return lst[:limite]
 
 
 def mapa_excluidos() -> list[dict]:

@@ -33,13 +33,20 @@ import unicodedata
 import uuid
 from typing import Callable, List, Optional
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 import agente as A
 import fluxo_auto as F
 
-router = APIRouter(prefix="/api/fluxo", tags=["fluxo-interno"])
+def _fresco(request: Request):
+    """[v8.35] Toda GRAVAÇÃO lê o processo/atividade direto do banco (nunca a cópia de 90 s da memória):
+    a cópia velha gravava por cima do que foi feito no fluxograma (que grava por /api/mapa) — os ajustes "sumiam"."""
+    if request.method != "GET":
+        _CACHE.clear()
+
+
+router = APIRouter(prefix="/api/fluxo", tags=["fluxo-interno"], dependencies=[Depends(_fresco)])
 H: dict = {}
 COL_REU = "fluxo_reunioes"
 COL_VAL = "fluxo_validacoes"
@@ -204,7 +211,12 @@ def _pessoas_de(item: dict) -> List[str]:
 
 
 def _salvar_proc(reg: dict, d: dict, quem: str) -> dict:
-    res, novo = H["salvar"](reg["id"], d, None, quem)
+    # [v8.35] grava conferindo a versão: se o processo mudou desde a leitura, NÃO grava por cima (avisa para recarregar)
+    res, novo = H["salvar"](reg["id"], d, reg.get("versao"), quem)
+    if res == "conflito":
+        esquecer()
+        raise HTTPException(status_code=409, detail="Este processo foi alterado em outra tela (fluxograma ou outra pessoa) enquanto você editava. "
+                                                    "Recarregue a página e faça o ajuste de novo — nada foi gravado por cima.")
     if res != "ok":
         raise HTTPException(status_code=409, detail="Não consegui gravar o processo agora. Tente de novo.")
     A.sincronizar_processo(novo or {**reg, "dados": d}, quem)

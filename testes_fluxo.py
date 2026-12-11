@@ -45,6 +45,8 @@ def ok(cond, txt):
 def salvar(pid, dados, versao, usuario):
     for i, r in enumerate(PROCS):
         if r["id"] == pid:
+            if versao is not None and versao != r["versao"]:
+                return "conflito", r
             PROCS[i] = {**r, "dados": json.loads(json.dumps(dados)), "versao": r["versao"] + 1}
             return "ok", PROCS[i]
     return "nao_existe", None
@@ -122,6 +124,15 @@ def teste_processos(t):
     fi2 = t.get(f"/api/fluxo/processos/{p['id']}").json()
     ok("pelo WhatsApp" in fi2["texto"] and fi2["texto_de"] == "passos", "o texto do processo sai dos passos (o fluxograma gera o processo)")
     ok(t.put(f"/api/fluxo/processos/{p['id']}/passos/nao-existe", json={"descricao": "x"}).status_code == 404, "passo que não existe: 404")
+    # [v8.35] o fluxograma grava por /api/mapa (fora daqui): a próxima gravação do Fluxo interno NÃO pode voltar a cópia velha
+    t.get("/api/fluxo/base")   # deixa a cópia na memória
+    i = next(k for k, r in enumerate(PROCS) if r["id"] == p["id"])
+    d = json.loads(json.dumps(PROCS[i]["dados"])); d["marca_fluxograma"] = "ajuste feito no fluxograma"
+    PROCS[i] = {**PROCS[i], "dados": d, "versao": PROCS[i]["versao"] + 1}
+    r = t.put(f"/api/fluxo/processos/{p['id']}", json={"objetivo": "teste do fluxograma"})
+    reg = next(r2 for r2 in PROCS if r2["id"] == p["id"])
+    ok(r.status_code == 200 and reg["dados"].get("marca_fluxograma") == "ajuste feito no fluxograma" and reg["dados"].get("objetivo") == "teste do fluxograma",
+       "ajuste do fluxograma não some quando outra parte do processo é gravada")
     # corrigir o texto → refaz
     r = t.put(f"/api/fluxo/processos/{p['id']}/texto", json={"texto": TEXTO.replace("5. Trocar", "5. Registrar o motivo da troca (CX)\n6. Trocar"), "motivo": "teste"})
     ok(r.status_code == 200 and r.json()["passos"] == 6 and r.json()["it"]["versao"] == "2", "corrigiu o texto → 6 passos, IT rev. 2")

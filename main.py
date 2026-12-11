@@ -3689,6 +3689,7 @@ async def _agente_fonte_mudou(request: Request, call_next):
     resp = await call_next(request)
     if request.method in ("POST", "PUT", "PATCH", "DELETE") and request.url.path.startswith(_FONTES_DO_AGENTE) and resp.status_code < 400:
         agt.esquecer_cache()
+        flx.esquecer()   # [v8.35] o Fluxo interno também esquece a cópia na memória (o fluxograma grava por /api/mapa)
     return resp
 
 # [v7.2] MELHORIA CONTÍNUA — rotas em melhoria.py (lê o Fluxo interno; grava em coleções próprias)
