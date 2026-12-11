@@ -258,7 +258,7 @@ tr.linha-abas td{background:color-mix(in srgb,var(--amber-soft) 35%,var(--sheet)
 <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="dwTit">
   <div class="dw-cab"><h3 id="dwTit">Usuário</h3><div class="cap" id="dwSub" style="margin:4px 0 0"></div></div>
   <div class="dw-corpo" id="dwCorpo"></div>
-  <div class="dw-rod"><button type="button" class="btn primary" id="dwSalvar">Salvar</button><button type="button" class="btn" id="dwCancelar">Cancelar</button><span class="msg" id="dwMsg"></span></div>
+  <div class="dw-rod"><button type="button" class="btn primary" id="dwSalvar">Salvar</button><button type="button" class="btn" id="dwCancelar">Cancelar</button><span class="msg" id="dwMsg"></span><button type="button" class="btn" id="dwExcluir" style="margin-left:auto;color:var(--bad,#B83232);border-color:currentColor" hidden>🗑 Excluir usuário</button></div>
 </aside>
 
 <script>
@@ -362,6 +362,7 @@ function renderUsuarios(c){
 let dw=null;
 function abrirUsuario(u){
   const novo=!u;
+  $("#dwExcluir").hidden=!!novo;
   dw={novo, u:u?JSON.parse(JSON.stringify(u)):{nome:"",email:"",papel:"usuario",perfil:(D.perfis.find(p=>p.id==="colaborador"&&!p.arquivado)||{}).id||"",departamentos:[],ativo:true,modulos:[]}, senha:""};
   $("#dwTit").textContent=novo?"Novo usuário":dw.u.nome; $("#dwSub").textContent=novo?"Nasce com troca de senha obrigatória no primeiro acesso.":dw.u.email;
   desenharGaveta(); $("#drawer").classList.add("aberto"); $("#dwFundo").classList.add("aberto"); $("#dwMsg").textContent="";
@@ -422,6 +423,15 @@ $("#dwSalvar").onclick=async()=>{
     else await api(`/api/admin/usuarios/${encodeURIComponent(u.email)}`,{method:"PUT",body:JSON.stringify({...corpo,...(dw.senha?{nova_senha:dw.senha}:{})})});
     fechar(); await carregar(); render(); status("Usuário salvo · "+new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}));
   }catch(e){ m.className="msg erro"; m.textContent=e.message; } finally{ b.disabled=false; }
+};
+
+// [v8.34] excluir o usuário (some da lista e não entra mais; fica no Histórico quem excluiu)
+$("#dwExcluir").onclick=async()=>{
+  const u=dw&&dw.u, m=$("#dwMsg"), b=$("#dwExcluir"); if(!u||dw.novo) return;
+  if(!confirm(`Excluir o usuário ${u.nome||u.email} (${u.email})?\n\nEle sai da lista e não consegue mais entrar. Não dá para desfazer — para voltar, será preciso criar de novo.`)) return;
+  b.disabled=true; m.className="msg"; m.textContent="Excluindo…";
+  try{ await api(`/api/admin/usuarios/${encodeURIComponent(u.email)}`,{method:"DELETE"}); fechar(); await carregar(); render(); status("Usuário excluído"); }
+  catch(e){ m.className="msg erro"; m.textContent=e.message; } finally{ b.disabled=false; }
 };
 
 // ═══ PERMISSÕES (matriz perfis × sistemas) ═══
