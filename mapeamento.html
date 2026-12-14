@@ -591,19 +591,26 @@ function editarAtividade(st, a) {
 function donoCurto(d) { const l = String(d || "").split(/\s*,\s*/).filter(Boolean); if (!l.length) return '<span class="dica">—</span>';
   const curto = (n) => { const w = n.split(/\s+/); return w.length > 2 ? w[0] + " " + w[w.length - 1] : n; };
   return esc(l.slice(0, 2).map(curto).join(", ")) + (l.length > 2 ? ` <span class="chip">+${l.length - 2}</span>` : ""); }
+/* Responsável que aparece na lista e na ficha: quem foi ligado em "Quem faz" (atividade da área);
+   sem ninguém lá, cai no dono gravado no processo. */
+function respDe(p) {
+  const ats = (S.base.atividades || {})[p.dep] || [];
+  const at = ats.find((a) => a.processo_id === p.id) || ats.find((a) => nrm(a.atividade) === nrm(p.atividade));
+  return at && (at.pessoas || []).length ? at.pessoas.join(", ") : (p.dono || "");
+}
 const SIT = { "Sem passos": "am", "Montado pela IA": "ia", "Em levantamento": "p", Validado: "ok" };
 async function vProcessos(palco) {
   migalha([["Processos"]]);
   const f = S.filtro.pr || (S.filtro.pr = { busca: "", area: "", sit: "" });
   const doSetor = (p, s) => p.dep === s.id || (!p.dep && nrm(p.area) === nrm(s.nome));
   const stF = S.base.setores.find((s) => s.id === f.area);
-  const L = S.base.processos.filter((p) => (!f.busca || nrm(`${p.codigo} ${p.nome} ${p.atividade} ${p.dono} ${p.area}`).includes(nrm(f.busca))) && (!stF || doSetor(p, stF)));
+  const L = S.base.processos.filter((p) => (!f.busca || nrm(`${p.codigo} ${p.nome} ${p.atividade} ${p.dono} ${respDe(p)} ${p.area}`).includes(nrm(f.busca))) && (!stF || doSetor(p, stF)));
   palco.innerHTML = `<div class="pg">
     <div class="tabs-area"><button type="button" data-pa="" class="${!f.area ? "on" : ""}">Todos<span class="n">${S.base.processos.length}</span></button>${S.base.setores.map((s) => `<button type="button" data-pa="${esc(s.id)}" class="${f.area === s.id ? "on" : ""}">${esc(s.nome)}<span class="n">${S.base.processos.filter((p) => doSetor(p, s)).length}</span></button>`).join("")}
       <span class="dir"><input type="search" class="busca-disc" id="prBusca" placeholder="🔍 Buscar…" value="${esc(f.busca)}">${podeProc(2) ? '<button type="button" class="pri" id="prNovo">＋ Novo processo</button>' : ""}</span></div>
     <div class="card tbl-wrap"><table class="t"><thead><tr><th>Código</th><th>Processo</th><th>Setor dono</th><th>Responsável</th><th>Passos</th><th>Fluxograma</th><th>IT</th><th>Situação</th></tr></thead><tbody>
     ${L.map((p) => `<tr class="clic" data-proc="${esc(p.id)}"><td class="mono">${esc(p.codigo)}</td><td><b>${esc(p.nome)}</b>${nrm(p.atividade) !== nrm(p.nome) ? `<div class="dica">atividade: ${esc(p.atividade)}</div>` : ""}</td>
-      <td>${esc(p.area) || '<span class="dica">—</span>'}</td><td title="${esc(p.dono)}">${donoCurto(p.dono)}</td><td>${p.passos || '<span class="dica">0</span>'}</td>
+      <td>${esc(p.area) || '<span class="dica">—</span>'}</td><td title="${esc(respDe(p))}">${donoCurto(respDe(p))}</td><td>${p.passos || '<span class="dica">0</span>'}</td>
       <td>${p.fluxo_nos ? `<span class="chip ok">${p.raias.length} raia(s)</span>` : '<span class="chip am">—</span>'}</td>
       <td class="mono">${esc(p.it.codigo || "—")}${p.it.versao ? ` <span class="dica">rev.${esc(p.it.versao)}</span>` : ""}</td>
       <td><span class="chip ${SIT[p.situacao] || ""}">${esc(p.situacao)}</span></td></tr>`).join("")
@@ -657,7 +664,7 @@ async function vProcesso(palco) {
   const ed = podeProc(3);
   palco.innerHTML = `<div class="ficha-cab"><div class="l1"><span class="cod">${esc(P.codigo)}</span><div style="min-width:0;flex:1">${ed ? `<input class="tit-ed" id="fNome" maxlength="120" value="${esc(P.nome)}" aria-label="Nome do processo">` : `<h1>${esc(P.nome)}</h1>`}
       <div class="meta${ed ? " clic" : ""}" id="fMeta"${ed ? ' title="Clique para mudar setor, responsável, criticidade ou objetivo"' : ""}><span class="chip p" title="Setor dono">${esc(P.area || "sem setor")}</span>${P.subsetor ? `<span class="chip">${esc(P.subsetor)}</span>` : ""}
-        <span>· responsável: <b>${esc(P.dono || "—")}</b></span>${P.it.codigo ? `<span>· <span class="mono">${esc(P.it.codigo)}</span> rev. ${esc(P.it.versao || "1")}</span>` : ""}
+        <span>· responsável: <b>${esc(respDe(P) || "—")}</b></span>${P.it.codigo ? `<span>· <span class="mono">${esc(P.it.codigo)}</span> rev. ${esc(P.it.versao || "1")}</span>` : ""}
         <span class="chip ${SIT[P.situacao] || ""}">${esc(P.situacao)}</span>${P.auto ? '<span class="chip ia" title="Passos, IT e fluxograma saem do texto">gerado do texto</span>' : ""}</div></div>
       <div class="acoes"><button type="button" id="fPdf">⬇ Baixar PDF</button>${podeProc(3) ? '<button type="button" class="bad" id="fExcl">Excluir</button>' : ""}</div></div>
     <nav class="abas">${ABAS_P.map(([k, r]) => `<button type="button" data-ab="${k}" class="${k === aba ? "on" : ""}">${r}${cont[k] ? `<span class="n">${cont[k]}</span>` : ""}</button>`).join("")}</nav></div>
