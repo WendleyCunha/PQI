@@ -82,6 +82,7 @@ qld.H["cotacao_cfg"] = lambda: app_cfg()["cfg"].get("cotacao")   # [v5.11] regra
 
 
 def ligar(app) -> None:
+    ligar_vigia()   # [v8.40] baixa sistêmica
     app.include_router(api)
     app.include_router(painel_api)
     app.include_router(entrega_api)   # [v6.6] link de acompanhamento do cliente
@@ -712,13 +713,15 @@ def _pedido_app(c: dict, p: dict, mid: str) -> dict:
 def carga_app(c: dict, mid: str) -> dict:
     r = rua(c)
     todos = [_pedido_app(c, p, mid) for p in c.get("pedidos") or []]
-    peds = todos if r.get("saida") else []   # [v6.6] os dados das entregas só descem para o celular no "Iniciar rota"
+    sist = {k for k, ev in (r.get("pedidos") or {}).items() if ev.get("sistemica") and ev.get("desfecho")}   # [v8.40] baixa sistêmica some do app
+    vis = [pp for p, pp in zip(c.get("pedidos") or [], todos) if chave_pv(p.get("pv")) not in sist]
+    peds = vis if r.get("saida") else []   # [v6.6] os dados das entregas só descem para o celular no "Iniciar rota"
     return {"numero": c["numero"], "data_iso": c.get("data_iso"), "transportadora": c.get("transportadora"), "status": c.get("status"),
             "saida": r.get("saida"), "chegada": r.get("chegada"), "pedidos": peds,
             "feitos": sum(1 for p in todos if p["desfecho"]), "total": len(todos),
             "palavra_ligada": palavra_ligada(mid), "tentativas_max": int(app_cfg()["cfg"].get("tentativas") or 5),
             "motivos": motivos_chat(), "motivos_chat": motivos_chat(),   # [v5.7] retorno/parcial usam os MESMOS motivos do chat
-            "raio_chegada_m": raio_chegada()}
+            "raio_chegada_m": raio_chegada(), "sistemicas": len(sist)}
 
 
 @api.get("/cargas")
@@ -973,6 +976,8 @@ def rota_chegou(numero: str, pv: str, payload: Chegou, request: Request):
         ev["chegou"] = {"em": agora(), "lat": round(payload.lat, 6), "lng": round(payload.lng, 6), "prec": round(payload.prec or 0),
                         "dist_m": dist, "conferido": conferido, "sem_endereco": dest is None, "auto": bool(payload.auto),
                         "mid": s["mid"], "nome": s["nome"]}
+        if conferido:
+            ev["presenca"] = {"desde": agora(), "t": time.time()}   # [v8.40] começa a contar a permanência no local
         det = (f"no endereço ({dist} m)" if conferido else (f"LONGE do endereço ({dist} m)" if dist is not None else "endereço sem coordenada"))
         _hist(c, s, "chegou no cliente", f"PV {p.get('pv')} · {p.get('nome')} · {det}{' · automático' if payload.auto else ''}")
         rk_gravar(c)
@@ -1036,6 +1041,8 @@ def rota_gps(payload: Posicao, request: Request):
     with TRAVA:
         for c in cargas_da_placa(s["placa"]):
             r = rua(c)
+            if r.get("saida") and not r.get("chegada") and fonte == "gps" and presenca_no_cliente(c, pos, s):
+                rk_gravar(c)   # [v8.40] CHEGOU / 15 min no local medidos pelo servidor
             if r.get("saida") and not r.get("chegada"):
                 ult = r["trilha"][-1] if r["trilha"] else None
                 if not ult or time.time() - float(ult[3] if len(ult) > 3 else 0) >= TRILHA_SEG:
@@ -1044,6 +1051,135 @@ def rota_gps(payload: Posicao, request: Request):
                     r["gps"] = {k: pos[k] for k in ("lat", "lng", "prec", "em", "fonte")}
                     rk_gravar(c)
     return {"ok": True}
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# [v8.40] BAIXA SISTÊMICA — nativa do RouterKing
+#   · O SERVIDOR acompanha cada posição de GPS: entrou no raio do endereço → CHEGOU (mesmo sem a tela do app);
+#     ficou no raio pelo tempo da PERMANÊNCIA (= "prazo do atendimento" de Motoristas e app, padrão 15 min) → presença confirmada.
+#   · Passou BAIXA_SISTEMICA_MIN (padrão 60 min) desde o CHEGOU, com presença confirmada e SEM baixa no app →
+#     o pedido vira ENTREGUE com a marca "baixa sistêmica": some da tela do app e fica para VALIDAR (Confirmar ou ✎ Corrigir).
+#   · Não lança nada no ERP/Concierge. Relatório por placa, motorista e transportadora em /api/routerking/sistemicas.
+# ══════════════════════════════════════════════════════════════════════════
+BAIXA_SISTEMICA_MIN = 60
+SISTEMA_RK = {"nome": "RouterKing", "placa": "baixa sistêmica"}
+
+
+def permanencia_min() -> int:
+    return chat_minutos()
+
+
+def baixa_sistemica_min() -> int:
+    try:
+        return max(15, min(int(app_cfg()["cfg"].get("baixa_sistemica_min") or BAIXA_SISTEMICA_MIN), 480))
+    except Exception:  # noqa: BLE001
+        return BAIXA_SISTEMICA_MIN
+
+
+def baixa_sistemica_ligada() -> bool:
+    try:
+        return app_cfg()["cfg"].get("baixa_sistemica", True) is not False
+    except Exception:  # noqa: BLE001
+        return True
+
+
+def _min_desde(iso) -> float:
+    try:
+        return (datetime.fromisoformat(agora()) - datetime.fromisoformat(str(iso)[:19])).total_seconds() / 60
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def presenca_no_cliente(c: dict, pos: dict, s: dict) -> bool:
+    """Chamado a cada posição de GPS da placa (dentro da TRAVA). Devolve True se mudou algo para gravar."""
+    r = rua(c)
+    raio, folga, perm = raio_chegada(), min(int(pos.get("prec") or 0), 150), permanencia_min()
+    mud = False
+    for p in c.get("pedidos") or []:
+        k = chave_pv(p.get("pv"))
+        ev0 = r["pedidos"].get(k) or {}
+        if ev0.get("desfecho"):
+            continue
+        dest = destino(c, p)
+        if not dest:
+            continue
+        dist = distancia_m(pos["lat"], pos["lng"], dest["lat"], dest["lng"])
+        dentro = dist <= raio + folga
+        if not dentro:
+            pr = ev0.get("presenca")
+            if pr and not pr.get("ok") and not pr.get("saiu"):
+                pr["saiu"] = agora()   # saiu antes do tempo: na próxima entrada conta de novo
+                mud = True
+            continue
+        ev = r["pedidos"].setdefault(k, {})
+        if not ev.get("chegou"):
+            ev["chegou"] = {"em": agora(), "lat": pos["lat"], "lng": pos["lng"], "prec": pos.get("prec") or 0, "dist_m": dist, "conferido": True,
+                            "sem_endereco": False, "auto": True, "servidor": True, "mid": (r.get("saida") or {}).get("mid"), "nome": s.get("nome")}
+            _hist(c, s, "chegou no cliente", f"PV {p.get('pv')} · {p.get('nome')} · no endereço ({dist} m) · pelo GPS (servidor)")
+            mud = True
+        pr = ev.get("presenca")
+        if not pr or pr.get("saiu"):
+            ev["presenca"] = {"desde": agora(), "t": time.time()}
+            mud = True
+        elif not pr.get("ok") and time.time() - float(pr.get("t") or time.time()) >= perm * 60:
+            pr.update(ok=True, ok_em=agora(), min=perm)
+            _hist(c, s, "presença no cliente confirmada", f"PV {p.get('pv')} · {perm} min no local")
+            mud = True
+    return mud
+
+
+def baixas_sistemicas(agora_iso: Optional[str] = None) -> int:
+    """Gera a baixa sistêmica nas cargas na rua. Chamado pelo vigia (a cada minuto) e pelo Ao vivo. Devolve quantas fez."""
+    if not baixa_sistemica_ligada():
+        return 0
+    lim = baixa_sistemica_min()
+    feitas = 0
+    with TRAVA:
+        for c in rk_todas():
+            r = c.get("rua") or {}
+            if c.get("avulsa") or not r.get("saida") or r.get("chegada") or c.get("status") not in STATUS_RUA:
+                continue
+            mud = False
+            for p in c.get("pedidos") or []:
+                k = chave_pv(p.get("pv"))
+                ev = (r.get("pedidos") or {}).get(k) or {}
+                ch, pr = ev.get("chegou") or {}, ev.get("presenca") or {}
+                if ev.get("desfecho") or not ch.get("conferido") or not pr.get("ok") or _min_desde(ch.get("em")) < lim:
+                    continue
+                apos = round(_min_desde(ch.get("em")))
+                ev.update(desfecho="entregue", motivo="", obs="", em=agora(), por="RouterKing · baixa sistêmica", fonte="sistema",
+                          mid=ch.get("mid"), lat=ch.get("lat"), lng=ch.get("lng"), palavra_ok=None,
+                          sistemica={"em": agora(), "chegou_em": ch.get("em"), "permanencia_min": pr.get("min") or permanencia_min(),
+                                     "apos_min": apos, "placa": c.get("placa") or "", "motorista": nome_motorista(c),
+                                     "transportadora": c.get("transportadora") or "", "validada": None})
+                qld.hist(c, {"por": "RouterKing (baixa sistêmica)", "email": "sistema"}, "BAIXA SISTÊMICA (entregue)",
+                         f"PV {p.get('pv')} · {p.get('nome')} · no local às {str(ch.get('em'))[11:16]}, {pr.get('min') or permanencia_min()} min parado, "
+                         f"sem baixa no app em {apos} min — validar")
+                mud = True
+                feitas += 1
+            if mud:
+                rk_gravar(c)
+    return feitas
+
+
+_VIGIA = {"ligado": False}
+
+
+def _vigia_sistemica():
+    time.sleep(30)
+    while True:
+        try:
+            baixas_sistemicas()
+        except Exception as ex:  # noqa: BLE001
+            print(f"[routerking] baixa sistêmica: {ex}")
+        time.sleep(60)
+
+
+def ligar_vigia() -> None:
+    if _VIGIA["ligado"] or os.environ.get("RK_SISTEMICA_DESLIGADA"):
+        return
+    _VIGIA["ligado"] = True
+    threading.Thread(target=_vigia_sistemica, daemon=True, name="rk-baixa-sistemica").start()
 
 
 # ══════════════════════════════════════════════════════════════════════════
@@ -1369,6 +1505,7 @@ def _ev_pub(c: dict, p: dict, com_palavra: bool) -> dict:
            "liberacao": ev.get("liberacao"), "baixa_erp": ev.get("baixa_erp"), "corrigidos": len(ev.get("corrigidos") or []),
            "retorno_esperado": esperado, "retorno_recebido": len(cd), "chat": _chat_resumo(c, p, "frota"),
            "chegou": ev.get("chegou"), "destino": destino(c, p),   # [v6.1]
+           "presenca": ev.get("presenca"), "sistemica": ev.get("sistemica"),   # [v8.40]
            "vizinho": ev.get("vizinho"), "link": link_do_pedido(c, p),   # [v6.6]
            "fonte": ev.get("fonte") or ("app" if ev.get("desfecho") else ""), "telefone": p.get("telefone") or ""}
     if com_palavra:
@@ -1416,6 +1553,8 @@ def _carga_viva(c: dict, com_palavra: bool) -> dict:
                      "chegou": sum(1 for p in peds if not p["desfecho"] and p.get("chegou")),
                      "sem_baixa_erp": sum(1 for p in peds if p["desfecho"] in ("entregue", "parcial") and not p["baixa_erp"] and p.get("fonte") != "simpli"),
                      "simpli": simpli,
+                     "sistemica": sum(1 for p in peds if p.get("sistemica") and p["desfecho"] == "entregue"),
+                     "sistemica_validar": sum(1 for p in peds if p.get("sistemica") and not p["sistemica"].get("validada") and p["desfecho"] == "entregue"),
                      "liberacoes": sum(1 for p in peds if (p["liberacao"] or {}).get("status") == "pendente"),
                      "pecas_esperadas": sum(p["retorno_esperado"] for p in peds), "pecas_recebidas": sum(p["retorno_recebido"] for p in peds),
                      "chats_abertos": sum(1 for p in peds if p["chat"]["aberto"]), "chats_nao_lidos": sum(p["chat"]["nao_lidas"] for p in peds)}}
@@ -1431,6 +1570,10 @@ def rota_ao_vivo(request: Request, data: str = ""):
     gu = AV_CACHE.get(chave)
     cache = "guardado"
     if not (gu and time.time() - gu[0] < AV_TTL):
+        try:
+            baixas_sistemicas()   # [v8.40] não espera o vigia se alguém está olhando
+        except Exception as ex:  # noqa: BLE001
+            print(f"[routerking] baixa sistêmica: {ex}")
         lista = _lista_ao_vivo(dia, com_palavra, geral)
         gu = (time.time(), lista, json.dumps(lista, ensure_ascii=False, default=str, separators=(",", ":")))
         for k in [k for k in AV_CACHE if time.time() - AV_CACHE[k][0] >= AV_TTL or k[3:] != chave[3:]]:
@@ -1487,6 +1630,7 @@ def _resp_ao_vivo(request: Request, dia: str, lista: list) -> dict:
             "kpi": {"na_rua": sum(1 for x in lista if x["fase"] == "rua"), "aguardando_saida": sum(1 for x in lista if x["fase"] == "aguardando"),
                     "chegaram": sum(1 for x in lista if x["fase"] == "chegou"), "entregues": soma("entregue"), "retornos": soma("retorno") + soma("parcial"),
                     "pendentes": soma("pendente"), "sem_baixa_erp": soma("sem_baixa_erp"), "liberacoes": soma("liberacoes"),
+                    "sistemica": soma("sistemica"), "sistemica_validar": soma("sistemica_validar"),
                     "pecas_a_receber": max(0, soma("pecas_esperadas") - soma("pecas_recebidas")),
                     "chats_abertos": soma("chats_abertos"), "chats_nao_lidos": soma("chats_nao_lidos")},
             "cargas": lista}
@@ -1940,6 +2084,58 @@ def _trocar_placa_rk(numero: str, pl: str, motorista: str, motivo: str, q: dict)
                 "pendentes": max(0, len(c.get("pedidos") or []) - feitos)}
 
 
+@painel_api.post("/cargas/{numero}/pedido/{pv}/sistemica")
+def rota_validar_sistemica(numero: str, pv: str, request: Request):
+    """[v8.40] Confirma a baixa sistêmica como ENTREGUE. Para mudar o resultado, use ✎ Corrigir (também valida)."""
+    rk_exigir(request, ["aovivo"], 2, "Validar a baixa sistêmica")
+    q = qld.quem(request)
+    with TRAVA:
+        c = rk_carga(numero)
+        p = _ped_da_carga(c, pv)
+        ev = rua(c)["pedidos"].get(chave_pv(p.get("pv"))) or {}
+        if not ev.get("sistemica") or ev.get("desfecho") != "entregue":
+            raise HTTPException(409, "Este pedido não está com baixa sistêmica.")
+        if not ev["sistemica"].get("validada"):
+            ev["sistemica"]["validada"] = {"em": agora(), "por": q["por"], "resultado": "entregue", "confirmou": True}
+            qld.hist(c, q, "baixa sistêmica confirmada", f"PV {p.get('pv')} · {p.get('nome')} · ENTREGUE")
+            rk_gravar(c)
+        return {"ok": True, "sistemica": ev["sistemica"]}
+
+
+@painel_api.get("/sistemicas")
+def rota_sistemicas(request: Request, de: str = "", ate: str = ""):
+    """[v8.40] Relatório das baixas sistêmicas: cada uma e o resumo por placa, motorista e transportadora."""
+    rk_exigir(request, ["aovivo", "historico"], 1, "Ver as baixas sistêmicas")
+    ate = qld.iso_ok(ate, qld.hoje())
+    de = qld.iso_ok(de, (datetime.fromisoformat(ate) - timedelta(days=30)).strftime("%Y-%m-%d"))
+    itens = []
+    with TRAVA:
+        for c in rk_todas():
+            for p in c.get("pedidos") or []:
+                ev = ((c.get("rua") or {}).get("pedidos") or {}).get(chave_pv(p.get("pv"))) or {}
+                sm = ev.get("sistemica")
+                if not sm or not de <= str(sm.get("em") or "")[:10] <= ate:
+                    continue
+                v = sm.get("validada") or {}
+                itens.append({"carga": c["numero"], "pv": p.get("pv"), "nome": p.get("nome"), "bairro": p.get("bairro"), "cidade": p.get("cidade"),
+                              "placa": sm.get("placa") or c.get("placa"), "motorista": sm.get("motorista") or nome_motorista(c),
+                              "transportadora": sm.get("transportadora") or c.get("transportadora") or "", "em": sm.get("em"),
+                              "chegou_em": sm.get("chegou_em"), "apos_min": sm.get("apos_min"), "permanencia_min": sm.get("permanencia_min"),
+                              "situacao": ("confirmada" if v.get("confirmou") else f"corrigida → {v.get('resultado')}") if v else "a validar",
+                              "validada_por": v.get("por") or "", "desfecho_atual": ev.get("desfecho") or "pendente"})
+    itens.sort(key=lambda x: x["em"] or "", reverse=True)
+
+    def resumo(chave):
+        out = {}
+        for x in itens:
+            r = out.setdefault(x[chave] or "—", {"nome": x[chave] or "—", "total": 0, "a_validar": 0, "confirmadas": 0, "corrigidas": 0})
+            r["total"] += 1
+            r["a_validar" if x["situacao"] == "a validar" else "confirmadas" if x["situacao"] == "confirmada" else "corrigidas"] += 1
+        return sorted(out.values(), key=lambda r: -r["total"])
+    return {"de": de, "ate": ate, "total": len(itens), "a_validar": sum(1 for x in itens if x["situacao"] == "a validar"), "itens": itens,
+            "por_placa": resumo("placa"), "por_motorista": resumo("motorista"), "por_transportadora": resumo("transportadora")}
+
+
 class DesfechoPQI(BaseModel):
     desfecho: str                 # entregue | retorno | parcial | pendente
     motivo: Optional[str] = ""
@@ -1977,6 +2173,8 @@ def rota_desfecho_pqi(numero: str, pv: str, payload: DesfechoPQI, request: Reque
             _tirar_retorno_do_app(c, p)
         if ant["desfecho"]:
             ev.setdefault("corrigidos", []).append({**ant, "corrigido_em": agora(), "corrigido_por": q["por"]})
+        if ev.get("sistemica") and not ev["sistemica"].get("validada"):   # [v8.40] corrigir = validar com outro resultado
+            ev["sistemica"]["validada"] = {"em": agora(), "por": q["por"], "resultado": novo, "confirmou": novo == "entregue"}
         if novo == "pendente":
             for x in ("desfecho", "motivo", "obs", "em", "por", "fonte", "linhas"):
                 ev.pop(x, None)
@@ -2179,7 +2377,8 @@ def rota_motoristas(request: Request):
                       key=lambda m: (not m.get("ativo", True), m["nome"]))
         return {"motoristas": mots, "placas": placas, "app_url": "/motorista/", "tentativas_login": LOGIN_LOG[:20],
                 "senha_inicial": SENHA_INICIAL if rk_nivel(request, "motoristas") >= 3 else "",
-                "cfg": {**A["cfg"], "raio_chegada_m": raio_chegada(), "km_laranja": km_faixas()[0], "km_vermelho": km_faixas()[1], "cliente_mapa": app_cfg()["cfg"].get("cliente_mapa", True)},
+                "cfg": {**A["cfg"], "raio_chegada_m": raio_chegada(), "km_laranja": km_faixas()[0], "km_vermelho": km_faixas()[1], "cliente_mapa": app_cfg()["cfg"].get("cliente_mapa", True),
+                "baixa_sistemica": baixa_sistemica_ligada(), "baixa_sistemica_min": baixa_sistemica_min(), "permanencia_min": permanencia_min()},
                 "pode_editar": rk_nivel(request, "motoristas") >= 3}
 
 
@@ -2281,6 +2480,8 @@ class CfgIn(BaseModel):
     cliente_mapa: Optional[bool] = None
     cotacao: Optional[dict] = None   # [v5.11] {"ufs_locais": ["SP"], "enderecos": [{"rua", "numero"}]}
     motivos_chat: Optional[list] = None
+    baixa_sistemica: Optional[bool] = None       # [v8.40]
+    baixa_sistemica_min: Optional[int] = None
 
 
 @painel_api.put("/cfg")
@@ -2292,6 +2493,8 @@ def rota_cfg(payload: CfgIn, request: Request):
         raise HTTPException(400, "Prazo do atendimento entre 1 e 120 minutos.")
     if payload.raio_chegada_m is not None and not 50 <= payload.raio_chegada_m <= 2000:
         raise HTTPException(400, "Raio do 'Chegou no cliente' entre 50 e 2000 m.")
+    if payload.baixa_sistemica_min is not None and not 15 <= payload.baixa_sistemica_min <= 480:
+        raise HTTPException(400, "Baixa sistêmica entre 15 e 480 minutos depois do CHEGOU.")
     lar = payload.km_laranja if payload.km_laranja is not None else None
     ver = payload.km_vermelho if payload.km_vermelho is not None else None
     if lar is not None or ver is not None:
@@ -2331,12 +2534,17 @@ def rota_cfg(payload: CfgIn, request: Request):
             app_cfg()["cfg"]["cotacao"] = cot
         if payload.raio_chegada_m is not None:
             app_cfg()["cfg"]["raio_chegada_m"] = int(payload.raio_chegada_m)
+        if payload.baixa_sistemica is not None:
+            app_cfg()["cfg"]["baixa_sistemica"] = bool(payload.baixa_sistemica)
+        if payload.baixa_sistemica_min is not None:
+            app_cfg()["cfg"]["baixa_sistemica_min"] = int(payload.baixa_sistemica_min)
         if payload.cliente_mapa is not None:
             app_cfg()["cfg"]["cliente_mapa"] = bool(payload.cliente_mapa)
         if lar is not None:
             app_cfg()["cfg"]["km_laranja"], app_cfg()["cfg"]["km_vermelho"] = round(float(lar), 2), round(float(ver), 2)
         app_salvar()
-        return {**app_cfg()["cfg"], "raio_chegada_m": raio_chegada(), "km_laranja": km_faixas()[0], "km_vermelho": km_faixas()[1], "cliente_mapa": app_cfg()["cfg"].get("cliente_mapa", True)}
+        return {**app_cfg()["cfg"], "raio_chegada_m": raio_chegada(), "km_laranja": km_faixas()[0], "km_vermelho": km_faixas()[1], "cliente_mapa": app_cfg()["cfg"].get("cliente_mapa", True),
+                "baixa_sistemica": baixa_sistemica_ligada(), "baixa_sistemica_min": baixa_sistemica_min(), "permanencia_min": permanencia_min()}
 
 
 class SenhaPlaca(BaseModel):

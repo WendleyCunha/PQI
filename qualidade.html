@@ -2453,6 +2453,8 @@ function ligarAV(c) {
   c.querySelectorAll("[data-erp]").forEach(b => b.onclick = async () => {
     const [num, pv, f] = b.dataset.erp.split("|");
     try { await put(`${API_RUA}/cargas/${num}/baixa-erp/${encodeURIComponent(pv)}`, { feito: f === "1" }); recarregarAV(); } catch (e) { toast(e.message, true); } });
+  c.querySelectorAll("[data-sist]").forEach(b => b.onclick = async ev => { ev.stopPropagation(); const [n, pv] = b.dataset.sist.split("|");
+    try { await post(`${API_RUA}/cargas/${encodeURIComponent(n)}/pedido/${encodeURIComponent(pv)}/sistemica`, {}); toast("Baixa sistêmica confirmada como ENTREGUE."); recarregarAV(); } catch (e) { toast(e.message, true); } });
   c.querySelectorAll("[data-vpal]").forEach(b => b.onclick = async ev => { ev.stopPropagation(); const [n, pv, acao] = b.dataset.vpal.split("|");
     try { await put(`${API_RUA}/cargas/${encodeURIComponent(n)}/validar-palavra/${encodeURIComponent(pv)}`, { acao }); toast(acao === "aceitar" ? "Entrega validada." : "Reaberto: o motorista registra de novo."); recarregarAV(); }
     catch (e) { toast(e.message, true); } });
@@ -2481,6 +2483,11 @@ function feedAoVivo(d) {
   return ev.slice(0, 60).map(e => `<div style="display:grid;grid-template-columns:46px 1fr;gap:8px;padding:6px 0;border-bottom:1px solid var(--rule-2);font-size:13.5px"><span class="muted">${hora(e.em)}</span><span>${esc(e.t)}</span></div>`).join("")
     || '<p class="cap">Os registros dos motoristas aparecem aqui.</p>';
 }
+// [v8.40] BAIXA SISTÊMICA: o GPS mostrou o motorista no local (permanência) e não houve baixa no app em 1 h → ENTREGUE para validar
+const SISTB = (g, p, pode) => { const sm = p.sistemica; if (!sm) return "";
+  const v = sm.validada;
+  return `<span class="sub" title="Chegou ${hora(sm.chegou_em)} · ${int(sm.permanencia_min)} min no local · baixa ${int(sm.apos_min)} min depois do CHEGOU">⚙ baixa sistêmica ${hora(sm.em)}${v ? ` · ${v.confirmou ? "confirmada" : "corrigida"} por ${esc(v.por)}` : " · <b style='color:var(--amber)'>a validar</b>"}</span>`
+    + (!v && pode && p.desfecho === "entregue" ? `<button type="button" class="peq primary" data-sist="${esc(g.numero)}|${esc(p.pv)}" title="Confirma como ENTREGUE. Para outro resultado, use ✎ Corrigir">✓ Confirmar</button>` : ""); };
 function detalheAoVivo(g, pode) {
   return `<div class="box"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><b class="cond" style="font-size:19px">Carga ${esc(g.numero)} · ${esc(g.placa)} · ${esc(g.motorista || "—")}</b>
       <span><span class="pill ${(FASE[g.fase] || ["", "p-cinza"])[1]}">${(FASE[g.fase] || [g.fase])[0]}</span> ${pillStatus(g.status)} ${pode && g.fase !== "chegou" ? `<button type="button" class="peq" data-tplaca="${esc(g.numero)}|${esc(g.placa)}">🚚 Trocar placa</button>` : ""} ${RK ? "" : `<button type="button" class="peq" onclick="abrirDetalhe('${esc(g.numero)}')">Abrir a carga</button>`}</span></div>
@@ -2488,7 +2495,7 @@ function detalheAoVivo(g, pode) {
     <div class="tbl-wrap"><table data-ord="avp"><thead><tr><th>Seq</th><th>Pedido · cliente</th><th title="Distância em linha reta do caminhão até o endereço">Distância</th><th>Desfecho</th><th>Hora · quem</th><th>Palavra</th><th>Link do cliente</th><th>Baixa no ERP</th><th>Peças no CD</th><th></th></tr></thead><tbody>
       ${g.pedidos.map(p => `<tr class="clic" data-cli="${esc(g.numero)}|${esc(p.pv)}" title="Ver o cliente completo e o chat"${AV.busca && semAcento([p.pv, p.nome, p.cliente, p.nf, p.bairro, p.palavra].join(" ")).includes(semAcento(AV.busca).trim()) ? ' style="background:var(--amber-soft)"' : ""}><td>${esc(p.seq)}</td><td>${PCOT(p.cotacao)} <b>${esc(p.nome)}</b> ${p.chat && p.chat.aberto ? `<span class="pill ${p.chat.nao_lidas ? "p-bad" : "p-warn"}">💬 ${esc(p.chat.motivo)}${p.chat.nao_lidas ? " · " + p.chat.nao_lidas + " nova(s)" : ""}</span>` : ""}<span class="sub">${PVB(p.pv)}${p.nf ? " · NF " + esc(p.nf) : ""} · ${esc(p.bairro)}${p.cidade ? " · " + esc(p.cidade) : ""}${p.telefone ? " · ☎ " + esc(p.telefone) : ""}${p.troca ? " · troca" : ""} · <u>ver tudo</u></span>${p.vizinho && !p.desfecho ? VIZ(p) : ""}</td>
         <td data-ov="${p.km == null ? 9999 : p.km}">${KM(p)}</td>
-        <td>${p.desfecho ? `<span class="pill ${DESF[p.desfecho][1]}">${DESF[p.desfecho][0]}</span>${RK && p.fonte ? ` <span class="rk-fonte ${p.fonte}" title="${p.fonte === "pqi" ? "Corrigido no PQI" : p.fonte === "simpli" ? "Lido do SimpliRoute (o motorista ainda não usou o app do PQI)" : "Registrado no app do motorista"}">${p.fonte === "pqi" ? "PQI" : p.fonte === "simpli" ? "Simpli" : "app"}</span>` : ""}` : (p.liberacao || {}).status === "pendente" ? '<span class="pill p-aco">Esperando liberação</span>' : p.chegou ? pillChegou(p.chegou) : '<span class="pill p-cinza">Sem registro</span>'}
+        <td>${p.desfecho ? `<span class="pill ${DESF[p.desfecho][1]}">${DESF[p.desfecho][0]}</span>${RK && p.fonte ? ` <span class="rk-fonte ${p.fonte}" title="${p.fonte === "pqi" ? "Corrigido no PQI" : p.fonte === "simpli" ? "Lido do SimpliRoute (o motorista ainda não usou o app do PQI)" : p.fonte === "sistema" ? "Baixa sistêmica: o GPS mostrou o motorista no local e ele não deu baixa no app" : "Registrado no app do motorista"}">${p.fonte === "pqi" ? "PQI" : p.fonte === "simpli" ? "Simpli" : p.fonte === "sistema" ? "⚙ sistêmica" : "app"}</span>` : ""}${SISTB(g, p, pode)}` : (p.liberacao || {}).status === "pendente" ? '<span class="pill p-aco">Esperando liberação</span>' : p.chegou ? pillChegou(p.chegou) : '<span class="pill p-cinza">Sem registro</span>'}
           ${p.motivo ? `<span class="sub">${esc(p.motivo)}${p.linhas.length ? " · voltou: " + p.linhas.map(l => `${l.qtd}× ${esc(l.desc)}`).join(", ") : ""}</span>` : ""}${p.obs ? `<span class="sub">${esc(p.obs)}</span>` : ""}
           ${p.foto ? `<button type="button" class="peq" data-foto="${esc(p.foto)}">📷 foto</button>` : ""}${p.corrigidos ? `<span class="sub">corrigido ${p.corrigidos}×</span>` : ""}</td>
         <td>${p.em ? `${hora(p.em)}<span class="sub">${esc(p.por)}</span>` : "—"}</td>
@@ -2566,7 +2573,7 @@ function desenharRK(c, d, silencioso, x) {
   const F = { todas: () => true, rua: g => g.fase === "rua", aguardando: g => g.fase === "aguardando" && (g.conc || {}).status !== "no_chao",
     concluidas: g => g.cont.total && !g.cont.pendente, problemas: g => g.cont.retorno + g.cont.parcial > 0 || ["no_chao", "atrasada"].includes((g.conc || {}).status),
     nochao: g => (g.conc || {}).status === "no_chao", retorno: g => g.cont.retorno + g.cont.parcial > 0,
-    chat: g => g.cont.chats_abertos > 0, baixa: g => g.cont.sem_baixa_erp > 0 };
+    chat: g => g.cont.chats_abertos > 0, baixa: g => g.cont.sem_baixa_erp > 0, sistemica: g => (g.cont.sistemica_validar || 0) > 0 };
   const lista = doGrupo.filter(F[AV.filtro] || F.todas).filter(casa).sort((a, b) => (b.fase === "rua") - (a.fase === "rua") || String(a.placa).localeCompare(String(b.placa)));
   const soma = k => doGrupo.reduce((a, g) => a + (g.cont[k] || 0), 0);
   const tot = soma("total"), ent = soma("entregue"), ret = soma("retorno") + soma("parcial"), pen = soma("pendente");
@@ -2584,11 +2591,11 @@ function desenharRK(c, d, silencioso, x) {
       ${anel(pctRK(ent + ret, tot), "#34D399", tam === "mini" ? 58 : tam === "compacto" ? 96 : 132)}
       <div class="rk-tiles">${tile("Cargas", int(doGrupo.length), `${naRua} na rua`, "#818CF8", "todas")}${tile("Pedidos", int(tot), `${int(pen)} pendente(s)`, "#22D3EE", "aguardando")}
         ${tile("Entregues", int(ent), pctRK(ent, tot) + "% do total", "#34D399", "concluidas")}${tile("Retorno / parcial", int(ret), "voltam ao CD", "#F59E0B", "retorno")}
-        ${tile("No chão", int(noChao), "no Concierge", noChao ? "#EF4444" : "#64748B", "nochao")}${tile("Sem baixa ERP", int(soma("sem_baixa_erp")), "entregues sem lançar", soma("sem_baixa_erp") ? "#EF4444" : "#64748B", "baixa")}</div>
+        ${tile("No chão", int(noChao), "no Concierge", noChao ? "#EF4444" : "#64748B", "nochao")}${tile("Sem baixa ERP", int(soma("sem_baixa_erp")), "entregues sem lançar", soma("sem_baixa_erp") ? "#EF4444" : "#64748B", "baixa")}${tile("Baixa sistêmica", int(soma("sistemica")), `${int(soma("sistemica_validar"))} a validar`, soma("sistemica_validar") ? "#A78BFA" : "#64748B", "sistemica")}</div>
     </header>
     ${alertasAV(d, x.chats, x.libs, x.pode)}
     <div class="rk-ferr"><input type="search" id="avBusca" value="${esc(AV.busca)}" placeholder="🔎  Placa, motorista, carga, pedido, cliente, NF, telefone, bairro…">
-      <div class="rk-chips">${[["todas", "Todas"], ["rua", "Na rua"], ["aguardando", "Aguardando"], ["concluidas", "Concluídas"], ["problemas", "Com problema"], ["nochao", "No chão"], ["retorno", "Retorno / parcial"], ["chat", "Com chat"], ["baixa", "Sem baixa ERP"]]
+      <div class="rk-chips">${[["todas", "Todas"], ["rua", "Na rua"], ["aguardando", "Aguardando"], ["concluidas", "Concluídas"], ["problemas", "Com problema"], ["nochao", "No chão"], ["retorno", "Retorno / parcial"], ["chat", "Com chat"], ["baixa", "Sem baixa ERP"], ["sistemica", "Sistêmica a validar"]]
         .map(([k, r]) => `<button type="button" data-avf="${k}" class="${(AV.filtro || "todas") === k ? "on" : ""}">${r} <em>${doGrupo.filter(F[k]).length}</em></button>`).join("")}</div></div>
     <div class="rk-corpo"><div class="rk-grid">${miniPopRK(d)}${lista.map(cardRK).join("") || `<div class="rk-vazio">Nenhuma carga ${termo ? "com essa busca" : "neste filtro"}. ${d.cargas.length ? "" : "A raspagem do Concierge ainda não trouxe cargas — veja Configurações › 🔌 Raspagem."}</div>`}</div>
     <aside class="rk-lado"><div class="rk-vidro rk-mapa"><div id="avMapa"></div><p class="cap"><b id="avMapaInfo"></b> ${AV.sel ? "Número = sequência da entrega · cor = situação (verde entregue, vermelho retorno, cinza pendente)." : "Clique num motorista para ver os pontos de entrega dele. Caminhão = última posição do app."}</p></div>
@@ -2732,7 +2739,7 @@ async function rHistorico(c) {
   const d = await api(`${API_RUA}/historico?de=${P.de}&ate=${P.ate}&busca=${encodeURIComponent(HIST.busca)}`);
   const DS = { entregue: ["Entregue", "p-ok"], retorno: ["Retorno", "p-bad"], parcial: ["Parcial", "p-warn"] };
   c.innerHTML = sec("Histórico de entregas", "Todos os clientes do período: o que o motorista registrou, as conversas com a frota e o PDF do caso (comprovação).", "",
-    fh + `<p class="cap">${int(d.total)} cliente(s) no período${d.total > d.itens.length ? ` (mostrando ${d.itens.length})` : ""}.</p>
+    fh + `<p class="cap">${int(d.total)} cliente(s) no período${d.total > d.itens.length ? ` (mostrando ${d.itens.length})` : ""}. <button type="button" class="peq" id="hSis">⚙ Relatório de baixas sistêmicas</button></p>
     <div class="tbl-wrap"><table data-ord="hist"><thead><tr><th>Data</th><th>Cliente · pedido</th><th>Carga · motorista</th><th>Desfecho</th><th>Chat</th><th></th></tr></thead><tbody>${
       d.itens.map(x => `<tr><td>${dataBR(x.data_iso)}<span class="sub">${x.em ? hora(x.em) : ""}</span></td>
         <td>${PCOT(x.cotacao)} <b>${esc(x.nome)}</b><span class="sub">${PVB(x.pv)} · NF ${esc(x.nf || "—")} · cód. ${esc(x.cliente || "—")} · ${esc(x.bairro || "")}</span></td>
@@ -2746,7 +2753,16 @@ async function rHistorico(c) {
   const hb = $("#hB", c); let t = null; if (hb) hb.oninput = () => { clearTimeout(t); t = setTimeout(async () => { HIST.busca = hb.value; await rHistorico(c); const n = $("#hB", c); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 400); };
   c.querySelectorAll("[data-hv]").forEach(b => b.onclick = () => { const [n, pv] = b.dataset.hv.split("|"); abrirCliente(n, pv); });
   c.querySelectorAll("[data-hp]").forEach(b => b.onclick = () => { const [n, pv] = b.dataset.hp.split("|"); dossie(n, pv); });
+  const hs = $("#hSis", c); if (hs) hs.onclick = () => relatorioSistemicas(P.de, P.ate);
   ordenaveis(c);
+}
+async function relatorioSistemicas(de, ate) {
+  let d; try { d = await api(`${API_RUA}/sistemicas?de=${de}&ate=${ate}`); } catch (e) { return toast(e.message, true); }
+  const tab = (tit, l) => `<h4 style="margin:12px 0 4px">${tit}</h4><div class="tbl-wrap"><table><thead><tr><th>${tit.replace("Por ", "")}</th><th>Total</th><th>A validar</th><th>Confirmadas</th><th>Corrigidas</th></tr></thead><tbody>${l.map(r => `<tr><td><b>${esc(r.nome)}</b></td><td>${r.total}</td><td>${r.a_validar}</td><td>${r.confirmadas}</td><td>${r.corrigidas}</td></tr>`).join("") || '<tr><td colspan="5" class="muted">—</td></tr>'}</tbody></table></div>`;
+  abrirDlg(`<h3>⚙ Baixas sistêmicas · ${dataBR(d.de)} a ${dataBR(d.ate)}</h3><p class="cap">${d.total} baixa(s) sistêmica(s) · ${d.a_validar} a validar. Cada uma é um motorista que esteve no cliente e não deu baixa no app.</p>
+    ${tab("Por transportadora", d.por_transportadora)}${tab("Por placa", d.por_placa)}${tab("Por motorista", d.por_motorista)}
+    <h4 style="margin:12px 0 4px">Uma a uma</h4><div class="tbl-wrap"><table><thead><tr><th>Quando</th><th>Carga · placa</th><th>Pedido · cliente</th><th>No local</th><th>Situação</th></tr></thead><tbody>${d.itens.map(x => `<tr><td>${dataBR(x.em)} ${hora(x.em)}</td><td>${esc(x.carga)}<span class="sub">${esc(x.placa)} · ${esc(x.motorista || "")}</span></td><td>${PVB(x.pv)} ${esc(x.nome)}<span class="sub">${esc(x.bairro || "")}</span></td><td>${hora(x.chegou_em)} · ${int(x.permanencia_min)} min<span class="sub">baixa ${int(x.apos_min)} min depois</span></td><td>${esc(x.situacao)}${x.validada_por ? `<span class="sub">${esc(x.validada_por)}</span>` : ""}</td></tr>`).join("") || '<tr><td colspan="5" class="muted">Nenhuma no período.</td></tr>'}</tbody></table></div>
+    <div class="acts"><button type="button" id="rsF">Fechar</button></div>`, (el, fechar) => { $("#rsF", el).onclick = fechar; });
 }
 // PDF do caso: o navegador gera (Salvar como PDF) — sem serviço pago. Leva um código de identificação e a hora da emissão.
 async function dossie(num, pv) {
@@ -3535,7 +3551,12 @@ async function rMotoristas(c) {
         <label class="f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="cfgMapa" ${d.cfg.cliente_mapa !== false ? "checked" : ""} ${ed ? "" : "disabled"} style="width:20px;height:20px"> Cliente vê o mapa (motorista + endereço + caminho pelas ruas)</label>
         ${ed ? '<button type="button" class="primary" id="cfgDistS">Gravar</button>' : ""}</div>
       <p class="cap">O cliente só vê o mapa com o triângulo do motorista quando ele entra na faixa laranja; antes disso vê só "a caminho" e o km.</p>
-      <p class="cap">Tentativas da palavra antes de travar: <b>${int(d.cfg.tentativas)}</b> (muda em Motoristas e app).</p></div>`;
+      <p class="cap">Tentativas da palavra antes de travar: <b>${int(d.cfg.tentativas)}</b> (muda em Motoristas e app).</p></div>
+    <div class="box" style="max-width:720px"><b>⚙ Baixa sistêmica</b><span class="sub">O servidor acompanha o GPS: o motorista ficou no raio do cliente pelo tempo do <b>prazo do atendimento</b> (hoje ${int(d.cfg.permanencia_min || d.cfg.chat_minutos || 15)} min) e não deu baixa no app → depois do tempo abaixo, contado do CHEGOU, o pedido vira <b>ENTREGUE (baixa sistêmica)</b>: some do app e fica para validar no Ao vivo. Não lança nada no ERP.</span>
+      <div class="q-form" style="align-items:end;margin-top:8px">
+        <label class="f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="cfgSis" ${d.cfg.baixa_sistemica !== false ? "checked" : ""} ${ed ? "" : "disabled"} style="width:20px;height:20px"> Ligada</label>
+        <label class="f">Minutos depois do CHEGOU<input type="number" id="cfgSisMin" min="15" max="480" step="5" value="${int(d.cfg.baixa_sistemica_min || 60)}" ${ed ? "" : "disabled"}></label>
+        ${ed ? '<button type="button" class="primary" id="cfgSisS">Gravar</button>' : ""}</div></div>`;
   const cfgCot = d.cfg.cotacao || { ufs_locais: ["SP"], enderecos: [] };
   const linhaEnd = (e = {}) => `<div class="av-cot" style="display:flex;gap:8px;align-items:flex-end;margin-top:6px"><label class="f" style="flex:1;min-width:0">Rua / avenida<input data-cr maxlength="120" value="${esc(e.rua || "")}" placeholder="ex.: RUA DA AVIACAO" ${ed ? "" : "disabled"}></label>
       <label class="f" style="width:110px;flex:none">Número<input data-cn maxlength="8" inputmode="numeric" value="${esc(e.numero || "")}" ${ed ? "" : "disabled"}></label>${ed ? '<button type="button" class="peq warn" data-cx title="Remover">✕</button>' : ""}</div>`;
@@ -3560,6 +3581,8 @@ async function rMotoristas(c) {
   const cds = $("#cfgDistS", c); if (cds) cds.onclick = async () => {
     try { const r = await put(`${API_RUA}/cfg`, { raio_chegada_m: +$("#cfgRaio", c).value, km_laranja: +String($("#cfgLar", c).value).replace(",", "."), km_vermelho: +String($("#cfgVer", c).value).replace(",", "."), cliente_mapa: $("#cfgMapa", c).checked });
       toast(`Gravado: chegou a ${r.raio_chegada_m} m · laranja < ${r.km_laranja} km · vermelho < ${r.km_vermelho} km.`); } catch (e) { toast(e.message, true); } };
+  const css = $("#cfgSisS", c); if (css) css.onclick = async () => { try { const r = await put(`${API_RUA}/cfg`, { baixa_sistemica: $("#cfgSis", c).checked, baixa_sistemica_min: +$("#cfgSisMin", c).value });
+    toast(r.baixa_sistemica ? `Baixa sistêmica ligada: ${r.baixa_sistemica_min} min depois do CHEGOU (permanência ${r.permanencia_min} min).` : "Baixa sistêmica desligada."); } catch (e) { toast(e.message, true); } };
   const cms = $("#cfgMinS", c); if (cms) cms.onclick = async () => { try { const r = await put(`${API_RUA}/cfg`, { chat_minutos: +$("#cfgMin", c).value }); $("#cfgMin", c).value = r.chat_minutos; toast(`Prazo do atendimento: ${r.chat_minutos} min.`); } catch (e) { toast(e.message, true); } };
   const mc = $("#mCopia", c); if (mc) mc.onclick = () => { navigator.clipboard.writeText(url).then(() => toast("Endereço copiado.")).catch(() => toast("Copie o endereço à mão.", true)); };
   c.querySelectorAll("[data-salva]").forEach(b => b.onclick = async () => {
