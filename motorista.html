@@ -576,7 +576,15 @@ async function enviarChat(corpo) {
   catch (e) { if (!e.tratado) S.chatErro = e.offline ? "Sem sinal: a mensagem não foi. Tente de novo." : e.message; atualizarMsgs(); if (!$("#chTela")) desenharChat(); }
 }
 
-// ═══ GPS (só com o app aberto — o navegador não deixa rastrear com a tela apagada) ═══
+// ═══ GPS — no navegador só com o app aberto; no APP ANDROID (RouterKing instalado) continua com a tela apagada ═══
+// [v8.41] Dentro do APK o Capacitor expõe o GPS nativo (serviço em primeiro plano com aviso fixo "RouterKing em rota").
+const NATIVO = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+const BG = NATIVO ? window.Capacitor.registerPlugin("BackgroundGeolocation") : null;
+const LN = NATIVO ? window.Capacitor.registerPlugin("LocalNotifications") : null;
+async function permissaoAvisos() { if (!LN || S.lnPedido) return; S.lnPedido = true; try { await LN.requestPermissions(); } catch (_) {} }
+async function avisarNativo(titulo, texto) {   // tela apagada: notificação com som e vibração (acende a tela na maioria dos Android)
+  if (!LN) return; try { await LN.schedule({ notifications: [{ id: Math.floor(Date.now() / 1000) % 2147483647, title: titulo, body: texto, channelId: "rk-chamado" }] }); } catch (_) {} }
+if (LN) LN.createChannel?.({ id: "rk-chamado", name: "Chamados da central", importance: 5, visibility: 1, vibration: true }).catch(() => {});
 function usarPosicao(pos, fonte) {
   const p = { lat: pos.coords.latitude, lng: pos.coords.longitude, prec: pos.coords.accuracy, t: Date.now(), fonte };
   const ant = S.gps.ult; S.gps.ult = p; S.gps.estado = fonte === "rede" ? "rede" : "ativo"; S.gps.fixT = Date.now(); barraStatus();
@@ -585,6 +593,19 @@ function usarPosicao(pos, fonte) {
   conferirChegada();   // [v6.1] pendente → CHEGOU ao entrar no raio do endereço
 }
 function ligarGps() {
+  if (NATIVO) {
+    if (S.gps.watch != null) return;
+    S.gps.watch = "nativo";
+    permissaoAvisos().finally(() => BG.addWatcher({ backgroundTitle: "RouterKing em rota", backgroundMessage: "Enviando a sua localização das entregas. Fica ligado até \"Cheguei no CD\".",
+        requestPermissions: true, stale: false, distanceFilter: 15 },
+      (loc, err) => {
+        if (err) { S.gps.estado = err.code === "NOT_AUTHORIZED" ? "negado" : "erro"; barraStatus();
+          if (err.code === "NOT_AUTHORIZED" && confirm("O RouterKing precisa da sua localização para as entregas. Abrir as configurações para permitir?")) BG.openSettings();
+          return; }
+        if (loc) usarPosicao({ coords: { latitude: loc.latitude, longitude: loc.longitude, accuracy: loc.accuracy } }, "gps");
+      }).then((id) => { S.gps.bgId = id; }).catch(() => { S.gps.watch = null; S.gps.estado = "erro"; barraStatus(); }));
+    return;
+  }
   if (S.gps.watch != null || !("geolocation" in navigator)) { if (!("geolocation" in navigator)) S.gps.estado = "erro"; return; }
   S.gps.watch = navigator.geolocation.watchPosition(pos => usarPosicao(pos, "gps"),
     err => { if (!(S.gps.estado === "rede" && Date.now() - (S.gps.fixT || 0) < 120000)) S.gps.estado = err.code === 1 ? "negado" : "erro"; barraStatus(); posicaoPelaRede(); }, { enableHighAccuracy: true, maximumAge: 15000, timeout: 30000 });
@@ -603,7 +624,10 @@ function sinalVida() {
   if (Date.now() - (S.gps.sinalT || 0) < 55000) return; S.gps.sinalT = Date.now();
   api("/sinal", { gps: S.gps.estado || "" }).catch(() => {});
 }
-function pararGps() { if (S.gps.watch != null) navigator.geolocation.clearWatch(S.gps.watch); S.gps.watch = null; S.gps.estado = "parado"; barraStatus(); }
+function pararGps() {
+  if (NATIVO) { if (S.gps.bgId) BG.removeWatcher({ id: S.gps.bgId }).catch(() => {}); S.gps.bgId = null; }
+  else if (S.gps.watch != null) navigator.geolocation.clearWatch(S.gps.watch);
+  S.gps.watch = null; S.gps.estado = "parado"; barraStatus(); }
 // [v5.5] a tela fica SEMPRE ligada com o motorista logado (sem opção na tela): o GPS só funciona com o app aberto
 async function manterTela() { if (S.wake || !("wakeLock" in navigator) || document.visibilityState !== "visible") return;
   try { S.wake = await navigator.wakeLock.request("screen"); S.wake.addEventListener("release", () => { S.wake = null; }); } catch (_) { S.wake = null; } }
@@ -623,6 +647,7 @@ async function carregar() {
     const antes = naoLidas();
     S.dados = await api("/cargas");
     if (naoLidas() > antes && navigator.vibrate) navigator.vibrate([180, 90, 180]);   // [v6.1] a frota respondeu
+    if (naoLidas() > antes && NATIVO && document.visibilityState !== "visible") avisarNativo("📞 A central está te chamando", "Abra o RouterKing para ver a mensagem.");   // [v8.41]
     S.cacheEm = null;
     marcarFila(); guardarCache();
     manterTela();
@@ -641,7 +666,7 @@ function podeAtualizar() {   // não redesenha enquanto o motorista digita — s
   const c = cargaAtual(), p = c && c.pedidos.find(x => x.pv === S.ped);
   return !!(p && p.liberacao === "pendente" && !S.modo);
 }
-setInterval(() => { if (document.visibilityState === "visible" && S.me && S.me.motorista) { sinalVida(); enviarFila().then(() => { if (podeAtualizar()) carregar(); }); } }, 15000);
+setInterval(() => { if ((document.visibilityState === "visible" || (NATIVO && S.gps.watch != null)) && S.me && S.me.motorista) { sinalVida(); enviarFila().then(() => { if (podeAtualizar()) carregar(); }); } }, 15000);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S.me && S.me.motorista) { enviarFila(); carregar(); manterTela(); } });
 window.addEventListener("online", () => { S.online = true; barraStatus(); enviarFila().then(carregar); });
 window.addEventListener("offline", () => { S.online = false; barraStatus(); });

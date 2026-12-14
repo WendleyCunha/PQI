@@ -1,0 +1,17 @@
+{
+  "appId": "br.com.kingstar.routerking",
+  "appName": "RouterKing",
+  "webDir": "www",
+  "server": {
+    "url": "https://pqi-c2tu.onrender.com/motorista/",
+    "allowNavigation": ["pqi-c2tu.onrender.com"],
+    "cleartext": false
+  },
+  "android": {
+    "useLegacyBridge": true,
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "LocalNotifications": { "iconColor": "#1F4FA3" }
+  }
+}
