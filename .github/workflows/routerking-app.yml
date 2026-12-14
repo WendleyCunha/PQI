@@ -1,0 +1,80 @@
+# RouterKing — app Android do motorista (o mesmo /motorista/ do PQI + GPS com a tela desligada).
+# Compila no GitHub (grátis) e publica o APK em Releases › routerking-app:
+#   https://github.com/WendleyCunha/PQI/releases/download/routerking-app/RouterKing.apk
+# Assinatura fixa (para o celular aceitar as atualizações por cima): segredos RK_KEYSTORE_B64 e RK_KEYSTORE_SENHA.
+# Sem os segredos sai um APK de teste (assinatura de depuração, muda a cada compilação).
+name: RouterKing app (Android)
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "android-app/**"
+      - ".github/workflows/routerking-app.yml"
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Dependências
+        run: npm install --no-audit --no-fund
+      - name: Projeto Android
+        run: |
+          npx cap add android
+          npx cap sync android
+          sed -i "s/versionCode 1/versionCode ${GITHUB_RUN_NUMBER}/; s/versionName \"1.0\"/versionName \"1.${GITHUB_RUN_NUMBER}\"/" android/app/build.gradle
+      - name: Assinatura
+        env:
+          KS: ${{ secrets.RK_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/rk.jks"
+            cat >> android/app/build.gradle <<'GRADLE'
+          android {
+              signingConfigs {
+                  rk {
+                      storeFile file(System.getenv("RK_KS"))
+                      storePassword System.getenv("RK_PASS")
+                      keyAlias "routerking"
+                      keyPassword System.getenv("RK_PASS")
+                  }
+              }
+              buildTypes { release { signingConfig signingConfigs.rk; minifyEnabled false } }
+          }
+          GRADLE
+            echo "TIPO=release" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Sem RK_KEYSTORE_B64: gerando APK de teste (assinatura de depuração)."
+            echo "TIPO=debug" >> "$GITHUB_ENV"
+          fi
+      - name: Compilar
+        env:
+          RK_KS: ${{ runner.temp }}/rk.jks
+          RK_PASS: ${{ secrets.RK_KEYSTORE_SENHA }}
+        run: |
+          cd android
+          chmod +x gradlew
+          if [ "$TIPO" = "release" ]; then ./gradlew assembleRelease --no-daemon; cp app/build/outputs/apk/release/app-release.apk ../RouterKing.apk
+          else ./gradlew assembleDebug --no-daemon; cp app/build/outputs/apk/debug/app-debug.apk ../RouterKing.apk; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RouterKing-apk
+          path: android-app/RouterKing.apk
+      - name: Publicar em Releases (link fixo para os motoristas)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view routerking-app >/dev/null 2>&1 || gh release create routerking-app --title "RouterKing · app Android" --notes "App do motorista com GPS em segundo plano. Baixe RouterKing.apk e instale (permitir instalar de fontes desconhecidas)."
+          gh release upload routerking-app RouterKing.apk --clobber
