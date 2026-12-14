@@ -14,6 +14,7 @@ import copy
 import os
 import sys
 
+os.environ.setdefault("RK_SISTEMICA_DESLIGADA", "1")   # [v8.40] o vigia não roda sozinho no teste
 os.environ.setdefault("MOTORISTA_GEO", "0")   # [v6.1] nos testes nada sai para a internet (OpenStreetMap/BrasilAPI)
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -704,6 +705,67 @@ def teste_link_cliente():
     USUARIO.update(abas={})
 
 
+def teste_baixa_sistemica():
+    """[v8.40] O servidor vê pelo GPS que o motorista chegou e ficou no local; sem baixa no app em 1 h → ENTREGUE sistêmica."""
+    print("Baixa sistêmica")
+    ligar_memoria()
+    M.GEO_FILA.clear()
+    Q.placas()["ABC1D23"] = {"motorista": "João Ferreira"}
+    importar("064701", "ABC1D23", [("760001", "Ana Rocha", 1), ("760002", "Carlos Dias", 1)])
+    orig = M.geocodificar
+    M.geocodificar = lambda p: {"lat": -23.550000, "lng": -46.633000, "fonte": "endereço"} if p["pv"] == "760001" else {"lat": -23.600000, "lng": -46.700000, "fonte": "endereço"}
+    try:
+        app = montar()
+        mot, pq = TestClient(app), TestClient(app)
+        entrar(mot, "ABC1D23", "João Ferreira", iniciar=True)
+        mot.get("/api/motorista/cargas")
+        M._geo_trabalhar()
+        USUARIO["abas"] = {"aovivo": 2, "historico": 1}
+        k1 = Q.num_chave("760001")
+        ok(mot.post("/api/motorista/gps", json={"lat": -23.5800, "lng": -46.6330, "prec": 10}).json()["ok"], "GPS longe do cliente")
+        ev = lambda: M.rua(BANCO[Q.COL_CARGAS]["064701"])["pedidos"].get(k1) or {}
+        ok(not ev().get("chegou"), "longe: não chega")
+        mot.post("/api/motorista/gps", json={"lat": -23.5502, "lng": -46.6331, "prec": 10})
+        ok(ev().get("chegou", {}).get("servidor") and ev()["chegou"]["conferido"], "dentro do raio: o SERVIDOR marca CHEGOU (sem depender da tela do app)")
+        ok(not ev()["presenca"].get("ok"), "presença começa a contar")
+        ok(M.baixas_sistemicas() == 0, "sem a permanência, nada de baixa")
+        # passa a permanência (15 min = prazo do atendimento)
+        with M.TRAVA:
+            c = M.rk_carga("064701"); M.rua(c)["pedidos"][k1]["presenca"]["t"] -= M.permanencia_min() * 60 + 1; M.rk_gravar(c)
+        mot.post("/api/motorista/gps", json={"lat": -23.5501, "lng": -46.6332, "prec": 10})
+        ok(ev()["presenca"]["ok"] and ev()["presenca"]["min"] == 15, "15 min no local: presença confirmada")
+        ok(M.baixas_sistemicas() == 0, "antes de 1 h do CHEGOU, ainda espera a baixa do app")
+        with M.TRAVA:
+            c = M.rk_carga("064701")
+            M.rua(c)["pedidos"][k1]["chegou"]["em"] = (M.datetime.fromisoformat(M.agora()) - M.timedelta(minutes=61)).isoformat(timespec="seconds")
+            M.rk_gravar(c)
+        ok(M.baixas_sistemicas() == 1 and ev()["desfecho"] == "entregue" and ev()["fonte"] == "sistema" and ev()["sistemica"]["apos_min"] >= 61,
+           "1 h depois do CHEGOU sem baixa no app: ENTREGUE com baixa sistêmica")
+        ok(M.baixas_sistemicas() == 0, "não repete")
+        app_c = mot.get("/api/motorista/cargas").json()["cargas"][0]
+        ok([p["pv"] for p in app_c["pedidos"]] == ["760002"] and app_c["sistemicas"] == 1 and app_c["feitos"] == 1, "some da tela do app (conta como feita)")
+        av = pq.get("/api/routerking/ao-vivo").json()
+        ok(av["kpi"]["sistemica"] == 1 and av["kpi"]["sistemica_validar"] == 1 and av["kpi"]["entregues"] == 1, "Ao vivo conta como entregue e mostra que falta validar")
+        ok(any(h["acao"] == "BAIXA SISTÊMICA (entregue)" for h in BANCO[Q.COL_CARGAS]["064701"]["historico"]), "fica no histórico da carga")
+        r = pq.get("/api/routerking/sistemicas").json()
+        ok(r["total"] == 1 and r["a_validar"] == 1 and r["por_placa"][0]["nome"] == "ABC1D23", "relatório por placa/motorista/transportadora")
+        ok(pq.post("/api/routerking/cargas/064701/pedido/760002/sistemica").status_code == 409, "só valida o que é sistêmica")
+        ok(pq.post("/api/routerking/cargas/064701/pedido/760001/sistemica").status_code == 200, "PCL confirma a baixa sistêmica")
+        ok(pq.get("/api/routerking/sistemicas").json()["itens"][0]["situacao"] == "confirmada", "relatório mostra confirmada")
+        # outra: chega, sai antes de 15 min → não conta
+        k2 = Q.num_chave("760002")
+        mot.post("/api/motorista/gps", json={"lat": -23.6001, "lng": -46.7001, "prec": 10})
+        mot.post("/api/motorista/gps", json={"lat": -23.6400, "lng": -46.7400, "prec": 10})
+        pr = M.rua(BANCO[Q.COL_CARGAS]["064701"])["pedidos"][k2]["presenca"]
+        ok(pr.get("saiu") and not pr.get("ok"), "passou e saiu antes do tempo: presença NÃO confirmada")
+        r = pq.put("/api/routerking/cargas/064701/pedido/760001/desfecho", json={"desfecho": "retorno", "motivo": "Cliente ausente"})
+        ok(r.status_code == 200 and pq.get("/api/routerking/sistemicas").json()["itens"][0]["situacao"] == "confirmada", "validada não muda de situação depois")
+        M.app_cfg()["cfg"]["baixa_sistemica"] = False
+        ok(M.baixas_sistemicas() == 0, "dá para desligar em Motoristas e app")
+    finally:
+        M.geocodificar = orig
+
+
 def teste_paginas():
     print("Páginas do app")
     app = montar()
@@ -730,5 +792,6 @@ if __name__ == "__main__":
     teste_sem_sinal_e_cotacao()
     teste_chegou_e_fotos()
     teste_link_cliente()
+    teste_baixa_sistemica()
     teste_paginas()
     print(f"\n{OK} verificações ok.")
