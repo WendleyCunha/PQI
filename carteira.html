@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" class="rk">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Carteira de Encomendas — King Star</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="/pqi-acesso.js" data-modulo="carteira"></script>
 <style>
 /* ═══ Mesmo padrão visual do PQI (Diário, Mapa, Diagnóstico, Organogramas) ═══ */
@@ -306,7 +306,7 @@ button.kpi.ativo{box-shadow:inset 0 0 0 2px var(--kc,var(--steel))}
 /* painel do pedido CX ⇄ Compras */
 .pg{display:flex;flex-direction:column;gap:10px;background:var(--paper);border:1px solid var(--rule);border-radius:10px;padding:12px 14px;white-space:normal}
 .pg-topo{font-size:14px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-.pg-cols{display:grid;grid-template-columns:1fr 1fr;gap:12px} @media (max-width:900px){.pg-cols{grid-template-columns:1fr}}
+.pg-cols{display:grid;grid-template-columns:1fr 1fr;gap:12px} .pg-cols.pg-uma{grid-template-columns:1fr} @media (max-width:900px){.pg-cols{grid-template-columns:1fr}}
 .pg-col{background:var(--sheet);border:1px solid var(--rule);border-top:4px solid var(--ac);border-radius:10px;padding:10px 12px;min-width:0}
 .pg-col h4{margin:0 0 8px;font-size:16px}
 .pg-cols.foco-cx .pg-col:last-child,.pg-cols.foco-co .pg-col:first-child{box-shadow:0 0 0 2px color-mix(in srgb,var(--ac) 40%,transparent)}
@@ -394,16 +394,89 @@ table.ar-t{min-width:1400px} table.ar-t td{vertical-align:top}
 #popTrf h3{margin:4px 0}.trf-av{display:flex;gap:10px;align-items:center;justify-content:space-between;border:1px solid var(--line,#e3e6ec);border-left:6px solid var(--amber,#C98A0B);border-radius:10px;padding:10px 12px;margin:8px 0;font-size:13px}
 .trf-av.ok{border-left-color:var(--ok,#2F7D4F)}.trf-av.bad{border-left-color:var(--bad,#B83232)}.trf-av small{display:block;color:var(--muted,#667);margin-top:2px}.trf-bts{display:flex;flex-direction:column;gap:6px;flex-shrink:0}
 </style>
+<style>
+/* ═══════════════════════════════════════════════════════════════════════════
+   [v4.32] VISUAL ROUTERKING na Carteira — só visual (dados e regras iguais).
+   Escuro por padrão, com a opção clara do PQI (data-theme="light"). Abas na barra de cima.
+   ═══════════════════════════════════════════════════════════════════════════ */
+:root.rk,:root.rk[data-theme="dark"]{
+  --paper:#070A12; --sheet:rgba(17,22,36,.72); --ink:#EEF1F8; --ink-2:#B9C1D3; --ink-3:#8790A6;
+  --rule:rgba(148,163,184,.16); --rule-2:rgba(148,163,184,.09); --steel:#A5B4FC; --steel-soft:rgba(129,140,248,.14);
+  --amber:#FBBF24; --amber-soft:rgba(251,191,36,.13); --ok:#34D399; --ok-soft:rgba(52,211,153,.13); --bad:#EF4444; --bad-soft:rgba(239,68,68,.13);
+  --prog:#22D3EE; --prog-soft:rgba(34,211,238,.13); --block:#C4B5FD; --block-soft:rgba(196,181,253,.13); --idle:#64748B; --idle-soft:rgba(100,116,139,.18);
+  --rk-vidro:linear-gradient(145deg,rgba(23,29,47,.82),rgba(12,16,28,.78)); --rk-borda:rgba(148,163,184,.14); --rk-brilho:0 18px 50px -24px rgba(0,0,0,.8);
+  --rk-neon:linear-gradient(135deg,#22D3EE,#818CF8 60%,#8B5CF6); --rk-solido:#0E1322; --rk-barra:rgba(7,10,18,.74);
+  color-scheme:dark;
+}
+:root.rk[data-theme="light"]{
+  --paper:#EEF1F8; --sheet:rgba(255,255,255,.86); --ink:#111827; --ink-2:#374151; --ink-3:#6B7280; --rule:rgba(15,23,42,.10); --rule-2:rgba(15,23,42,.06);
+  --steel:#4F46E5; --steel-soft:rgba(79,70,229,.10); --ok:#059669; --ok-soft:rgba(5,150,105,.10); --bad:#DC2626; --bad-soft:rgba(220,38,38,.08); --amber:#B45309; --amber-soft:rgba(180,83,9,.10);
+  --prog:#0891B2; --prog-soft:rgba(8,145,178,.10); --block:#6D28D9; --block-soft:rgba(109,40,217,.08);
+  --rk-vidro:linear-gradient(145deg,rgba(255,255,255,.92),rgba(248,250,255,.86)); --rk-borda:rgba(15,23,42,.08); --rk-brilho:0 18px 40px -26px rgba(15,23,42,.35);
+  --rk-solido:#FFFFFF; --rk-barra:rgba(238,241,248,.82); color-scheme:light;
+}
+html.rk body{font:14.5px/1.55 "Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--paper);min-height:100vh;
+  background-image:radial-gradient(1100px 600px at 8% -10%,rgba(129,140,248,.20),transparent 60%),radial-gradient(900px 520px at 100% 0%,rgba(34,211,238,.13),transparent 60%),radial-gradient(800px 600px at 50% 110%,rgba(232,179,61,.10),transparent 60%);background-attachment:fixed}
+html.rk h1,html.rk h2,html.rk h3,html.rk h4,html.rk .cond,html.rk .kpi b,html.rk th{font-family:"Inter",system-ui,sans-serif;letter-spacing:-.01em}
+html.rk button,html.rk .btn{font-family:"Inter",system-ui,sans-serif;border-radius:12px;background:rgba(148,163,184,.08);border-color:var(--rk-borda)}
+html.rk button:hover{border-color:rgba(165,180,252,.45)}
+html.rk button.primary{background:var(--rk-neon);border-color:transparent;color:#fff;font-weight:600}
+html.rk input,html.rk select,html.rk textarea{border-radius:10px;background:rgba(148,163,184,.08);border-color:var(--rk-borda)}
+html.rk[data-theme="light"] input,html.rk[data-theme="light"] select,html.rk[data-theme="light"] textarea{background:#fff}
+html.rk select option{background:var(--rk-solido);color:var(--ink)}
+html.rk .box,html.rk .kpi,html.rk .doc-head,html.rk .tbl-wrap,html.rk .setor-card,html.rk .vc-col{background:var(--rk-vidro);border-color:var(--rk-borda);border-radius:18px;box-shadow:var(--rk-brilho);backdrop-filter:blur(10px)}
+html.rk .doc-head{border-left:4px solid var(--steel)}
+html.rk .kpi{border-top:3px solid var(--kc,var(--rk-borda))}
+html.rk .kpi-destaque{background:linear-gradient(145deg,rgba(239,68,68,.16),rgba(12,16,28,.78));border-color:rgba(239,68,68,.5)}
+html.rk[data-theme="light"] .kpi-destaque{background:linear-gradient(145deg,rgba(239,68,68,.10),#fff)}
+html.rk th{background:var(--rk-solido);color:var(--ink-2)}
+html.rk td{border-color:var(--rule)}
+html.rk dialog{background:var(--rk-solido);border:1px solid var(--rk-borda);border-radius:22px;box-shadow:0 30px 80px -30px rgba(0,0,0,.8)}
+html.rk dialog .acts{background:var(--rk-solido)}
+html.rk dialog::backdrop{background:rgba(3,6,14,.6);backdrop-filter:blur(4px)}
+html.rk section > header{border-bottom:1px solid var(--rk-borda)}
+html.rk .pill{border-radius:99px}
+/* barra de cima com as abas (padrão RouterKing) */
+html.rk .bar{background:var(--rk-barra);backdrop-filter:blur(14px);border-bottom:1px solid var(--rk-borda)}
+.bar-in{padding:8px 24px}
+.bar .who{margin-right:0;flex:none;max-width:240px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.bar .side-rg{position:static;width:auto;flex:1;min-width:0;display:flex;flex-direction:row;align-items:center;gap:6px;overflow-x:auto;max-height:none;
+  padding:5px;border-radius:16px;background:rgba(148,163,184,.07);border:1px solid var(--rk-borda,var(--rule));box-shadow:none;scrollbar-width:none}
+.bar .side-rg::-webkit-scrollbar{display:none}
+.bar .side-btn{width:auto;min-width:0;flex:none;flex-direction:row;gap:8px;padding:8px 14px;border-radius:12px;font:600 13.5px/1.2 "Inter",system-ui,sans-serif;white-space:nowrap;position:relative;color:var(--ink-3);background:none}
+.bar .side-btn svg{width:17px;height:17px}
+.bar .side-btn br{display:none}
+.bar .side-btn .n{position:static;margin-left:2px}
+.bar .side-btn.ativo{background:var(--steel-soft);color:var(--steel);border-color:rgba(165,180,252,.35)}
+.bar .side-sep{flex:none;width:1px;height:22px;margin:0 4px;background:var(--rk-borda,var(--rule))}
+.shell-item{display:block}
+.conteudo-item{width:100%}
+@media (max-width:760px){.bar-in{padding:8px 10px;flex-wrap:wrap}.bar .side-rg{order:3;flex-basis:100%}.bar .side-btn span:not(.n){display:none}}
+/* Painel v4.32: Vencidos com Compras e CX */
+.vc-tot{font-size:20px;color:var(--bad);margin:0 2px}
+.vc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}
+.vc-col{border:1px solid var(--rule);border-radius:14px;padding:14px;border-top:3px solid var(--fc)}
+.vc-top{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin-bottom:10px}
+.vc-top span{font-weight:600}
+.vc-top b{font:700 30px/1 "Inter",system-ui,sans-serif;color:var(--ok)}
+.vc-top small{color:var(--ink-3);font-size:12.5px;flex-basis:100%}
+.vc-cats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+.vc-cat{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:10px 12px;border-left:3px solid var(--cc)}
+.vc-cat span{font-size:12.5px;color:var(--ink-2)}
+.vc-cat b{font:700 20px/1.1 "Inter",system-ui,sans-serif}
+.vc-cat small{color:var(--ink-3);font-size:12px}
+.vc-cat.sel{background:var(--steel-soft);border-color:var(--steel)}
+</style>
 </head>
 <body>
 <div class="bar"><div class="bar-in">
   <span class="who" id="who"><i class="dot" id="dot"></i><span id="whoTxt">Carregando…</span></span>
+  <nav class="side-rg" id="menu" aria-label="Seções da carteira"></nav>
   <button type="button" id="btRelatorio" hidden title="Excel com as duas planilhas do BI unidas + tudo o que foi digitado no sistema">⬇️ Relatório completo</button>
   <button type="button" id="btImportar" class="primary" hidden>⤒ Importar a carteira do dia</button>
 </div></div>
 <div class="wrap">
   <div class="shell-item">
-    <nav class="side-rg" id="menu" aria-label="Seções da carteira"></nav>
     <div class="conteudo-item"><div id="lembreteAreas" class="lembrete" hidden aria-live="polite"></div><main id="root"><p class="cap">Carregando a carteira…</p></main></div>
   </div>
   <footer class="doc-foot">Carteira de Encomendas · BI “Pedidos em Aberto” + “PV Abertos”, unidos por loja + pedido · cada classificação deixa a pendência com um setor.</footer>
@@ -809,11 +882,12 @@ function render(){
 // ═══════════════════════════════════════════════════════════════════
 // FILTROS (compartilhados entre Carteira e Itens)
 // ═══════════════════════════════════════════════════════════════════
-const F={sit:"",busca:"",loja:"",st:"",sp:"",tp:"",grupo:"",local:"",ag:"",ci:"",prazo:"",bloq:"",trat:"",setor:"",motivo:"",novo:false,produto:""};
-const ROT_F={sit:"Status do pedido",loja:"Loja",st:"Status",sp:"Status do pedido",tp:"Tipo",grupo:"Grupo",local:"Local",ag:"Agenda",ci:"Cidade",prazo:"Prazo",bloq:"Bloqueio",trat:"Tratativa",setor:"Setor",motivo:"Motivo",produto:"Produto",novo:"Novos"};
+const F={semEcom:false,sit:"",busca:"",loja:"",st:"",sp:"",tp:"",grupo:"",local:"",ag:"",ci:"",prazo:"",bloq:"",trat:"",setor:"",motivo:"",novo:false,produto:""};
+const ROT_F={semEcom:"Sem e-commerce (loja 41)",sit:"Status do pedido",loja:"Loja",st:"Status",sp:"Status do pedido",tp:"Tipo",grupo:"Grupo",local:"Local",ag:"Agenda",ci:"Cidade",prazo:"Prazo",bloq:"Bloqueio",trat:"Tratativa",setor:"Setor",motivo:"Motivo",produto:"Produto",novo:"Novos"};
 function limparFiltros(){ Object.keys(F).forEach(k=>F[k]=typeof F[k]==="boolean"?false:""); }
 function novos(){ return new Set((FOTO&&FOTO.meta&&FOTO.meta.novos)||[]); }
 function passa(p,ignorarItem){
+  if(F.semEcom&&ehEcom(p)) return false;   // [v4.32] e-commerce (loja 41) fica separado no Painel
   const t=nrm(F.busca);
   if(t&&![p.p,p.n,p.c,p.k,p.ci,...p.it.flatMap(i=>[i[IT.prod],i[IT.desc]])].some(x=>nrm(x).includes(t))) return false;
   if(F.sit&&situacao(p)!==F.sit) return false;
@@ -878,86 +952,68 @@ function graficoLinhas(series, rotulos){
     se.v.forEach((v,i)=>{ s+=`<circle cx="${x(i)}" cy="${y(v)}" r="3" fill="${se.cor}"><title>${esc(se.nome)} · ${rotulos[i]}: ${int(v)}</title></circle>`; }); });
   return s+`</svg><div class="legenda">${series.map(se=>`<span><i style="background:${se.cor}"></i>${esc(se.nome)}</span>`).join("")}</div>`;
 }
-function renderPainelBase(c){
-  const P=FOTO.pedidos, R=resumoDaFoto(P), m=FOTO.meta||{}, tr=[...TRAT.values()];
-  const abertas=tr.filter(aberta), semTrat=P.filter(p=>bloqueado(p)&&!aberta(tratDe(p.k))).length, atrasBloqSem=P.filter(p=>bloqueado(p)&&prazo(p).cls==="atrasado"&&!aberta(tratDe(p.k))).length;
-  const chavesFoto=new Set(P.map(p=>p.k));
-  // [v4.12] blocos da carteira: o foco é o BLOQUEADO ATRASADO; alerta e projeção à parte (sem somar um no outro)
-  const bl=P.filter(bloqueado), soma=l=>l.reduce((a,p)=>a+(p.v||0),0);
-  const B={tot:bl, atr:bl.filter(p=>prazo(p).cls==="atrasado"), alerta:bl.filter(p=>prazo(p).cls==="alerta"), proj:bl.filter(p=>["emdia","semdata"].includes(prazo(p).cls)), cart:P.filter(emCarteira),   // [v4.18] CARTEIRA = Qtd Bloq 1 com entrega > 30 dias
-    libSem:P.filter(p=>!bloqueado(p)&&situacao(p)==="SEM AGENDAMENTO")};
-  // [v4.22] Painel 100% pela esteira: o que cada setor tabulou + o que a planilha confirmou
-  const PT=pendenciasTriagem(), FLX=pedidosFluxo(), semTabDe=l=>l.filter(p=>noFluxo(p)&&!algumaRes(interDe(p.k)));
-  B.atrSem=B.atr.filter(p=>noFluxo(p)&&setoresEsteira().some(s=>precisaDe(estadoArea(p,s.id)))).length;
-  B.atrSemTri=semTabDe(B.atr).length;
-  const falhas=[]; FLX.forEach(p=>{ const d=interDe(p.k); setoresEsteira().forEach(s=>{ const e=estadoArea(p,s.id,d); if(e.st==="falhou") falhas.push({p,a:s.id,e,r:e.r}); }); });
-  falhas.sort((a,b)=>String(b.r&&b.r.em).localeCompare(String(a.r&&a.r.em)));
-  const porUsu=new Map(); falhas.forEach(x=>{ const k=(x.r&&x.r.por)||"—"; porUsu.set(k,(porUsu.get(k)||0)+1); }); const rankFal=[...porUsu.entries()].sort((a,b)=>b[1]-a[1]);
-  const fotoK=new Map(P.map(p=>[p.k,p])), resolv=[];
-  INTER.forEach((doc,k)=>{ const d=doc.dados; if(!d||!(d.res_hist||[]).length) return; const p=fotoK.get(k), ult=d.res_hist[d.res_hist.length-1];
-    const como=!p?"saiu da planilha":!temBloqueio(p)?"liberado":emCarteira(p)?"foi para CARTEIRA (entrega > "+cfg().dias_carteira+" dias)":""; if(como) resolv.push({k,d,p,ult,como}); });
-  resolv.sort((a,b)=>String(b.ult.em).localeCompare(String(a.ult.em)));
+// [v4.32] PAINEL SIMPLES — só: Carteira — bloqueados · Vencidos (Compras e CX) · Resumo executivo · Evolução (CX + Compras)
+//   · Itens mais bloqueados · Bloqueados por loja · E-commerce (loja 41) separado. O resto saiu de vez.
+const LOJA_ECOM="41";
+function ehEcom(p){ return String((p&&p.l)||"").replace(/^0+/,"")===LOJA_ECOM; }
+function pedPainel(){ return FOTO.pedidos.filter(p=>!ehEcom(p)); }
+function blocosBloq(P){ const bl=P.filter(bloqueado);
+  return {tot:bl, atr:bl.filter(p=>prazo(p).cls==="atrasado"), alerta:bl.filter(p=>prazo(p).cls==="alerta"), proj:bl.filter(p=>["emdia","semdata"].includes(prazo(p).cls)),
+    cart:P.filter(emCarteira), libSem:P.filter(p=>!bloqueado(p)&&situacao(p)==="SEM AGENDAMENTO"), n:P.length}; }
+function somaV(l){ return l.reduce((a,p)=>a+(p.v||0),0); }
+function cardsBloq(B,pref){ const lim=cfg().dias_alerta, av=cfg().dias_aviso, ca=cfg().dias_carteira;
+  return `<div class="kpis">
+      <button type="button" class="kpi k-bad kpi-destaque" data-${pref}="b_atr"><span>🔴 Bloqueados ATRASADOS</span><b>${int(B.atr.length)}</b><small>entrega em até ${lim} dias (D+${lim}) ou vencida · ${moeda(somaV(B.atr))}<br>${int(B.atr.filter(p=>prazo(p).n<0).length)} já vencidos</small></button>
+      <button type="button" class="kpi k-warn" data-${pref}="b_alerta"><span>🟠 Bloqueados em ALERTA</span><b>${int(B.alerta.length)}</b><small>entrega de ${lim+1} a ${av} dias · ${moeda(somaV(B.alerta))}</small></button>
+      <button type="button" class="kpi k-azul" data-${pref}="b_proj"><span>📦 Bloqueados — projeção</span><b>${int(B.proj.length)}</b><small>entrega de ${av+1} a ${ca} dias · ${moeda(somaV(B.proj))}</small></button>
+      <button type="button" class="kpi k-cinza" data-${pref}="b_tot"><span>⛔ Total de bloqueados</span><b>${int(B.tot.length)}</b><small>${moeda(somaV(B.tot))} · ${B.n?Math.round(B.tot.length/B.n*100):0}% dos pedidos</small></button>
+      <button type="button" class="kpi k-azul" data-${pref}="b_cart"><span>📁 Em CARTEIRA</span><b>${int(B.cart.length)}</b><small>Qtd Bloq 1 · entrega acima de ${ca} dias ou sem data · ${moeda(somaV(B.cart))}</small></button>
+      <button type="button" class="kpi k-roxo" data-${pref}="lib_sem"><span>📅 Liberados SEM AGENDAMENTO</span><b>${int(B.libSem.length)}</b><small>${moeda(somaV(B.libSem))}</small></button></div>`; }
+function filtroCard(k){ return k==="b_atr"?{bloq:"sim",prazo:"atrasado"}:k==="b_alerta"?{bloq:"sim",prazo:"alerta"}:k==="b_proj"?{bloq:"sim",prazo:"projecao"}:k==="b_tot"?{bloq:"sim"}:k==="b_cart"?{bloq:"carteira"}:{bloq:"nao",sit:"SEM AGENDAMENTO"}; }
+// Vencidos (até hoje) = 100% · efetividade do Compras e do CX sobre o MESMO total
+function blocoVencidos(box){
+  const V=pedidosAtrasados().filter(p=>(prazo(p).n??0)<=0), tot=V.length;
+  const st=setoresEsteira().filter(s=>["compras","cx"].includes(s.id));
+  const sel=PNL.venc||"";
+  const col=s=>{ const L=linhasSetor(s.id,V), cat={}; Object.keys(CAT_SETOR).forEach(k=>cat[k]=L.filter(x=>x.c===k)); const ef=cat.acao.length;
+    return `<div class="vc-col" style="--fc:${s.cor||corArea(s.id)}"><div class="vc-top"><span>${esc(ICO_SETOR[s.id]||"📌")} ${esc(s.nome)}</span><b>${fmtPct(ef,tot)}</b><small>efetividade · ${int(ef)} de ${int(tot)} com ação efetiva</small></div>
+      <div class="vc-cats">${Object.entries(CAT_SETOR).map(([k,c])=>`<button type="button" class="vc-cat${sel===s.id+"|"+k?" sel":""}" style="--cc:${c.cor}" data-vc="${s.id}|${k}" title="${esc(c.sub)}"><span>${esc(c.rot)}</span><b>${int(cat[k].length)}</b><small>${fmtPct(cat[k].length,tot)}</small></button>`).join("")}</div></div>`; };
+  box.innerHTML=`<div class="box vc"><div class="sectionhead"><b>⏰ Vencidos (até hoje) <span class="vc-tot">${int(tot)}</span> = 100% · efetividade — Compras e CX</b></div>
+    <p class="cap" style="margin:2px 0 10px">Bloqueados com a data de entrega vencida ou vencendo hoje. As duas efetividades usam o mesmo total (${int(tot)}): <b>com ação efetiva ÷ vencidos</b>. Um pedido pode passar pelos dois setores — por isso Compras e CX não somam entre si. Clique numa caixa para ver os pedidos.</p>
+    ${tot?`<div class="vc-grid">${st.map(col).join("")}</div>`:'<p class="cap">Nenhum bloqueado vencido. 👌</p>'}<div id="vcLista"></div></div>`;
+  box.querySelectorAll("[data-vc]").forEach(b=>b.onclick=()=>{ PNL.venc=PNL.venc===b.dataset.vc?"":b.dataset.vc; render(); setTimeout(()=>{ const z=$("#vcLista"); if(z&&PNL.venc) z.scrollIntoView({behavior:"smooth",block:"start"}); },0); });
+  if(sel){ const [a,k]=sel.split("|"), L=linhasSetor(a,V).filter(x=>x.c===k); listaPedidosPainel($("#vcLista",box),L.map(x=>x.p),`${nomeSetor(a)} · ${CAT_SETOR[k].rot.replace(/^[^\wÀ-ú0-9]+/,"")}`); }
+}
+function blocoEcommerce(box){
+  const E=FOTO.pedidos.filter(ehEcom), B=blocosBloq(E);
+  box.innerHTML=`<div class="box ecom"><div class="sectionhead"><b>🛍️ E-commerce — loja ${LOJA_ECOM} (separado)</b><span class="muted">${int(E.length)} pedido(s) · ${moeda(somaV(E))}</span></div>
+    <p class="cap" style="margin:2px 0 8px">Os pedidos da loja ${LOJA_ECOM} ficam só aqui — não entram nos números de cima. Clique num card para ver os pedidos.</p>
+    ${E.length?cardsBloq(B,"ek"):'<p class="cap">Nenhum pedido da loja 41 nesta carteira.</p>'}</div>`;
+  box.querySelectorAll("[data-ek]").forEach(b=>b.onclick=()=>irCarteira({...filtroCard(b.dataset.ek),loja:E.length?E[0].l:LOJA_ECOM}));
+}
+function renderPainel(c){
+  const P=pedPainel(), R=resumoDaFoto(P), m=FOTO.meta||{}, B=blocosBloq(P);
   c.innerHTML=`<header class="doc-head"><div><h1>Carteira de ${dataBR(FOTO_DATA)}</h1>
-      <p class="obj">${int(R.pedidos)} pedidos · ${int(R.itens)} itens · ${int(R.unidades)} unidades · ${moeda(R.valor)} em carteira</p>
-      <p class="cap" style="margin:6px 0 0">Logística D+${cfg().dias_alerta}: entrega em até ${cfg().dias_alerta} dias (ou vencida) = <b>atrasado</b>; de ${cfg().dias_alerta+1} a ${cfg().dias_aviso} dias = <b>alerta</b>; depois disso = <b>projeção</b> (o que precisa entrar); ano a partir de ${cfg().ano_ficticio} = <b>sem data</b>. Pode vender sem estoque — o que não pode é furar a data de entrega.</p></div>
-    <div class="stamp"><div class="code">Foto do dia</div><dl><dt>Importada</dt><dd>${dataHoraBR(m.importado_em)}</dd><dt>Por</dt><dd>${esc(m.importado_por||"—")}</dd>
-      <dt>Entraram</dt><dd>${m.novos?int(m.novos.length):"—"}</dd><dt>Saíram</dt><dd>${m.sairam?int(m.sairam.length):"—"}</dd></dl></div></header>
-    <h3>Carteira — bloqueados</h3>
-    <div class="kpis">
-      <button type="button" class="kpi k-bad kpi-destaque" data-k="b_atr"><span>🔴 Bloqueados ATRASADOS</span><b>${int(B.atr.length)}</b><small>entrega em até ${cfg().dias_alerta} dias (D+${cfg().dias_alerta}) ou vencida · ${moeda(soma(B.atr))}<br>${int(B.atr.filter(p=>prazo(p).n<0).length)} já vencidos · <b style="display:inline;font:inherit;color:var(--bad)">${int(B.atrSemTri)} sem ação</b> · ${int(B.atrSem)} com pendência na esteira</small></button>
-      <button type="button" class="kpi k-warn" data-k="b_alerta"><span>🟠 Bloqueados em ALERTA</span><b>${int(B.alerta.length)}</b><small>entrega de ${cfg().dias_alerta+1} a ${cfg().dias_aviso} dias · ${moeda(soma(B.alerta))}<br>ainda não é atraso — agir agora</small></button>
-      <button type="button" class="kpi k-azul" data-k="b_proj"><span>📦 Bloqueados — projeção</span><b>${int(B.proj.length)}</b><small>entrega de ${cfg().dias_aviso+1} a ${cfg().dias_carteira} dias · ${moeda(soma(B.proj))}<br>o que precisa entrar</small></button>
-      <button type="button" class="kpi k-cinza" data-k="b_tot"><span>⛔ Total de bloqueados</span><b>${int(B.tot.length)}</b><small>${moeda(soma(B.tot))} · ${R.pedidos?Math.round(B.tot.length/R.pedidos*100):0}% da carteira<br>${int(PT.algum)} com pendência na esteira · entrega até ${cfg().dias_carteira} dias</small></button>
-      <button type="button" class="kpi k-azul" data-k="b_cart" title="Qtd Bloq = 1, mas a entrega está a mais de ${cfg().dias_carteira} dias (ou sem data): ainda não é bloqueado. Entra no fluxo quando faltar ${cfg().dias_carteira} dias."><span>📁 Em CARTEIRA</span><b>${int(B.cart.length)}</b><small>Qtd Bloq 1 · entrega acima de ${cfg().dias_carteira} dias ou sem data · ${moeda(soma(B.cart))}<br>entra no fluxo quando faltar ${cfg().dias_carteira} dias</small></button>
-      <button type="button" class="kpi k-roxo" data-k="lib_sem"><span>📅 Liberados SEM AGENDAMENTO</span><b>${int(B.libSem.length)}</b><small>${moeda(soma(B.libSem))}<br>${int(B.libSem.filter(p=>prazo(p).cls==="atrasado").length)} com entrega em até ${cfg().dias_alerta} dias</small></button></div>
-    ${B.atrSemTri?`<div class="alerta" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">🔎 <span><b>${int(B.atrSemTri)}</b> bloqueado(s) atrasado(s) ainda <b>sem nenhuma tabulação</b> na esteira.</span><button type="button" class="primary peq" id="pnTriar" style="margin-left:auto">Ver quais são →</button></div>`:""}
-    <h3>Pendências por setor</h3><div class="setores" id="pnSet"></div>
-    <h3>Administração</h3>
-    <div class="kpis">
-      <button type="button" class="kpi k-azul" data-k="triagem"><span>🔎 Sem ação</span><b>${int(PT.semTab)}</b><small>pedido(s) da esteira sem nenhuma tabulação · ${int(B.atrSemTri)} atrasado(s) · ${int(semTabDe(FLX.filter(foraLinhaPed)).length)} fora de linha</small></button>
-      <button type="button" class="kpi k-bad" data-k="falhou" title="Passou a data combinada (ou o prazo) e o pedido continua BLOQUEADO na planilha — volta para o setor que tabulou"><span>✕ Alinhamentos não cumpridos</span><b style="color:${falhas.length?"var(--bad)":"inherit"}">${int(falhas.length)}</b><small>ainda BLOQUEADO depois do prazo${rankFal.length?` · mais: ${esc(rankFal[0][0])} (${int(rankFal[0][1])})`:""}</small></button>
-      <button type="button" class="kpi k-ok" data-k="resolvidos"><span>✅ Resolvidos pela esteira</span><b>${int(resolv.length)}</b><small>saíram do bloqueio depois de uma tabulação · ${int(resolv.filter(x=>x.p).length)} ainda na carteira (liberados)</small></button>
-      <button type="button" class="kpi k-roxo" data-k="novo"><span>🆕 Entraram nesta foto</span><b>${int((m.novos||[]).length)}</b><small>${int((m.sairam||[]).length)} saíram</small></button></div>
-    <div class="box" id="pnBoxFal" style="border-left:6px solid var(--bad)"><div class="sectionhead"><b>✕ Alinhamentos não cumpridos — passou a data combinada e o pedido continua BLOQUEADO</b>${falhas.length?'<button type="button" class="peq" id="pnFalXls">⬇️ Excel</button>':""}</div>
-      <p class="cap" style="margin:2px 0 8px">${int(falhas.length)} pendência(s) · voltaram para o setor · as mais recentes primeiro · clique para abrir o pedido.</p>
-      ${falhas.length?`<div class="grid2" style="grid-template-columns:minmax(300px,.8fr) minmax(0,2fr)"><div><b style="font-size:13px">Por quem tabulou</b><div style="margin-top:6px">${barras(rankFal.map(([k,v])=>({rot:k,v,cor:"#B83232"})),falhas.length)}</div></div><div id="pnFal"></div></div>`
-        :'<p class="cap">Nenhum alinhamento não cumprido. 👌 Quando passar a data combinada (ou o prazo) e o pedido continuar bloqueado na planilha, ele aparece aqui e volta para o setor que tabulou.</p>'}</div>
-    <div class="box" id="pnBoxRes"><b>✅ Resolvidos pela esteira — saíram do bloqueio depois de uma tabulação</b><p class="cap" style="margin:2px 0 8px">${int(resolv.length)} pedido(s) · conferido pela planilha · os mais recentes primeiro.</p><div id="pnRes"></div></div>
+      <p class="obj">${int(R.pedidos)} pedidos · ${int(R.itens)} itens · ${int(R.unidades)} unidades · ${moeda(R.valor)} em carteira <span class="muted">· sem o e-commerce (loja ${LOJA_ECOM})</span></p>
+      <p class="cap" style="margin:6px 0 0">Até ${cfg().dias_alerta} dias (ou vencida) = <b>atrasado</b> · ${cfg().dias_alerta+1} a ${cfg().dias_aviso} dias = <b>alerta</b> · depois = <b>projeção</b> · ano a partir de ${cfg().ano_ficticio} = <b>sem data</b>.</p></div>
+    <div class="stamp"><div class="code">Foto do dia</div><dl><dt>Importada</dt><dd>${dataHoraBR(m.importado_em)}</dd><dt>Por</dt><dd>${esc(m.importado_por||"—")}</dd></dl></div></header>
+    <h3>Carteira — bloqueados</h3>${cardsBloq(B,"k")}
+    <div id="pnVenc"></div><div id="pnExec"></div><div id="pnEvo"></div>
     <div class="grid2">
-      <div class="box" style="margin:0"><b>Evolução da carteira</b><p class="cap" style="margin:2px 0 8px">Uma linha por importação (últimas 30).</p><div class="graf" id="pnGraf"></div></div>
       <div class="box" style="margin:0"><b>Itens mais bloqueados</b><p class="cap" style="margin:2px 0 8px">Unidades bloqueadas por produto — clique para ver os pedidos.</p><div id="pnTop"></div></div>
-      <div class="box" style="margin:0"><b>Bloqueados por loja</b><p class="cap" style="margin:2px 0 8px">Pedidos bloqueados, por loja de origem.</p><div id="pnLoja"></div></div>
-      <div class="box" style="margin:0"><b>Por tipo de pedido</b><p class="cap" style="margin:2px 0 8px">Pedidos na carteira.</p><div id="pnTipo"></div></div></div>`;
-  c.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{ const k=b.dataset.k;
-    if(k==="triagem") return;
-    if(k==="falhou"){ const bx=$("#pnBoxFal",c); if(bx) bx.scrollIntoView({behavior:"smooth",block:"start"}); return; }
-    if(k==="resolvidos"){ const bx=$("#pnBoxRes",c); if(bx) bx.scrollIntoView({behavior:"smooth",block:"start"}); return; }
-    irCarteira(k==="b_atr"?{bloq:"sim",prazo:"atrasado"}:k==="b_alerta"?{bloq:"sim",prazo:"alerta"}:k==="b_proj"?{bloq:"sim",prazo:"projecao"}:k==="b_tot"?{bloq:"sim"}:k==="b_cart"?{bloq:"carteira"}:k==="lib_sem"?{bloq:"nao",sit:"SEM AGENDAMENTO"}:{novo:true}); });
-  const pf=$("#pnFal",c);
-  if(pf){ pf.innerHTML=`<div class="tbl-wrap" style="max-height:340px"><table><thead><tr><th>Pedido</th><th>Cliente</th><th>Setor</th><th>Tabulação</th><th>Por</th><th>Quando</th><th>Situação</th></tr></thead><tbody>${
-      falhas.map(x=>`<tr class="clic" data-fk="${esc(x.p.k)}" data-fa="${x.a}"><td><b>${esc(x.p.p)}</b><span class="sub">loja ${esc(x.p.l)}</span></td><td>${esc(x.p.n||"—")}</td><td>${pillArea(x.a,nomeSetor(x.a))}</td><td>${x.r?`${x.r.classe?`<span class="pill p-aco">${esc(x.r.classe)}</span> `:""}${esc(x.r.rot)}`:"—"}</td>
-        <td><b style="color:var(--bad)">${esc((x.r&&x.r.por)||"—")}</b></td><td>${x.r?dataHoraBR(x.r.em):"—"}</td><td><span class="sub" style="white-space:normal">${esc(x.e.txt)}</span></td></tr>`).join("")}</tbody></table></div>`;
-    pf.querySelectorAll("[data-fk]").forEach(tr=>tr.onclick=()=>{ const a=tr.dataset.fa; abrirPopup(tr.dataset.fk,a,true,falhas.filter(x=>x.a===a).map(x=>x.p.k)); }); const tf=$("table",pf); if(tf) turbinarTabela(tf,"pn_fal",true); }
-  $("#pnRes",c).innerHTML=resolv.length?`<div class="tbl-wrap" style="max-height:340px"><table><thead><tr><th>Pedido</th><th>Cliente</th><th>Como saiu</th><th>Última tabulação</th><th>Setor</th><th>Por</th><th>Quando</th></tr></thead><tbody>${
-      resolv.slice(0,400).map(x=>`<tr><td><b>${esc(x.d.pedido||x.k.split("-")[1])}</b><span class="sub">loja ${esc(x.d.loja||x.k.split("-")[0])}</span></td><td>${esc(x.d.cliente||"—")}</td><td><span class="pill ${x.p?"p-ok":"p-cinza"}">${esc(x.como)}</span></td>
-        <td>${x.ult.classe?`<span class="pill p-aco">${esc(x.ult.classe)}</span> `:""}${esc(x.ult.rot)}</td><td>${pillArea(x.ult.area,nomeSetor(x.ult.area))}</td><td>${esc(x.ult.por||"—")}</td><td>${dataHoraBR(x.ult.em)}</td></tr>`).join("")}</tbody></table></div>`
-    :'<p class="cap">Ainda nenhum. Quando um pedido tabulado sair do bloqueio na planilha, ele aparece aqui.</p>';
-  { const t=$("#pnRes table",c); if(t) turbinarTabela(t,"pn_res",true); }
-  { const bx=$("#pnFalXls",c); if(bx) bx.onclick=()=>exportarXlsx("alinhamentos_nao_cumpridos",[{nome:"Não cumpridos",cols:[["Pedido",x=>x.p.p],["Loja",x=>x.p.l],["Cliente",x=>x.p.n],["Código",x=>x.p.c],["Entrega",x=>x.p.en?dataBR(x.p.en):""],["Setor",x=>nomeSetor(x.a)],["Classificação",x=>(x.r&&x.r.classe)||""],["Tabulação",x=>(x.r&&x.r.rot)||""],["Combinado até",x=>{ const v=x.r&&(regras(x.r).tipo==="data"?dataReg(x.r):somaUteis(diaBR(x.r.em),regras(x.r).sla)); return v?dataBR(v):""; }],["Tabulado por",x=>(x.r&&x.r.por)||""],["Tabulado em",x=>x.r?dataHoraBR(x.r.em):""],["Situação",x=>x.e.txt]],linhas:falhas}]); }
-  const ps=$("#pnSet",c); ps.innerHTML=cardsSetores(null,"");
-  ps.querySelectorAll("[data-pset]").forEach(b=>b.onclick=()=>{ const a=b.dataset.pset; if(!a) return; estArea(a).esc="pendentes"; AREA_V[a]="pedidos"; ir(a); });
-  const ult=DIAS.slice(-30).filter(d=>d.resumo);
-  $("#pnGraf",c).innerHTML=ult.length<2?'<p class="cap">O gráfico aparece a partir da segunda importação.</p>':graficoLinhas([
-    {nome:"Pedidos",cor:"#2E4A7A",v:ult.map(d=>d.resumo.pedidos)},{nome:"Bloqueados",cor:"#C98A0B",v:ult.map(d=>d.resumo.bloqueados)},{nome:"Atrasados",cor:"#B83232",v:ult.map(d=>d.resumo.atrasados)}],ult.map(d=>dataBR(d.data).slice(0,5)));
+      <div class="box" style="margin:0"><b>Bloqueados por loja</b><p class="cap" style="margin:2px 0 8px">Pedidos bloqueados, por loja de origem.</p><div id="pnLoja"></div></div></div>
+    <div id="pnEcom"></div>`;
+  c.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>irCarteira({...filtroCard(b.dataset.k),semEcom:true}));
+  blocoVencidos($("#pnVenc",c)); blocoResumoExecutivo($("#pnExec",c));
+  if(!PNL.comp&&!PNL.compCarregando&&dataBase7()) carregarComparativo();   // o resumo usa os últimos 7 dias
+  blocoEvolucaoSetores($("#pnEvo",c)); salvarEvolucao();
   const prod=new Map(); P.forEach(p=>p.it.forEach(i=>{ if(nrm(i[IT.st])!=="bloqueado") return; const k=i[IT.prod]; const x=prod.get(k)||{rot:`${i[IT.desc]||k}`,v:0,on:k}; x.v+=i[IT.qtd]||0; prod.set(k,x); }));
   $("#pnTop",c).innerHTML=prod.size?barras([...prod.values()].sort((a,b)=>b.v-a.v).slice(0,10).map(x=>({...x,cor:"#C98A0B"}))):'<p class="cap">Nenhum item bloqueado.</p>';
-  $("#pnTop",c).querySelectorAll("[data-on]").forEach(b=>b.onclick=()=>irCarteira({produto:b.dataset.on,bloq:"sim"}));
+  $("#pnTop",c).querySelectorAll("[data-on]").forEach(b=>b.onclick=()=>irCarteira({produto:b.dataset.on,bloq:"sim",semEcom:true}));
   const porLoja=new Map(); P.filter(bloqueado).forEach(p=>{ const k=p.l; const x=porLoja.get(k)||{rot:`${p.l}${p.ln?" · "+p.ln:""}`,v:0,on:k}; x.v++; porLoja.set(k,x); });
-  $("#pnLoja",c).innerHTML=barras([...porLoja.values()].sort((a,b)=>b.v-a.v).slice(0,10).map(x=>({...x,cor:"#2B63B0"})));
+  $("#pnLoja",c).innerHTML=porLoja.size?barras([...porLoja.values()].sort((a,b)=>b.v-a.v).slice(0,10).map(x=>({...x,cor:"#2B63B0"}))):'<p class="cap">Nenhum pedido bloqueado.</p>';
   $("#pnLoja",c).querySelectorAll("[data-on]").forEach(b=>b.onclick=()=>irCarteira({loja:b.dataset.on,bloq:"sim"}));
-  const porTipo=new Map(); P.forEach(p=>{ const k=p.tp||"—"; porTipo.set(k,(porTipo.get(k)||0)+1); });
-  $("#pnTipo",c).innerHTML=barras([...porTipo.entries()].sort((a,b)=>b[1]-a[1]).map(([k,v])=>({rot:k,v,on:k,cor:"#6B46A8"})),P.length);
-  $("#pnTipo",c).querySelectorAll("[data-on]").forEach(b=>b.onclick=()=>irCarteira({tp:b.dataset.on}));
+  blocoEcommerce($("#pnEcom",c));
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -1208,63 +1264,6 @@ function buscaFila(o,q){ if(!q) return true; const {t,p}=o, d=t.dados;
     ...p.it.flatMap(i=>[i[IT.prod],i[IT.desc]]),...(d.historico||[]).map(h=>h.nota),...(((interDe(d.chave)||{}).eventos)||[]).map(e=>e.texto)].some(x=>nrm(x).includes(q)); }
 function pedidoDaTrat(t){ const d=t.dados; return (FOTO_ATUAL&&FOTO_ATUAL.foto.pedidos.find(p=>p.k===d.chave))||
   {k:d.chave,p:d.pedido,l:d.loja,ln:"",c:"",n:d.cliente,em:"",en:"",st:"",tp:"",sp:"",ag:"",ci:"",ba:"",cep:"",t:[],ob:"",de:"",cu:0,v:0,ipv:0,qpv:0,qb:0,it:[],fora:true}; }
-function renderFilasAntiga(c){
-  const _pa=pendenciasAreas(), todas=[...TRAT.values()], abertas=todas.filter(aberta), naFoto=new Set(((FOTO_ATUAL&&FOTO_ATUAL.foto.pedidos)||[]).map(p=>p.k));
-  if(!estFila.setor){ const meu=cfg().setores.find(s=>MEUS_SETORES.some(n=>nrm(n)===nrm(s.nome))); estFila.setor=meu?meu.id:"__todos"; }
-  c.innerHTML=`<section><header><h2>Pendências por setor</h2><p>A bola está com quem? Cada setor trata a própria fila e devolve (resolve ou toca para outro setor).</p>
-      <span class="direita"><button type="button" class="peq" id="flLarg" title="Volta todas as colunas ao tamanho original">↔ Larguras padrão</button><button type="button" class="peq" id="flXls">⬇️ Excel</button></span></header>
-    <div class="setores">${[{id:"__todos",nome:"Todos os setores",cor:"#4A5568"},...cfg().setores].map(s=>{ const l=s.id==="__todos"?abertas:abertas.filter(t=>setoresDe(t).includes(s.id));
-      const est=l.filter(foraDoPrazo).length;
-      return `<button type="button" class="setor-card${estFila.setor===s.id?" ativo":""}" style="--sc:${s.cor}" data-set="${s.id}"><h4>${esc(s.nome)}${MEUS_SETORES.some(n=>nrm(n)===nrm(s.nome))?' <span class="pill p-aco">meu setor</span>':""}</h4><b>${l.length}</b><small>${est?`<span style="color:var(--bad);font-weight:600">${est} fora do prazo</span>`:"no prazo"}</small>${s.id==="compras"&&(_pa.paraCompras+_pa.vencidas)?`<small style="color:${corArea("compras")};font-weight:600">🔔 ${_pa.paraCompras} do CX · ${_pa.vencidas} previsão vencida</small>`:s.id==="cx"&&_pa.paraCX?`<small style="color:${corArea("cx")};font-weight:600">🔔 ${_pa.paraCX} do Compras esperando</small>`:""}</button>`; }).join("")}</div>
-    <div class="filtros" style="grid-template-columns:minmax(170px,220px) minmax(220px,1fr) minmax(220px,1fr) minmax(260px,2fr)">
-      <select id="flSt" aria-label="Situação"><option value="aberta"${estFila.status==="aberta"?" selected":""}>Abertas</option><option value="resolvida"${estFila.status==="resolvida"?" selected":""}>Resolvidas (últimos 30 dias)</option></select>
-      <select id="flMot" aria-label="Motivo"><option value="">Motivo: todos</option>${[...new Set(cfg().motivos.map(m=>m.classe))].map(cl=>`<optgroup label="${esc(cl)}">${cfg().motivos.filter(m=>m.classe===cl).map(m=>`<option value="${esc(m.id)}"${m.id===estFila.motivo?" selected":""}>${esc(m.motivo)} → ${esc(setorPor(m.setor).nome)}${m.ativo===false?" (inativo)":""}</option>`).join("")}</optgroup>`).join("")}</select>
-      ${campoProduto("flProd",estFila.prod,[...TRAT.values()].filter(aberta).map(pedidoDaTrat))}
-      <input id="flBusca" placeholder="Buscar código, pedido, nome, produto, descrição, motivo, nota..." value="${esc(estFila.busca)}" aria-label="Buscar"></div>
-    ${estFila.busca||estFila.motivo?`<div class="filtros-rodape">Filtros: ${estFila.motivo?`<span class="chip-f">Motivo: ${esc((motivoPor(estFila.motivo)||{}).motivo||estFila.motivo)}<button type="button" data-tiraf="motivo" title="Tirar">✕</button></span>`:""}${estFila.busca?`<span class="chip-f">“${esc(estFila.busca)}”<button type="button" data-tiraf="busca" title="Tirar">✕</button></span>`:""}</div>`:""}
-    <div id="flT"></div></section>`;
-  c.querySelectorAll("[data-set]").forEach(b=>b.onclick=()=>{ estFila.setor=b.dataset.set; render(); });
-  $("#flSt",c).onchange=e=>{ estFila.status=e.target.value; render(); };
-  ligarProduto(c,"flProd",v=>{ estFila.prod=v; estFila.aberto=""; });
-  $("#flMot",c).onchange=e=>{ estFila.motivo=e.target.value; estFila.aberto=""; render(); };
-  c.querySelectorAll("[data-tiraf]").forEach(b=>b.onclick=()=>{ estFila[b.dataset.tiraf]=""; render(); });
-  $("#flBusca",c).oninput=e=>{ estFila.busca=e.target.value; clearTimeout(e.target._t); e.target._t=setTimeout(()=>{ const pos=e.target.selectionStart; render(); const n=$("#flBusca"); if(n){ n.focus(); n.setSelectionRange(pos,pos); } },250); };
-  const lim30=new Date(Date.now()-30*864e5).toISOString();
-  const lst=todas.filter(t=>estFila.status==="aberta"?aberta(t):(t.dados.status==="resolvida"&&String(t.dados.resolvida_em||"")>=lim30))
-    .filter(t=>estFila.setor==="__todos"||setoresDe(t).includes(estFila.setor))
-    .filter(t=>!estFila.motivo||motivosDe(t).some(m=>m.id===estFila.motivo))
-    .filter(t=>pedTemProduto(pedidoDaTrat(t),estFila.prod));   // [v4.18]
-  const q=nrm(estFila.busca);
-  const linhas=lst.map(t=>({t,p:pedidoDaTrat(t)})).filter(o=>buscaFila(o,q))
-    .map(o=>({...o,_k:chaveOrdemFila(o,naFoto)}))
-    .sort((a,b)=>{ const x=a._k, y=b._k; const r=typeof x==="number"&&typeof y==="number"?x-y:String(x).localeCompare(String(y),"pt-BR",{numeric:true}); return r*estFila.dir||(diasComSetor(b.t)-diasComSetor(a.t)); });
-  const LG=largurasFila();
-  const thF=([k,r,cls])=>`<th class="ord ${cls||""}" data-of="${k}" style="width:${LG[k]}px" title="Clique para ordenar ${estFila.ord===k&&estFila.dir>0?"Z–A":"A–Z"}">${r}${estFila.ord===k?(estFila.dir>0?" ▲":" ▼"):' <span class="muted">↕</span>'}</th>`;
-  $("#flT",c).innerHTML=`<p class="cap" style="margin:0 0 6px"><b>${int(linhas.length)}</b> pendência(s)${q||estFila.motivo?" com esses filtros":""} · ordenado por <b>${esc((COLS_FILA.find(x=>x[0]===estFila.ord)||[,""])[1])}</b> ${estFila.dir>0?"(A–Z / menor → maior)":"(Z–A / maior → menor)"} — clique no título da coluna para inverter.</p>
-    <div class="tbl-wrap arrasta" id="flWrap"><table class="uma-linha"><thead><tr>${COLS_FILA.map(thF).join("")}<th style="width:${LG.acao}px"></th></tr></thead><tbody>${
-    linhas.map(({t,p})=>{ const d=t.dados, dias=diasComSetor(t), sla=foraDoPrazo(t), pz=p.fora?null:prazo(p), bl=itensBloqueados(p), u=ultimaAcaoPessoa(d), ua=textoUltimaAcao(u);
-      const prod=bl.length?`${esc(bl[0][IT.prod])} · ${esc(bl[0][IT.desc])}`:"", todos=bl.map(i=>`${i[IT.prod]} · ${i[IT.desc]}`).join("\n");
-      return `<tr class="clic" data-k="${esc(d.chave)}"><td title="Loja ${esc(d.loja)}"><b>${esc(d.pedido)}</b></td>
-        <td title="${esc(d.cliente||p.n||"")}">${esc(nomeCurto(d.cliente||p.n))}</td><td>${esc(p.c||"—")}</td>
-        <td>${pz?`${p.en&&pz.cls!=="semdata"?dataBR(p.en):"—"} <span class="pill ${pz.pill}">${pz.rot}</span>`:"—"}</td>
-        <td>${p.fora?'<span class="pill p-cinza">Saiu da carteira</span>':bloqueado(p)?'<span class="pill p-warn">Bloqueado</span>':'<span class="pill p-ok">Liberado</span>'}</td>
-        <td title="${esc(todos)}">${prod?`<div class="cel"><span class="corta">${prod}</span>${bl.length>1?`<span class="pill p-cinza">+${bl.length-1}</span>`:""}</div>`:'<span class="muted">—</span>'}</td>
-        <td title="${esc(`${d.classe||""} · ${d.motivo||""}`)}"><span class="corta"><b>${esc(d.classe)}</b> · ${esc(d.motivo)}</span></td><td>${pillsSetores(t)||'<span class="muted">—</span>'}</td>
-        <td class="num">${sla?`<span class="pill p-bad">${dias} d · prazo ${sla} d</span>`:`${dias} d`}</td>
-        <td title="${ua.replace(/"/g,"&quot;")}">${u?`<span class="corta">${ua}</span>`:'<span class="muted">—</span>'}</td>
-        <td>${celInter(p)}</td>
-        <td>${NIVEL>=2&&d.status==="aberta"?`<button type="button" class="peq" data-res="${esc(d.chave)}">✓ Resolver</button>`:""}</td></tr>
-        ${estFila.aberto===d.chave?`<tr class="exp"><td colspan="12"><div data-pp="${esc(d.chave)}"></div></td></tr>`:""}`; }).join("")||`<tr><td colspan="12" class="muted" style="text-align:center;padding:24px">${q||estFila.motivo?"Nenhuma pendência com esses filtros.":estFila.status==="aberta"?"Nada pendente aqui. 👌":"Nenhuma resolvida nos últimos 30 dias."}</td></tr>`}</tbody></table></div>`;
-  ligarColunasFila($("#flT",c)); arrastarTela($("#flWrap",c),"cart_fila_scroll");
-  $("#flT",c).querySelectorAll("th[data-of]").forEach(h=>h.onclick=()=>{ if(Date.now()-_fimRedim<300) return; const k=h.dataset.of; if(estFila.ord===k) estFila.dir*=-1; else { estFila.ord=k; estFila.dir=k==="dias"?-1:1; } render(); });
-  $("#flT",c).querySelectorAll("tr[data-k]").forEach(tr=>tr.onclick=e=>{ if(e.target.closest("button")||_arrastou) return; estFila.aberto=estFila.aberto===tr.dataset.k?"":tr.dataset.k; render(); });
-  const pp=$("#flT [data-pp]",c); if(pp){ montarPainelPedido(pp,pedidoDaTrat(TRAT.get(pp.dataset.pp)),"fila",()=>render());
-    const wr=$("#flWrap",c); Object.assign(pp.style,{position:"sticky",left:"0",maxWidth:Math.max(600,wr.clientWidth-36)+"px"}); }   // o card aberto fica na largura da tela, mesmo com a lista rolada
-  $("#flT",c).querySelectorAll("[data-res]").forEach(b=>b.onclick=async()=>{ const nota=prompt("Resolver — o que foi feito? (opcional)",""); if(nota===null) return;
-    try{ await gravarTratativa(pedidoDaTrat(TRAT.get(b.dataset.res)),{acao:"resolver",nota}); render(); toast("✓ Resolvida."); }catch(e){ alert(e.message); } });
-  $("#flLarg",c).onclick=()=>{ try{ localStorage.removeItem(CHAVE_LARG_FILA); }catch(_){} render(); toast("↔ Colunas de volta ao tamanho padrão."); };
-  $("#flXls",c).onclick=()=>exportarRelatorio(`pendencias_${estFila.setor==="__todos"?"todos_setores":nrm(setorPor(estFila.setor).nome).replace(/\W+/g,"_")}`,linhas.map(x=>x.p));
-}
 
 // ═══════════════════════════════════════════════════════════════════
 // TRIAGEM — esteira: só o que ainda não foi analisado. Classificou, sai.
@@ -1513,30 +1512,6 @@ function renderReposicao(c){
 // STATUS DO PEDIDO — SEM AGENDAMENTO · BLOQUEADO POR ESTOQUE · AGENDADO
 // (coluna Q, ajustada pela Qtd Bloq: Qtd Bloq = 1 → BLOQUEADO POR ESTOQUE)
 // ═══════════════════════════════════════════════════════════════════
-function renderSituacao(c){
-  const P=FOTO.pedidos, por=new Map();
-  P.forEach(p=>{ const s=situacao(p); const x=por.get(s)||{n:0,un:0,v:0,atr:0,nao:0,lojas:new Map()}; x.n++; x.un+=qtdTotal(p); x.v+=p.v||0; if(prazo(p).cls==="atrasado") x.atr++; if(!analisado(p.k)) x.nao++; x.lojas.set(p.l,(x.lojas.get(p.l)||0)+1); por.set(s,x); });
-  const principais=SITUACOES.map(z=>z[0]), outros=[...por.keys()].filter(s=>!principais.includes(s)).sort();
-  const corr=P.filter(corrigidoPelaQtdBloq).length, viraram=P.filter(p=>bloqueado(p)&&tx(p.sp).toUpperCase()==="SEM AGENDAMENTO").length;
-  const card=(s,grande)=>{ const x=por.get(s)||{n:0,un:0,v:0,atr:0,nao:0}, cor=corSituacao(s), ico=(SITUACOES.find(z=>z[0]===s)||[,,"•"])[2];
-    return `<button type="button" class="sit-card${grande?" grande":""}" style="--sc:${cor}" data-sit="${esc(s)}"><span class="sit-nome">${ico} ${esc(s)}</span><b>${int(x.n)}</b>
-      <small>${P.length?Math.round(x.n/P.length*100):0}% dos pedidos · ${int(x.un)} unidades · ${moeda(x.v)}</small>
-      <span class="sit-rodape">${x.atr?`<span class="pill p-bad">${int(x.atr)} atrasados</span>`:'<span class="pill p-ok">nenhum atrasado</span>'}${x.nao?` <span class="pill p-azul">${int(x.nao)} não analisados</span>`:""}</span></button>`; };
-  const lojas=[...new Map(P.map(p=>[p.l,p.ln])).entries()].sort((a,b)=>a[0].localeCompare(b[0],"pt-BR",{numeric:true}));
-  const colunas=[...principais,...outros];
-  const hist=DIAS.slice(-30).filter(d=>d.resumo&&d.resumo.por_situacao);
-  c.innerHTML=`<section><header><h2>Status do pedido</h2><p>Coluna Q “Status Pedido”, com a regra da <b>Qtd Bloq</b> (coluna L): Qtd Bloq = 1 é <b>BLOQUEADO POR ESTOQUE</b>, mesmo que a planilha diga outra coisa.</p></header>
-    <div class="sit-grid">${principais.map(s=>card(s,true)).join("")}</div>
-    ${outros.length?`<div class="sit-grid peq">${outros.map(s=>card(s,false)).join("")}</div>`:""}
-    ${corr||viraram?`<p class="aviso">Regra da Qtd Bloq aplicada: <b>${int(corr)}</b> pedido(s) estavam LIBERADO/CARTEIRA no Status (coluna J) e <b>${int(viraram)}</b> estavam SEM AGENDAMENTO na coluna Q — todos com Qtd Bloq = 1, então contam como <b>BLOQUEADO POR ESTOQUE</b>.</p>`:""}
-    ${hist.length>=2?`<div class="box"><b>Evolução</b><div class="graf">${graficoLinhas(principais.map(s=>({nome:s,cor:corSituacao(s),v:hist.map(d=>d.resumo.por_situacao[s]||0)})),hist.map(d=>dataBR(d.data).slice(0,5)))}</div></div>`:""}
-    <h3>Por loja</h3><p class="cap">Pedidos por loja e status — clique num número para ver os pedidos.</p>
-    <div class="tbl-wrap"><table><thead><tr><th>Loja</th>${colunas.map(s=>`<th class="num" style="color:${corSituacao(s)}">${esc(s)}</th>`).join("")}<th class="num">Total</th></tr></thead><tbody>${
-      lojas.map(([l,n])=>{ const tot=colunas.reduce((a,s)=>a+((por.get(s)||{lojas:new Map()}).lojas.get(l)||0),0);
-        return `<tr><td><b>${esc(l)}</b> ${esc(n)}</td>${colunas.map(s=>{ const v=(por.get(s)||{lojas:new Map()}).lojas.get(l)||0; return `<td class="num">${v?`<a href="#" data-ls="${esc(l)}|${esc(s)}">${int(v)}</a>`:'<span class="muted">·</span>'}</td>`; }).join("")}<td class="num"><b>${int(tot)}</b></td></tr>`; }).join("")}</tbody></table></div></section>`;
-  c.querySelectorAll("[data-sit]").forEach(b=>b.onclick=()=>irCarteira({sit:b.dataset.sit}));
-  c.querySelectorAll("[data-ls]").forEach(a=>a.onclick=e=>{ e.preventDefault(); const [l,s]=a.dataset.ls.split("|"); irCarteira({loja:l,sit:s}); });
-}
 
 // ═══════════════════════════════════════════════════════════════════
 // HISTÓRICO — uma linha por importação
@@ -2087,10 +2062,11 @@ function montarInteracao(box,p,foco){
       ${s.status==="aberta"&&(podeArea(s.para)||podeArea(s.de))?(F==="resp:"+s.id?formResp(s):`<div class="pg-bts">${podeArea(s.para)?`<button type="button" class="peq primary" data-abrir="resp:${esc(s.id)}">↩ Responder</button>`:`<span class="muted">esperando ${s.para==="cx"?"o CX":"o Compras"}</span>`}${podeArea(s.de)&&(nrm(s.email)===nrm(EMAIL)||nivelAba(s.de)>=4)?`<button type="button" class="peq" data-cancsol="${esc(s.id)}">cancelar</button>`:""}</div>`):""}</div>`; };
   const t=tratDe(p.k);
   box.className="pg";
-  box.innerHTML=`<div class="pg-topo"><b>Com quem está:</b> ${bolaHTML(p)}${t&&aberta(t)?` <span class="muted">· triagem:</span> ${pillsSetores(t)} <span class="muted">${esc(t.dados.classe)} — ${esc(t.dados.motivo)} · há ${diasComSetor(t)} d</span>`:""}</div>
-    <div class="pg-cols${foco==="cx"?" foco-cx":foco==="compras"?" foco-co":""}">
-      <div class="pg-col" style="--ac:${corArea("compras")}"><h4>🛒 Compras — andamento do estoque</h4>${usaCo?avisoTrava(tCo,"compras"):""}${itensCo}${sol?`<div class="alerta" style="margin:8px 0 0">💡 <b>Soluções:</b> dá para liberar este pedido retirando ${esc(textoSolucao(sol))}.</div>`:""}${blocoAlt}</div>
-      <div class="pg-col" style="--ac:${corArea("cx")}"><h4>📞 CX — contato com o cliente</h4>${usaCx?avisoTrava(tCx,"cx"):""}${blocoCx}</div>
+  const comQuem=["compras","cx"].filter(a=>(!p.fora&&noFluxo(p)&&precisaDe(estadoArea(p,a,d)))||bolaDe(p).some(x=>x.a===a)||(t&&aberta(t)&&setoresDe(t).includes(a)));   // [v4.32] "Com quem está" limpo
+  box.innerHTML=`<div class="pg-topo"><b>Com quem está:</b> ${comQuem.length?comQuem.map(a=>pillArea(a,a==="cx"?"📞 CX":"🛒 Compras")).join(" "):'<span class="muted">ninguém pendente</span>'}${t&&aberta(t)?` <span class="muted">· há ${diasComSetor(t)} dia(s)</span>`:""}</div>
+    <div class="pg-cols${foco==="cx"?" foco-cx":foco==="compras"?" foco-co":""}${verColuna("compras")&&verColuna("cx")?"":" pg-uma"}">
+      ${verColuna("compras")?`<div class="pg-col" style="--ac:${corArea("compras")}"><h4>🛒 Compras — andamento do estoque</h4>${usaCo?avisoTrava(tCo,"compras"):""}${itensCo}${sol?`<div class="alerta" style="margin:8px 0 0">💡 <b>Soluções:</b> dá para liberar este pedido retirando ${esc(textoSolucao(sol))}.</div>`:""}${blocoAlt}</div>`:""}
+      ${verColuna("cx")?`<div class="pg-col" style="--ac:${corArea("cx")}"><h4>📞 CX — contato com o cliente</h4>${usaCx?avisoTrava(tCx,"cx"):""}${blocoCx}</div>`:""}
     </div>
     <div class="pg-sub"><b>🔁 Pedidos entre as áreas</b> <span class="muted">— uma área pede, a outra responde e devolve</span>
       ${ab.length?ab.map(cardSol).join(""):'<p class="cap" style="margin:4px 0">Nada pendente entre CX e Compras neste pedido.</p>'}
@@ -2979,32 +2955,6 @@ function renderIndicadoresArea(c,a){
   const t=$("#indWrap table",c); if(t) turbinarTabela(t,"ind_"+a,true);
 }
 
-// ─── PENDÊNCIAS POR SETOR (visão de todos os setores) ───
-const PFS={setor:"",busca:""};
-function cardsSetores(onSet,ativo){
-  const pt=pendenciasTriagem(), tot=pt.algum;
-  return `<button type="button" class="setor-card${!ativo?" ativo":""}" style="--sc:#1B2436" data-pset=""><h4>📌 Pendências — total</h4><b>${int(tot)}</b><small>${int(pt.semTab)} sem nenhuma tabulação · pedido(s) com algum setor</small></button>`+
-    setoresEsteira().map(s=>{ const n=pt[s.id]||0, f=pt.falhou[s.id]||0;
-      return `<button type="button" class="setor-card${ativo===s.id?" ativo":""}" style="--sc:${s.cor}" data-pset="${s.id}"><h4>${esc(ICO_SETOR[s.id]||"📌")} ${esc(s.nome)}${minhaArea(s.id)?' <span class="pill p-aco">meu setor</span>':""}</h4><b>${int(n)}</b><small>${f?`<span style="color:var(--bad);font-weight:600">${f} não cumprido(s)</span>`:"no prazo"}</small></button>`; }).join(""); }
-function renderFilas(c){
-  const AR=areasT(), base=pedidosFluxo(), q=nrm(PFS.busca);
-  const linhas=[]; base.forEach(p=>{ const d=interDe(p.k); AR.forEach(([a])=>{ if(PFS.setor&&a!==PFS.setor) return; const e=estadoArea(p,a,d); if(precisaDe(e)) linhas.push({p,d,a,e,r:resDe(d,a)}); }); });
-  const fil=linhas.filter(l=>!q||[l.p.p,l.p.n,l.p.c,l.e.txt,nomeSetor(l.a)].some(x=>nrm(x).includes(q))).sort((x,y)=>ORD_ST[x.e.st]-ORD_ST[y.e.st]||(prazo(x.p).n??999)-(prazo(y.p).n??999));
-  const grupos={}; fil.forEach(l=>{ const g=l.e.st==="falhou"?"✕ Não cumprido — "+((l.r&&l.r.classe)||"sem classificação"):/ — tratar$/.test(l.e.txt)?"↪ Encaminhado por outro setor":/^Fora de linha/.test(l.e.txt)?"9999 · Fora de linha":l.r?((l.r.classe||"Outros")+" — nova ação"):"Sem tabulação"; grupos[g]=(grupos[g]||0)+1; });
-  c.innerHTML=`<section><header><h2>Pendências por setor</h2><p>Com quem está cada pedido da esteira agora. A <b>classificação</b> agrupa, o <b>motivo</b> detalha e o <b>prazo</b> diz quando a planilha confere — passou da data combinada e continua BLOQUEADO = <b>alinhamento não cumprido</b> (volta para o setor).</p></header>
-    <div class="setores">${cardsSetores(null,PFS.setor)}</div>
-    ${Object.keys(grupos).length?`<div class="box"><b>Por classificação</b><div style="margin-top:8px">${barras(Object.entries(grupos).sort((a,b)=>b[1]-a[1]).map(([k,v])=>({rot:k,v,cor:/Não cumprido/.test(k)?"#B83232":/Encaminhado/.test(k)?"#6B46A8":"#C98A0B"})),fil.length)}</div></div>`:""}
-    <div class="filtros" style="grid-template-columns:minmax(260px,2fr)"><input class="busca" id="pfBusca" placeholder="Buscar pedido, cliente, código, pendência..." value="${esc(PFS.busca)}"></div>
-    <p class="cap" style="margin:0 0 6px"><b>${int(fil.length)}</b> pendência(s)${PFS.setor?` ${art(PFS.setor)==="a"?"da":"do"} <b>${esc(nomeSetor(PFS.setor))}</b>`:""} · clique para abrir o pedido</p>
-    <div class="tbl-wrap" id="pfWrap"><table class="dt-cx" style="min-width:1100px"><thead><tr><th>Pedido</th><th>Cliente</th><th>Entrega / prazo</th><th>Setor</th><th>Pendência</th><th>Classificação · última tabulação</th><th>Loja</th></tr></thead><tbody>
-    ${fil.slice(0,500).map(l=>{ const pz=prazo(l.p), r=l.r; return `<tr class="clic" data-pk="${esc(l.p.k)}" data-pa="${l.a}"><td class="nw" data-v="${numPedido(l.p)||0}"><b>${esc(l.p.p)}</b></td><td>${esc(l.p.n||"—")}</td><td data-v="${pz.n??999}">${l.p.en?dataBR(l.p.en):"—"}<br><span class="pill ${pz.pill}">${esc(pz.rot)}</span></td>
-      <td>${pillArea(l.a,nomeSetor(l.a))}</td><td data-v="${ORD_ST[l.e.st]}">${pillEst(l.e)}</td><td>${r?`${r.classe?`<span class="pill p-aco">${esc(r.classe)}</span> `:""}${esc(r.rot)}<span class="sub">${esc(nomeCurto(r.por))} · ${dataHoraCurta(r.em)}</span>`:'<span class="muted">—</span>'}</td><td>${esc(l.p.l)}</td></tr>`; }).join("")||'<tr><td colspan="7" class="muted" style="padding:18px">✅ Nenhuma pendência.</td></tr>'}
-    </tbody></table></div></section>`;
-  c.querySelectorAll("[data-pset]").forEach(b=>b.onclick=()=>{ PFS.setor=b.dataset.pset; render(); });
-  $("#pfBusca",c).oninput=e=>{ PFS.busca=e.target.value; clearTimeout(e.target._t); e.target._t=setTimeout(()=>{ const pos=e.target.selectionStart; render(); const n=$("#pfBusca"); if(n){ n.focus(); n.setSelectionRange(pos,pos); } },300); };
-  c.querySelectorAll("tr[data-pk]").forEach(tr=>tr.onclick=()=>{ if(Date.now()-_fimRedim<300) return; const a=tr.dataset.pa; abrirPopup(tr.dataset.pk,a,true,fil.filter(l=>l.a===a).map(l=>l.p.k)); });
-  turbinarTabela($("#pfWrap table",c),"filas422",true);
-}
 // [v4.22] coluna "Tratativa" da Carteira = a situação de cada setor da esteira
 function celTrat(p){ if(!noFluxo(p)){ const d=interDe(p.k); return algumaRes(d)?'<span class="pill p-ok">✓ saiu da esteira</span>':'<span class="muted">—</span>'; }
   const d=interDe(p.k); return `<div class="cel">${areasT().map(([a])=>{ const e=estadoArea(p,a,d); return e.st==="na"?"":`<span class="pill ${ST_T[e.st][1]}" title="${esc(nomeSetor(a))}: ${esc(e.txt)}">${esc(nomeSetor(a))} ${ST_T[e.st][0].split(" ")[0]}</span>`; }).join(" ")}</div>`; }
@@ -3147,18 +3097,20 @@ function renderAdmEquipe(c){
   c.querySelectorAll("[data-aqt]").forEach(i=>i.onchange=()=>{ const v=i.value.trim(); salvar(i.dataset.aqt,v===""?{qtd_padrao:true}:{qtd:Math.max(0,Math.min(200,Number(v)||0))},i); });
   turbinarTabela($("#admWrap table",c),"adm_equipe",true);
 }
-// [v4.23] gravar na parte de qualquer setor: liberado para quem acessa a Carteira (a trava de quem já está tratando continua)
-function podeGravar(a){ return true; }
+// [v4.32] cada setor grava só o seu: quem tem a aba Compras grava o Compras, quem tem a aba CX grava o CX (a trava de quem já está tratando continua)
+function podeGravar(a){ return nivelAba(a)>=1; }
+// card do pedido: cada setor vê só a sua coluna (quem não tem nenhuma das duas abas vê as duas, só leitura)
+function verColuna(a){ const co=nivelAba("compras")>=1, cx=nivelAba("cx")>=1; return (!co&&!cx)||nivelAba(a)>=1; }
 
 // ═══════════════════════════════════════════════════════════════════
-// [v4.28] PAINEL EM "FLUXOGRAMA" + visão do total + comparativo 7 dias + resumo executivo
+// [v4.28→v4.32] helpers do Painel (o fluxograma saiu na v4.32)
 //   (pedidos do Danilo D1–D15 e do Wendley W1–W10 — ATA de 21/10/2026)
 //   Abre por níveis, sempre com quantidade e %:
 //     Atrasados → Vencidos (até hoje) | D+1 a D+N
 //       → Com ação vigente | Alinhamento não cumprido | Sem ação
 //         → (Com ação = 100%) cada ação, por setor → lista de pedidos
 // ═══════════════════════════════════════════════════════════════════
-const PNL={path:["atr"],comp:null,compData:"",compCarregando:false,lista:null,verPend:false};
+const PNL={comp:null,compData:"",compCarregando:false,venc:""};
 function pct(n,t){ return t?Math.round(n/t*1000)/10:0; }
 function fmtPct(n,t){ const v=pct(n,t); return (Number.isInteger(v)?v:v.toFixed(1)).toString().replace(".",",")+"%"; }
 // situação de um pedido na esteira, juntando todos os setores
@@ -3171,7 +3123,7 @@ function classePed(p){
 }
 function ultCX(d){ const r=resDe(d,"cx"); return r?(motivoRes(r.cod)||{}).acao||r.acao||"":""; }
 function critico(p,cl){ cl=cl||classePed(p); if(cl.k!=="acao") return true; const a=ultCX(cl.d); return a==="sem_sucesso"||a==="cancelamento"; }
-function pedidosAtrasados(){ return FOTO.pedidos.filter(p=>bloqueado(p)&&prazo(p).cls==="atrasado"); }
+function pedidosAtrasados(){ return FOTO.pedidos.filter(p=>!ehEcom(p)&&bloqueado(p)&&prazo(p).cls==="atrasado"); }   // [v4.32] sem o e-commerce
 // [v4.29] árvore do fluxograma — SEMPRE por setor (a ação de um setor nunca soma com a de outro)
 //   Atrasados → setor → Vencidos | D+1..D+4 → Com ação EFETIVA | Não efetivo | Não cumprido | Sem ação → cada tabulação → pedidos
 //   "Não efetivo" = tabulação que não resolve nada sozinha (motivo com "Ao vencer: tentar de novo", ex.: Contato sem sucesso)
@@ -3189,58 +3141,12 @@ function catSetor(e){
 }
 function tentativas(p,a,r){ const d=interDe(p.k); return ((d&&d.res_hist)||[]).filter(h=>h.area===a&&h.cod===(r&&r.cod)).length; }
 function linhasSetor(a,peds){ const out=[]; (peds||pedidosAtrasados()).forEach(p=>{ const e=estadoArea(p,a); if(e.st!=="na") out.push({p,e,c:catSetor(e)}); }); return out; }
-function noFluxoPainel(path){
-  const lim=Number(cfg().dias_alerta||4), atr=pedidosAtrasados();
-  const N={id:"atr",rot:"🔴 Bloqueados ATRASADOS",sub:`entrega em até D+${lim} ou vencida`,L:atr.map(p=>({p})),cor:"var(--bad)"};
-  let setor="";
-  const filhos=(n,nivel)=>{
-    if(nivel===0) return setoresEsteira().map(s=>{ const L=linhasSetor(s.id,atr), ef=L.filter(x=>x.c==="acao").length;
-      return {id:"s:"+s.id,setor:s.id,rot:`${ICO_SETOR[s.id]||"📌"} ${s.nome}`,sub:`passam pelo setor · efetividade ${fmtPct(ef,L.length)} (${int(ef)} com ação efetiva)`,L,cor:s.cor||corArea(s.id),pctBase:atr.length}; }).filter(f=>f.L.length);
-    if(nivel===1) return [{id:"venc",rot:"Vencidos (até hoje)",sub:"já passou ou vence hoje — o que ficou para trás",L:n.L.filter(x=>(prazo(x.p).n??0)<=0),cor:"var(--bad)"},
-      {id:"d4",rot:`D+1 a D+${lim}`,sub:"ainda dá para cumprir o prazo",L:n.L.filter(x=>(prazo(x.p).n??0)>0),cor:"var(--amber)"}];
-    if(nivel===2) return Object.entries(CAT_SETOR).map(([k,c])=>({id:k,...c,L:n.L.filter(x=>x.c===k)}));
-    if(nivel===3){ const m=new Map();
-      n.L.forEach(x=>{ const r=x.e.r; let k,rot,sub="";
-        if(n.id==="sem"){ k=/— tratar$/.test(x.e.txt)?"enc":/^Fora de linha/.test(x.e.txt)?"fl":"semtab"; rot=k==="enc"?"↪ Recebeu de outro setor — tratar":k==="fl"?"9999 · Fora de linha — tratar":"Sem tabulação"; }
-        else if(n.id==="nefet"){ const t=tentativas(x.p,setor,r); k=`${r.cod}#${Math.min(t,3)}`; rot=`${rotCurto(r)} · ${t>=3?"3ª tentativa ou mais":t+"ª tentativa"}`; sub=r.classe||""; }
-        else { k=r?r.cod:"?"; rot=r?rotCurto(r):"—"; sub=(r&&r.classe)||""; }
-        const o=m.get(k)||{id:"c:"+k,rot,sub,L:[],cor:CAT_SETOR[n.id].cor}; o.L.push(x); m.set(k,o); });
-      return [...m.values()].sort((a,b)=>b.L.length-a.L.length); }
-    return [];
-  };
-  const niveis=[{n:N,filhos:filhos(N,0)}]; let cur=N;
-  path.slice(1).forEach((id,i)=>{ if(niveis.length!==i+1) return; const f=filhos(cur,i).find(x=>x.id===id); if(!f) return; if(i===0) setor=f.setor; cur=f; niveis.push({n:cur,filhos:filhos(cur,i+1)}); });
-  return {niveis,setor};
-}
-function blocoFluxograma(box){
-  if(!PNL.path.length) PNL.path=["atr"];
-  const {niveis,setor}=noFluxoPainel(PNL.path), ult=niveis[niveis.length-1], nm=setor?nomeSetor(setor):"";
-  const card=(f,pai,sel,nivel)=>`<button type="button" class="fx-card${sel?" sel":""}" style="--fc:${f.cor}" data-fx="${nivel}|${esc(f.id)}">
-      <span class="fx-rot">${esc(f.rot)}</span><b>${int(f.L.length)}</b>
-      <span class="fx-pct">${fmtPct(f.L.length,pai.L.length)}${nivel===0?" dos atrasados":""}</span><small>${esc(f.sub||"")}</small><i class="fx-bar"><i style="width:${pct(f.L.length,pai.L.length)}%"></i></i></button>`;
-  const expl=i=>i===0?"Escolha o setor. Cada setor é visto separado — a ação de um setor nunca soma com a de outro (o Compras cobrar o fornecedor não é o CX falar com o cliente). Um pedido passa por mais de um setor, por isso os setores não somam 100% entre si."
-    :i===1?`Atrasados que passam ${art(setor)==="a"?"pela":"pelo"} ${esc(nm)} = 100%: o que já ficou para trás × o que ainda está no D+${cfg().dias_alerta}.`
-    :i===2?`O que ${art(setor)==="a"?"a":"o"} ${esc(nm)} fez com esses pedidos — as 4 caixas somam 100%. <b>Efetividade = com ação efetiva ÷ total</b>. Não efetivo (ex.: contato sem sucesso) não conta como efetividade.`
-    :"Cada tabulação do setor — somadas, dão exatamente o total da caixa de cima.";
-  box.innerHTML=`<div class="box fx"><div class="sectionhead"><b>🧭 Fluxograma dos atrasados — por setor · clique para abrir</b>
-      <span class="fx-trilha">${niveis.map((lv,i)=>`<button type="button" class="peq${i===niveis.length-1?" primary":""}" data-fxt="${i}">${esc(lv.n.rot.replace(/^[^\wÀ-ú0-9]+/,""))} · ${int(lv.n.L.length)}</button>`).join(" › ")}</span></div>
-    ${niveis.map((lv,i)=>{ if(!lv.filhos.length) return "";
-      const prox=niveis[i+1]&&niveis[i+1].n.id, ef=i===2?lv.filhos.find(f=>f.id==="acao"):null;
-      return `<div class="fx-nivel"><div class="fx-pai">${esc(lv.n.rot)} <b>${int(lv.n.L.length)}</b> = 100%${ef?` · <b style="color:var(--ok)">efetividade ${esc(nm)}: ${fmtPct(ef.L.length,lv.n.L.length)}</b>`:""}</div>
-        <p class="cap" style="margin:0 0 8px">${expl(i)}</p>
-        <div class="fx-linha">${lv.filhos.map(f=>card(f,lv.n,f.id===prox,i)).join("")}</div></div>`; }).join('<div class="fx-seta">▼</div>')}
-    <div id="fxLista"></div></div>`;
-  box.querySelectorAll("[data-fx]").forEach(b=>b.onclick=()=>{ const [i,id]=b.dataset.fx.split("|"); PNL.path=PNL.path.slice(0,Number(i)+1).concat(id); render(); setTimeout(()=>{ const z=$("#pnFlux"); if(z) z.scrollIntoView({block:"start"}); },0); });
-  box.querySelectorAll("[data-fxt]").forEach(b=>b.onclick=()=>{ PNL.path=PNL.path.slice(0,Number(b.dataset.fxt)+1); render(); });
-  if(niveis.length>2) listaPedidosPainel($("#fxLista",box),ult.n.L.map(x=>x.p),`${nm} · ${ult.n.rot.replace(/^[^\wÀ-ú0-9]+/,"")}`);
-}
-
 // ═══ [v4.29] EVOLUÇÃO DOS DEPARTAMENTOS ═══
 //   Foto por setor gravada no servidor (1 por dia, a última do dia vale) + ações por dia reconstruídas das tabulações.
 const EVO={lista:null,carregando:false,ultEnvio:0,setor:"",dias:30};
 function fotoEvolucaoSetores(){
   const base=FOTO_ATUAL&&FOTO_ATUAL.foto; if(!base) return null;
-  const atr=base.pedidos.filter(p=>bloqueado(p)&&prazo(p).cls==="atrasado"), mapa=new Map(base.pedidos.map(p=>[p.k,p])), out={};
+  const atr=base.pedidos.filter(p=>!ehEcom(p)&&bloqueado(p)&&prazo(p).cls==="atrasado"), mapa=new Map(base.pedidos.map(p=>[p.k,p])), out={};
   setoresEsteira().forEach(s=>{ const L=linhasSetor(s.id,atr), c={tot:L.length,acao:0,nefet:0,nc:0,sem:0,venc:0}; L.forEach(x=>{ c[x.c]++; if((prazo(x.p).n??0)<=0) c.venc++; });
     let res=0; INTER.forEach((doc,k)=>{ const d=doc.dados; if(!d||!(d.res_hist||[]).some(h=>h.area===s.id&&!naoEfetivo(h))) return; const p=mapa.get(k); if(!p||!temBloqueio(p)) res++; });
     c.res_acum=res; out[s.id]=c; });
@@ -3260,33 +3166,34 @@ setInterval(()=>{ if(!document.hidden) salvarEvolucao(); },5*60000);
 function acoesPorDia(a){ const m=new Map();
   INTER.forEach(doc=>{ ((doc.dados&&doc.dados.res_hist)||[]).forEach(h=>{ if(h.area!==a) return; const d=diaBR(h.em); const x=m.get(d)||{ef:0,ne:0}; naoEfetivo(h)?x.ne++:x.ef++; m.set(d,x); }); });
   return m; }
-function blocoEvolucaoSetores(box){
+function blocoEvolucaoSetores(box){   // [v4.32] CX e Compras juntos
   if(EVO.lista===null){ box.innerHTML='<div class="box"><b>📈 Evolução dos departamentos</b><p class="cap">Carregando…</p></div>'; carregarEvolucao(); return; }
-  const st=setoresEsteira(); if(!st.length){ box.innerHTML=""; return; }
-  if(!st.some(s=>s.id===EVO.setor)) EVO.setor=st[0].id;
-  const a=EVO.setor, nm=nomeSetor(a), hoje=hojeISO(), ini=somaDias(hoje,-(EVO.dias-1));
-  const fotos=new Map(EVO.lista.filter(x=>x.dados&&x.dados.setores).map(x=>[x.dia,x.dados.setores[a]]).filter(x=>x[1]));
-  const agora=fotoEvolucaoSetores(); if(agora&&agora.setores[a]) fotos.set(hoje,agora.setores[a]);   // hoje = ao vivo
-  const acoes=acoesPorDia(a), dias=[]; for(let d=ini;d<=hoje;d=somaDias(d,1)) if(fotos.has(d)||acoes.has(d)) dias.push(d);
-  let antRes=null; const L=dias.map(d=>{ const f=fotos.get(d), x=acoes.get(d)||{ef:0,ne:0}; const r={d,f,ef:x.ef,ne:x.ne,resDia:null};
-    if(f&&f.res_acum!=null){ if(antRes!=null) r.resDia=Math.max(0,f.res_acum-antRes); antRes=f.res_acum; } return r; });
-  const comFoto=L.filter(x=>x.f), rot=l=>l.map(x=>dataBR(x.d).slice(0,5));
-  box.innerHTML=`<div class="box"><div class="sectionhead"><b>📈 Evolução dos departamentos — controle da carteira e efetividade das ações</b>
+  const st=setoresEsteira().filter(s=>["compras","cx"].includes(s.id)); if(!st.length){ box.innerHTML=""; return; }
+  const hoje=hojeISO(), ini=somaDias(hoje,-(EVO.dias-1)), agora=fotoEvolucaoSetores();
+  const S=st.map(s=>{ const a=s.id, fotos=new Map(EVO.lista.filter(x=>x.dados&&x.dados.setores&&x.dados.setores[a]).map(x=>[x.dia,x.dados.setores[a]]));
+    if(agora&&agora.setores[a]) fotos.set(hoje,agora.setores[a]);   // hoje = ao vivo
+    return {s,a,fotos,acoes:acoesPorDia(a)}; });
+  const dias=[]; for(let d=ini;d<=hoje;d=somaDias(d,1)) if(S.some(x=>x.fotos.has(d)||x.acoes.has(d))) dias.push(d);
+  S.forEach(x=>{ let ant=null; x.res=new Map(); dias.forEach(d=>{ const f=x.fotos.get(d); if(f&&f.res_acum!=null){ if(ant!=null) x.res.set(d,Math.max(0,f.res_acum-ant)); ant=f.res_acum; } }); });
+  const comFoto=dias.filter(d=>S.some(x=>x.fotos.has(d))), rot=l=>l.map(d=>dataBR(d).slice(0,5));
+  const cor=x=>x.s.cor||corArea(x.a), clara=(c)=>c+"99";
+  box.innerHTML=`<div class="box"><div class="sectionhead"><b>📈 Evolução dos departamentos — controle da carteira e efetividade das ações · CX e Compras</b>
       <span class="direita">${[15,30,60,90].map(n=>`<button type="button" class="peq${EVO.dias===n?" primary":""}" data-evd="${n}">${n} dias</button>`).join("")}</span></div>
-    <div class="tabs-cx area-tabs" role="tablist" style="margin:8px 0">${st.map(s=>`<button type="button" role="tab" class="tab-cx" aria-selected="${s.id===a}" data-evs="${s.id}">${esc(ICO_SETOR[s.id]||"📌")} ${esc(s.nome)}</button>`).join("")}</div>
     <div class="grid2">
-      <div><b style="font-size:13px">Atrasados ${art(a)==="a"?"da":"do"} ${esc(nm)} — situação no fim de cada dia</b>
-        <p class="cap" style="margin:2px 0 6px">Mesmo cálculo do fluxograma: com ação efetiva, não efetivo, não cumprido e sem ação (somam o total do dia).</p>
-        <div class="graf">${comFoto.length<2?`<p class="cap">A linha aparece a partir do 2º dia gravado (começou a gravar na v4.29${comFoto.length?`; 1º dia: ${dataBR(comFoto[0].d)}`:""}).</p>`
-          :graficoLinhas([{nome:"Com ação efetiva",cor:"#2F7D4F",v:comFoto.map(x=>x.f.acao)},{nome:"Não efetivo",cor:"#C98A0B",v:comFoto.map(x=>x.f.nefet)},{nome:"Não cumprido",cor:"#B83232",v:comFoto.map(x=>x.f.nc)},{nome:"Sem ação",cor:"#8A93A3",v:comFoto.map(x=>x.f.sem)}],rot(comFoto))}</div></div>
-      <div><b style="font-size:13px">Ações ${art(a)==="a"?"da":"do"} ${esc(nm)} por dia</b>
-        <p class="cap" style="margin:2px 0 6px">Tabulações feitas no dia (inclui o passado) e pedidos que saíram do bloqueio depois de uma ação efetiva do setor (a partir da v4.29).</p>
-        <div class="graf">${L.length<2?'<p class="cap">Ainda não há dias suficientes.</p>':graficoLinhas([{nome:"Ações efetivas (cobranças, alinhamentos…)",cor:"#2F7D4F",v:L.map(x=>x.ef)},{nome:"Ações não efetivas",cor:"#C98A0B",v:L.map(x=>x.ne)},{nome:"Resolvidos (saíram do bloqueio)",cor:"#2B63B0",v:L.map(x=>x.resDia||0)}],rot(L))}</div></div></div>
-    <div class="tbl-wrap" style="max-height:360px;margin-top:10px"><table class="dt-cx"><thead><tr><th>Dia</th><th title="Atrasados que passam pelo setor">Atrasados do setor</th><th>Com ação efetiva</th><th title="Com ação efetiva ÷ atrasados do setor — o mesmo número do fluxograma">Efetividade na carteira</th><th>Não efetivo</th><th>Não cumprido</th><th>Sem ação</th><th title="Tabulações efetivas feitas no dia (ex.: cobrança ao fornecedor, cliente ciente)">Ações efetivas no dia</th><th>Ações não efetivas no dia</th><th title="Pedidos que saíram do bloqueio (liberou, sumiu da planilha, trocou por alternativo…) depois de uma ação efetiva do setor">Resolvidos no dia</th></tr></thead><tbody>
-      ${L.slice().reverse().map(x=>`<tr><td class="nw"><b>${dataBR(x.d)}</b>${x.d===hoje?' <span class="pill p-azul">ao vivo</span>':""}</td>${x.f?`<td>${int(x.f.tot)}</td><td>${int(x.f.acao)}</td><td><b style="color:var(--ok)">${fmtPct(x.f.acao,x.f.tot)}</b></td><td>${int(x.f.nefet)}</td><td>${int(x.f.nc)}</td><td>${int(x.f.sem)}</td>`:'<td colspan="6" class="muted">sem foto gravada neste dia</td>'}
-        <td>${int(x.ef)}</td><td>${int(x.ne)}</td><td>${x.resDia==null?'<span class="muted">—</span>':int(x.resDia)}</td></tr>`).join("")||'<tr><td colspan="10" class="muted" style="padding:12px">Sem dados no período.</td></tr>'}</tbody></table></div>
-    <p class="cap" style="margin:6px 0 0"><b>Como ler:</b> <b>efetividade na carteira</b> = dos atrasados que passam pelo setor, quantos estão com ação efetiva valendo. <b>Ações efetivas</b> são as tabulações que resolvem ou encaminham (cobrança ao fornecedor, cliente ciente, transferência…); <b>não efetivas</b> são as que não resolvem sozinhas (ex.: contato sem sucesso). <b>Resolvidos</b> = o pedido sumiu da planilha ou liberou depois de uma ação efetiva do setor — também é efetividade. Cada setor é medido separado.</p></div>`;
-  box.querySelectorAll("[data-evs]").forEach(b=>b.onclick=()=>{ EVO.setor=b.dataset.evs; render(); });
+      <div><b style="font-size:13px">Efetividade na carteira (%) — fim de cada dia</b>
+        <p class="cap" style="margin:2px 0 6px">Dos atrasados que passam pelo setor, quantos estão com ação efetiva valendo.</p>
+        <div class="graf">${comFoto.length<2?`<p class="cap">A linha aparece a partir do 2º dia gravado.</p>`
+          :graficoLinhas(S.map(x=>({nome:x.s.nome,cor:cor(x),v:comFoto.map(d=>{ const f=x.fotos.get(d); return f?pct(f.acao,f.tot):0; })})),rot(comFoto))}</div></div>
+      <div><b style="font-size:13px">Ações efetivas e resolvidos por dia</b>
+        <p class="cap" style="margin:2px 0 6px">Tabulações efetivas feitas no dia e pedidos que saíram do bloqueio depois de uma ação efetiva do setor.</p>
+        <div class="graf">${dias.length<2?'<p class="cap">Ainda não há dias suficientes.</p>':graficoLinhas(S.flatMap(x=>[{nome:`${x.s.nome} · ações efetivas`,cor:cor(x),v:dias.map(d=>(x.acoes.get(d)||{ef:0}).ef)},{nome:`${x.s.nome} · resolvidos`,cor:clara(cor(x)),v:dias.map(d=>x.res.get(d)||0)}]),rot(dias))}</div></div></div>
+    <div class="tbl-wrap" style="max-height:360px;margin-top:10px"><table class="dt-cx"><thead>
+      <tr><th rowspan="2">Dia</th>${S.map(x=>`<th colspan="5" style="text-align:center;color:${cor(x)}">${esc(ICO_SETOR[x.a]||"📌")} ${esc(x.s.nome)}</th>`).join("")}</tr>
+      <tr>${S.map(()=>'<th title="Atrasados que passam pelo setor">Atrasados</th><th>Com ação efetiva</th><th>Efetividade</th><th title="Tabulações efetivas feitas no dia">Ações no dia</th><th title="Saíram do bloqueio depois de uma ação efetiva do setor">Resolvidos</th>').join("")}</tr></thead><tbody>
+      ${dias.slice().reverse().map(d=>`<tr><td class="nw"><b>${dataBR(d)}</b>${d===hoje?' <span class="pill p-azul">ao vivo</span>':""}</td>${S.map(x=>{ const f=x.fotos.get(d), ac=x.acoes.get(d)||{ef:0}, r=x.res.get(d);
+          return f?`<td>${int(f.tot)}</td><td>${int(f.acao)}</td><td><b style="color:var(--ok)">${fmtPct(f.acao,f.tot)}</b></td><td>${int(ac.ef)}</td><td>${r==null?'<span class="muted">—</span>':int(r)}</td>`
+            :`<td colspan="3" class="muted">sem foto</td><td>${int(ac.ef)}</td><td><span class="muted">—</span></td>`; }).join("")}</tr>`).join("")||`<tr><td colspan="${1+5*S.length}" class="muted" style="padding:12px">Sem dados no período.</td></tr>`}</tbody></table></div>
+    <p class="cap" style="margin:6px 0 0"><b>Como ler:</b> <b>efetividade</b> = com ação efetiva ÷ atrasados do setor. <b>Ações no dia</b> são as tabulações que resolvem ou encaminham (cobrança ao fornecedor, cliente ciente, transferência…). <b>Resolvidos</b> = o pedido sumiu da planilha ou liberou depois de uma ação efetiva do setor. Sem o e-commerce (loja ${LOJA_ECOM}) a partir da v4.32.</p></div>`;
   box.querySelectorAll("[data-evd]").forEach(b=>b.onclick=()=>{ EVO.dias=Number(b.dataset.evd); render(); });
 }
 // lista de pedidos reutilizável (abre o pedido)
@@ -3304,27 +3211,6 @@ function listaPedidosPainel(box,peds,titulo,extra){
   const t=box.querySelector("table"); if(t) turbinarTabela(t,"painel_lista",true);
 }
 // D9–D12: total separado em Crítico × Em ação × Para frente
-function blocoCriterios(box){
-  const atr=pedidosAtrasados().map(p=>({p,cl:classePed(p)})), crit=atr.filter(x=>critico(x.p,x.cl)), acao=atr.filter(x=>!critico(x.p,x.cl));
-  const frente=FOTO.pedidos.filter(p=>bloqueado(p)&&prazo(p).cls!=="atrasado"), tot=atr.length+frente.length;
-  const sub=[["Sem ação",crit.filter(x=>x.cl.k==="sem")],["Alinhamento não cumprido",crit.filter(x=>x.cl.k==="nc")],["Sem contato com o cliente",crit.filter(x=>x.cl.k==="acao"&&ultCX(x.cl.d)==="sem_sucesso")],["Cliente pediu cancelamento",crit.filter(x=>x.cl.k==="acao"&&ultCX(x.cl.d)==="cancelamento")]];
-  const sel=PNL.crit||"";
-  box.innerHTML=`<div class="box"><b>🎯 O total de bloqueados, separado pelo que importa</b><p class="cap" style="margin:2px 0 10px">${int(tot)} bloqueado(s) com entrega em até ${cfg().dias_carteira} dias. Crítico é só o que de fato é problema hoje; o que já foi alinhado com o cliente sai do crítico, mesmo com a data original mantida no sistema.</p>
-    <div class="fx-linha">
-      <button type="button" class="fx-card${sel==="crit"?" sel":""}" style="--fc:var(--bad)" data-crit="crit"><span class="fx-rot">🚨 Crítico</span><b>${int(crit.length)}</b><span class="fx-pct">${fmtPct(crit.length,tot)}</span><small>atrasado sem ação, alinhamento não cumprido, sem contato ou com pedido de cancelamento</small><i class="fx-bar"><i style="width:${pct(crit.length,tot)}%"></i></i></button>
-      <button type="button" class="fx-card${sel==="acao"?" sel":""}" style="--fc:var(--ok)" data-crit="acao"><span class="fx-rot">✓ Atrasado, em ação</span><b>${int(acao.length)}</b><span class="fx-pct">${fmtPct(acao.length,tot)}</span><small>já alinhado com o cliente ou em tratativa com fornecedor/transferência</small><i class="fx-bar"><i style="width:${pct(acao.length,tot)}%"></i></i></button>
-      <button type="button" class="fx-card${sel==="frente"?" sel":""}" style="--fc:var(--prog)" data-crit="frente"><span class="fx-rot">📦 Para frente</span><b>${int(frente.length)}</b><span class="fx-pct">${fmtPct(frente.length,tot)}</span><small>alerta e projeção — ainda não é atraso</small><i class="fx-bar"><i style="width:${pct(frente.length,tot)}%"></i></i></button></div>
-    ${sel==="crit"?`<div class="fx-nivel" style="margin-top:8px"><div class="fx-pai">🚨 Crítico <b>${int(crit.length)}</b> = 100%</div><div class="fx-linha">${sub.map(([r,l],i)=>`<button type="button" class="fx-card${PNL.critSub===i?" sel":""}" style="--fc:var(--bad)" data-csub="${i}"><span class="fx-rot">${esc(r)}</span><b>${int(l.length)}</b><span class="fx-pct">${fmtPct(l.length,crit.length)}</span><i class="fx-bar"><i style="width:${pct(l.length,crit.length)}%"></i></i></button>`).join("")}</div></div>`:""}
-    <div id="critLista"></div></div>`;
-  box.querySelectorAll("[data-crit]").forEach(b=>b.onclick=()=>{ PNL.crit=PNL.crit===b.dataset.crit?"":b.dataset.crit; PNL.critSub=null; render(); });
-  box.querySelectorAll("[data-csub]").forEach(b=>b.onclick=()=>{ const i=Number(b.dataset.csub); PNL.critSub=PNL.critSub===i?null:i; render(); });
-  const lb=$("#critLista",box);
-  if(sel==="crit"&&PNL.critSub!=null) listaPedidosPainel(lb,sub[PNL.critSub][1].map(x=>x.p),`Crítico · ${sub[PNL.critSub][0]}`);
-  else if(sel==="crit") listaPedidosPainel(lb,crit.map(x=>x.p),"Crítico");
-  else if(sel==="acao") listaPedidosPainel(lb,acao.map(x=>x.p),"Atrasado, em ação");
-  else if(sel==="frente") listaPedidosPainel(lb,frente,"Para frente");
-}
-// D1–D3: comparativo — sempre 7 dias atrás
 function dataBase7(){ const alvo=somaDias(hojeISO(),-7), ds=DIAS.map(d=>d.data).filter(Boolean).sort(); const antes=ds.filter(d=>d<=alvo); return antes.length?antes[antes.length-1]:(ds[0]||""); }
 async function carregarComparativo(){
   const base=dataBase7(); if(!base||PNL.compData===base&&PNL.comp) return; PNL.compCarregando=true;
@@ -3351,30 +3237,16 @@ function resultadoComparativo(){
     add("🔧 Em ação (Compras / Logística)",p0,p); });
   return {base,coorte,G};
 }
-function blocoComparativo(box){
-  const base=dataBase7();
-  if(!base){ box.innerHTML='<div class="box"><b>📅 Últimos 7 dias</b><p class="cap">Precisa de pelo menos uma importação anterior.</p></div>'; return; }
-  if(PNL.compData!==base||!PNL.comp){ box.innerHTML=`<div class="box"><b>📅 Últimos 7 dias</b><p class="cap">Carregando a carteira de ${dataBR(base)}…</p></div>`; if(!PNL.compCarregando) carregarComparativo(); return; }
-  const R=resultadoComparativo();
-  if(!R){ box.innerHTML=`<div class="box"><b>📅 Últimos 7 dias</b><p class="aviso">Não consegui abrir a carteira de ${dataBR(base)}${PNL.comp&&PNL.comp.erro?`: ${esc(PNL.comp.erro)}`:""}.</p></div>`; return; }
-  const ord=Object.entries(R.G).sort((a,b)=>b[1].length-a[1].length), tot=R.coorte.length, resolvidos=ord.filter(([k])=>k.startsWith("✅")).reduce((s,[,l])=>s+l.length,0);
-  box.innerHTML=`<div class="box" style="border-left:6px solid var(--prog)"><div class="sectionhead"><b>📅 Últimos 7 dias — o que aconteceu com os atrasados de ${dataBR(R.base)}</b><span class="muted">sempre 7 dias atrás · ${int(tot)} pedido(s) na base</span></div>
-    <p class="cap" style="margin:2px 0 8px"><b>${int(resolvidos)}</b> (${fmtPct(resolvidos,tot)}) saíram do bloqueio. Clique numa barra para ver os pedidos.</p>
-    <div class="fx-linha">${ord.map(([k,l],i)=>`<button type="button" class="fx-card${PNL.compSel===k?" sel":""}" style="--fc:${k.startsWith("✅")?"var(--ok)":k.startsWith("✕")||k.startsWith("⚠")?"var(--bad)":k.startsWith("📵")?"var(--amber)":"var(--prog)"}" data-cmp="${esc(k)}"><span class="fx-rot">${esc(k)}</span><b>${int(l.length)}</b><span class="fx-pct">${fmtPct(l.length,tot)}</span><i class="fx-bar"><i style="width:${pct(l.length,tot)}%"></i></i></button>`).join("")}</div>
-    <div id="cmpLista"></div></div>`;
-  box.querySelectorAll("[data-cmp]").forEach(b=>b.onclick=()=>{ PNL.compSel=PNL.compSel===b.dataset.cmp?"":b.dataset.cmp; render(); });
-  if(PNL.compSel&&R.G[PNL.compSel]) listaPedidosPainel($("#cmpLista",box),R.G[PNL.compSel],`${PNL.compSel} · base ${dataBR(R.base)}`);
-}
-// D14: resumo executivo (e-mail do CEO)
 function textoResumoExecutivo(){
-  const atr=pedidosAtrasados().map(p=>({p,cl:classePed(p)})), crit=atr.filter(x=>critico(x.p,x.cl)), frente=FOTO.pedidos.filter(p=>bloqueado(p)&&prazo(p).cls!=="atrasado");
-  const tot=atr.length+frente.length, cart=FOTO.pedidos.filter(emCarteira).length, nc=atr.filter(x=>x.cl.k==="nc").length, R=resultadoComparativo();
+  const atr=pedidosAtrasados().map(p=>({p,cl:classePed(p)})), crit=atr.filter(x=>critico(x.p,x.cl)), frente=pedPainel().filter(p=>bloqueado(p)&&prazo(p).cls!=="atrasado");
+  const tot=atr.length+frente.length, cart=pedPainel().filter(emCarteira).length, EB=blocosBloq(FOTO.pedidos.filter(ehEcom)), nc=atr.filter(x=>x.cl.k==="nc").length, R=resultadoComparativo();
   const l=[`Carteira de Pedidos — ${dataBR(FOTO_DATA)}`,"",
     `• ${int(tot)} pedidos bloqueados com entrega em até ${cfg().dias_carteira} dias (não são todos problemas):`,
     `   – ${int(atr.length)} atrasados (até D+${cfg().dias_alerta}): ${int(crit.length)} críticos e ${int(atr.length-crit.length)} já em ação/alinhados com o cliente;`,
     `   – ${int(frente.length)} para frente (alerta e projeção) — ainda não são atraso.`,
     `• ${int(cart)} em CARTEIRA (entrega acima de ${cfg().dias_carteira} dias) — fora da conta.`,
     nc?`• ${int(nc)} alinhamento(s) não cumprido(s) — já voltaram para os setores.`:"",
+    EB.n?`• E-commerce (loja ${LOJA_ECOM}, à parte): ${int(EB.tot.length)} bloqueado(s), ${int(EB.atr.length)} atrasado(s).`:"",
     R?`• Últimos 7 dias: dos ${int(R.coorte.length)} atrasados de ${dataBR(R.base)}, ${int(Object.entries(R.G).filter(([k])=>k.startsWith("✅")).reduce((s,[,x])=>s+x.length,0))} saíram do bloqueio.`:"",
     "", "Painel: Carteira de Encomendas (PQI)."].filter(x=>x!=="");
   return l.join("\n");
@@ -3384,24 +3256,6 @@ function blocoResumoExecutivo(box){
   box.innerHTML=`<details class="box"><summary><b>📨 Resumo executivo para o e-mail semanal</b> <span class="muted">— texto pronto para copiar</span></summary>
     <pre class="resumo-exec">${esc(txt)}</pre><div class="acoes"><button type="button" class="peq primary" data-rcopiar>📋 Copiar texto</button></div></details>`;
   box.querySelector("[data-rcopiar]").onclick=async()=>{ try{ await navigator.clipboard.writeText(txt); toast("📋 Resumo copiado — é só colar no e-mail."); }catch(_){ toast("Selecione o texto e copie com Ctrl+C."); } };
-}
-function renderPainel(c){
-  renderPainelBase(c);
-  const kp=c.querySelector(".kpis"); if(!kp) return;
-  const wrap=el("div"); wrap.innerHTML='<div id="pnFlux"></div><div id="pnCrit"></div><div id="pnComp"></div><div id="pnExec"></div>'; kp.after(wrap);
-  blocoFluxograma($("#pnFlux",c)); blocoCriterios($("#pnCrit",c)); blocoComparativo($("#pnComp",c)); blocoResumoExecutivo($("#pnExec",c));
-  // atalhos dos cards: Atrasados abre o fluxograma; Falta triar abre "Sem ação"
-  const ba=c.querySelector('[data-k="b_atr"]'); if(ba) ba.onclick=()=>{ PNL.path=["atr"]; render(); setTimeout(()=>{ const z=$("#pnFlux"); if(z) z.scrollIntoView({behavior:"smooth",block:"start"}); },0); };
-  c.querySelectorAll('[data-k="triagem"],#pnTriar').forEach(b=>b.onclick=()=>{ PNL.path=["atr"]; PNL.crit="crit"; PNL.critSub=0; render(); setTimeout(()=>{ const z=$("#pnCrit"); if(z) z.scrollIntoView({behavior:"smooth",block:"start"}); },0); });
-  // Pendências por setor (era uma aba) — dentro do Painel
-  const ps=$("#pnSet",c);
-  if(ps){ const det=el("details"); det.className="box"; det.open=PNL.verPend; det.innerHTML='<summary><b>📌 Lista de pendências por setor</b> <span class="muted">— com quem está cada pedido agora</span></summary><div id="pnPendL"></div>'; ps.after(det);
-    det.ontoggle=()=>{ PNL.verPend=det.open; if(det.open&&!$("#pnPendL",det).childElementCount) renderFilas($("#pnPendL",det)); };
-    if(det.open) renderFilas($("#pnPendL",det));
-    ps.querySelectorAll('[data-pset=""]').forEach(b=>b.onclick=()=>{ PNL.verPend=true; PFS.setor=""; render(); setTimeout(()=>{ const z=$("#pnPendL"); if(z) z.scrollIntoView({behavior:"smooth",block:"start"}); },0); }); }
-  // Status do pedido (era uma aba) — no fim do Painel
-  const ev=el("div"); ev.id="pnEvo"; c.appendChild(ev); blocoEvolucaoSetores(ev); salvarEvolucao();   // [v4.29]
-  const st=el("div"); st.className="pn-status"; c.appendChild(st); renderSituacao(st);
 }
 // [v4.28] Carteira + Itens numa aba só
 let CART_V="pedido";
