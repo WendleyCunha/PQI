@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Carteira de Encomendas — King Star</title>
+<!-- [v4.32] segue o tema claro/escuro do túnel (Painel de Sistemas), igual ao RouterKing -->
+<script>(function(){var r=document.documentElement;function t(x){if(x==="light"||x==="dark")r.setAttribute("data-theme",x);}
+try{t(localStorage.getItem("pqi_tema"));}catch(_){}
+addEventListener("message",function(e){if(e.origin===location.origin&&e.data&&e.data.pqi==="tema-painel")t(e.data.tema);});
+addEventListener("storage",function(e){if(e.key==="pqi_tema")t(e.newValue);});})();</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -349,8 +354,8 @@ table[style*="fixed"] td{overflow:hidden;text-overflow:ellipsis}
 .tri-kpi .bar{display:block;height:6px;border-radius:3px;background:var(--rule-2)} .tri-kpi .bar b{display:block;height:100%;border-radius:3px;background:var(--ac)}
 table.tri-t{font-size:13.5px;min-width:1280px} table.tri-t td{vertical-align:top} table.tri-t td:first-child,table.dt-cx td:first-child{white-space:nowrap}
 body.pop-aberto{overflow:hidden}
-#popPed{position:fixed;inset:0;z-index:900;background:rgba(15,20,30,.55);display:flex;align-items:center;justify-content:center;padding:2.5vh 2.5vw}
-.pop-caixa{background:var(--paper);width:min(1360px,100%);height:100%;max-height:94vh;border-radius:14px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 64px rgba(0,0,0,.35)}
+#popPed{position:fixed;inset:0;z-index:900;background:rgba(15,20,30,.55);display:flex;align-items:stretch;justify-content:stretch;padding:0}
+.pop-caixa{background:var(--paper);width:100%;height:100%;max-height:100vh;border-radius:0;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 64px rgba(0,0,0,.35)}
 @media (max-width:700px){#popPed{padding:0}.pop-caixa{max-height:100vh;border-radius:0}}
 .rs-tit{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 8px}.rs-tit h3{margin:0}.rs-tit .muted{margin-left:auto}
 .pop-cab{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:var(--sheet);border-bottom:1px solid var(--rule);padding:10px 16px}
@@ -364,7 +369,12 @@ table.pop-it{font-size:13px} table.pop-it tr.bl td{background:var(--bad-soft)}
 .rs-form{background:var(--sheet);border:2px solid var(--ac,var(--amber));border-radius:12px;padding:12px 14px} .rs-form h3{font-size:18px}
 .rs-opcs{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px}
 .rs-opc{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--rule);border-radius:10px;padding:8px 10px;cursor:pointer;background:var(--paper)}
-.rs-opc input{margin-top:3px;accent-color:var(--steel)} .rs-opc small{display:block;color:var(--ink-3);font-size:12px;margin-top:2px}
+.rs-opc input{margin-top:3px;accent-color:var(--steel);width:auto;flex:none} .rs-opc{position:relative} .rs-opc>span:first-of-type{flex:1;min-width:0;text-align:left}
+.info-i{position:static;flex:none;width:18px;height:18px;border-radius:50%;border:1px solid var(--ink-3);color:var(--ink-3);font:600 11px/16px "Inter",sans-serif;text-align:center;font-style:italic;cursor:help;margin-top:2px}
+.info-i:hover,.info-i:focus{border-color:var(--steel);color:var(--steel);outline:none}
+.info-i:hover::after,.info-i:focus::after{content:attr(data-dica);position:absolute;z-index:30;left:-1px;right:-1px;top:calc(100% + 6px);padding:10px 12px;border-radius:10px;
+  background:var(--rk-solido,#1B2436);color:var(--ink);border:1px solid var(--rk-borda,var(--rule));box-shadow:0 14px 34px -12px rgba(0,0,0,.6);font:400 12.5px/1.45 "Inter",sans-serif;font-style:normal;text-align:left;white-space:normal}
+.rs-st{font-size:13.5px;margin-bottom:6px} .pg-sep{margin:10px 0 6px;padding-top:8px;border-top:1px solid var(--rule);font:600 12px/1 "Inter",sans-serif;color:var(--ink-3);text-transform:uppercase;letter-spacing:.04em} .rs-opc small{display:block;color:var(--ink-3);font-size:12px;margin-top:2px}
 .rs-opc.sel{border-color:var(--steel);box-shadow:inset 0 0 0 1px var(--steel);background:var(--steel-soft)}
 .rs-areas{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
 .rs-area{background:var(--sheet);border:1px solid var(--rule);border-top:4px solid var(--ac);border-radius:10px;padding:10px 12px;font-size:13.5px;min-width:0}
@@ -1999,7 +2009,7 @@ window.addEventListener("pagehide",()=>soltarAreas());
 function areaDoForm(f,d){ if(f.startsWith("co:")||f==="alt"||f==="sol:cx") return "compras"; if(f==="cx"||f==="sol:compras") return "cx";
   if(f.startsWith("resp:")){ const s=((d&&d.solicitacoes)||[]).find(x=>x.id===f.slice(5)); return s?s.para:"cx"; } return ""; }
 function liEvento(e){ const c=e.setor?corArea(e.setor):"var(--idle)"; return `<li style="--sc:${c}"><b>${e.setor?({cx:"CX",compras:"Compras",logistica:"Logística"}[e.setor]||e.setor):"—"}</b> · ${esc(e.texto)}<small>${dataHoraBR(e.em)} · ${esc(e.por||"—")}</small></li>`; }
-function montarInteracao(box,p,foco){
+function montarInteracao(box,p,foco,op){ op=op||{};
   // [v4.17] na aba CX só se trata a parte do CX; na aba Compras, só a do Compras (a outra parte fica só para ver)
   const usaCo=foco!=="cx"&&foco!=="nenhum", usaCx=foco!=="compras"&&foco!=="nenhum", tCo=travaArea(p.k,"compras"), tCx=travaArea(p.k,"cx");
   const d=interDe(p.k)||novaInter(p), podeCo=usaCo&&!tCo&&podeGravar("compras")&&!p.fora, podeCx=usaCx&&!tCx&&podeGravar("cx")&&!p.fora, podeArea=a=>a==="cx"?podeCx:podeCo, F=estPG[p.k]||"", bl=itensDoBloqueio(p), cx=d.cx||null;
@@ -2065,15 +2075,15 @@ function montarInteracao(box,p,foco){
   const comQuem=["compras","cx"].filter(a=>(!p.fora&&noFluxo(p)&&precisaDe(estadoArea(p,a,d)))||bolaDe(p).some(x=>x.a===a)||(t&&aberta(t)&&setoresDe(t).includes(a)));   // [v4.32] "Com quem está" limpo
   box.innerHTML=`<div class="pg-topo"><b>Com quem está:</b> ${comQuem.length?comQuem.map(a=>pillArea(a,a==="cx"?"📞 CX":"🛒 Compras")).join(" "):'<span class="muted">ninguém pendente</span>'}${t&&aberta(t)?` <span class="muted">· há ${diasComSetor(t)} dia(s)</span>`:""}</div>
     <div class="pg-cols${foco==="cx"?" foco-cx":foco==="compras"?" foco-co":""}${verColuna("compras")&&verColuna("cx")?"":" pg-uma"}">
-      ${verColuna("compras")?`<div class="pg-col" style="--ac:${corArea("compras")}"><h4>🛒 Compras — andamento do estoque</h4>${usaCo?avisoTrava(tCo,"compras"):""}${itensCo}${sol?`<div class="alerta" style="margin:8px 0 0">💡 <b>Soluções:</b> dá para liberar este pedido retirando ${esc(textoSolucao(sol))}.</div>`:""}${blocoAlt}</div>`:""}
-      ${verColuna("cx")?`<div class="pg-col" style="--ac:${corArea("cx")}"><h4>📞 CX — contato com o cliente</h4>${usaCx?avisoTrava(tCx,"cx"):""}${blocoCx}</div>`:""}
+      ${verColuna("compras")?`<div class="pg-col" style="--ac:${corArea("compras")}"><h4>🛒 Compras${op.status?"":" — andamento do estoque"}</h4>${op.status?statusSetorHTML(p,"compras",d)+'<div class="pg-sep">Andamento do estoque</div>':""}${usaCo?avisoTrava(tCo,"compras"):""}${itensCo}${sol?`<div class="alerta" style="margin:8px 0 0">💡 <b>Soluções:</b> dá para liberar este pedido retirando ${esc(textoSolucao(sol))}.</div>`:""}${blocoAlt}</div>`:""}
+      ${verColuna("cx")?`<div class="pg-col" style="--ac:${corArea("cx")}"><h4>📞 CX${op.status?"":" — contato com o cliente"}</h4>${op.status?statusSetorHTML(p,"cx",d)+'<div class="pg-sep">Contato com o cliente</div>':""}${usaCx?avisoTrava(tCx,"cx"):""}${blocoCx}</div>`:""}
     </div>
     <div class="pg-sub"><b>🔁 Pedidos entre as áreas</b> <span class="muted">— uma área pede, a outra responde e devolve</span>
       ${ab.length?ab.map(cardSol).join(""):'<p class="cap" style="margin:4px 0">Nada pendente entre CX e Compras neste pedido.</p>'}
       ${F==="sol:compras"?formSol("compras"):F==="sol:cx"?formSol("cx"):podeCx||podeCo?`<div class="pg-bts">${podeCx?'<button type="button" class="peq" data-abrir="sol:compras">📞→🛒 CX pede ao Compras</button>':""}${podeCo?'<button type="button" class="peq" data-abrir="sol:cx">🛒→📞 Compras pede ao CX</button>':""}</div>`:""}
       ${fe.length?`<details class="pg-det"><summary>respondidos / cancelados (${fe.length})</summary>${fe.map(cardSol).join("")}</details>`:""}</div>
     ${(d.eventos||[]).length?`<details class="pg-det"><summary>linha do tempo do pedido (${d.eventos.length})</summary><ul class="hist">${d.eventos.slice().reverse().slice(0,80).map(liEvento).join("")}</ul></details>`:""}`;
-  const redesenhar=()=>montarInteracao(box,p,foco);
+  const redesenhar=()=>montarInteracao(box,p,foco,op);
   box.querySelectorAll("[data-abrir]").forEach(b=>b.onclick=async e=>{ e.stopPropagation(); const a=areaDoForm(b.dataset.abrir,d);
     if(a){ b.disabled=true; await carregarReservas(); if(!(await pegarArea(p.k,a))){ redesenhar(); return; } }
     estPG[p.k]=b.dataset.abrir; redesenhar(); const f=box.querySelector(".pg-form input:not([readonly]):not([type=checkbox]),.pg-form textarea,.pg-form select"); if(f) f.focus(); });
@@ -2717,6 +2727,11 @@ function proximoDaEsteira(){ const a=POP.area; if(filaOn()) POP.fila=minhasAtr(a
   return ""; }
 async function seguirEsteira(){ const a=POP.area, nx=proximoDaEsteira(); if(!nx){ fecharPopup(); toast(`✅ Fim da esteira ${art(a)==="a"?"da":"do"} ${esc(nomeSetor(a))} com esses filtros.`); return; } const f=POP.fila; fecharPopup(true); await abrirPopup(nx,a,true,f); render(); }
 document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&POP.k&&!document.querySelector("#popPed .pg-form")) fecharPopup(); });
+// [v4.32] status do setor na esteira (pill + última tabulação + histórico) — vai DENTRO do card do setor no popup
+function statusSetorHTML(p,ar,d){ const e=estadoArea(p,ar,d), r=resDe(d,ar), hist=((d&&d.res_hist)||[]).filter(h=>h.area===ar).slice().reverse();
+  return `<div class="rs-st"><div class="rs-cab">${pillEst(e)}</div>
+    ${r?`<div class="rs-ult"><b>${esc(r.rot)}</b>${r.classe?` <span class="muted">· ${esc(r.classe)}</span>`:""}${dataReg(r)?` · <b class="newdate">${dataBR(dataReg(r))}</b>`:""}${r.fornecedor?` · fornecedor <b>${esc(r.fornecedor)}</b>`:""}${r.alt_prod?` · alternativo <b>${esc(r.alt_prod)}</b> ${esc(r.alt_desc||"")}${r.retirou?" · item retirado da venda":""}`:""}${r.armazem?` · de: ${esc(r.armazem)}`:""}${r.obs?`<br><span class="muted">“${esc(r.obs)}”</span>`:""}<br><small class="muted">${esc(r.por)} · ${dataHoraBR(r.em)}</small></div>`:'<p class="cap" style="margin:4px 0 0">Nenhuma tabulação ainda.</p>'}
+    ${hist.length>1?`<details class="pg-det"><summary>histórico (${hist.length})</summary><ul class="hist">${hist.map(h=>`<li style="--sc:${corArea(ar)}">${esc(h.rot)}${dataReg(h)?` · ${dataBR(dataReg(h))}`:""}${h.obs?` — “${esc(h.obs)}”`:""}<small>${dataHoraBR(h.em)} · ${esc(h.por)}</small></li>`).join("")}</ul></details>`:""}</div>`; }
 function desenharPopup(){
   if(!POP.k) return;
   const p=pedidoDeChave(POP.k), d=interDe(p.k), a=POP.area, atual=!!FOTO_ATUAL&&FOTO===FOTO_ATUAL.foto;
@@ -2743,10 +2758,10 @@ function desenharPopup(){
         <label class="f" style="grid-column:1/-1">Armazém / de onde vem a peça<input data-r="armazem" value="${esc(sol?textoSolucao(sol):"")}" placeholder="Ex.: CD 2"></label>`; }
     if(m.fl&&!m.alt&&alts.length) h+=`<label class="f" style="grid-column:1/-1">Alternativo aceito<select data-r="alt_id"><option value="">— outro / não está na lista —</option>${alts.map(x=>`<option value="${esc(x.id)}">${esc(x.prod)} · ${esc(x.desc)} (no lugar de ${esc(x.item)})</option>`).join("")}</select></label>`;
     return h; };
-  const fila=POP.fila||[], pos=fila.indexOf(p.k);
+  const fila=POP.fila||[], pos=fila.indexOf(p.k), unif=nivelAba("cx")>=1||nivelAba("compras")>=1;   // [v4.32] status + andamento num card só por setor
   const formRes=pode?`<div class="rs-form" style="--ac:${corArea(a)}"><div class="rs-tit"><h3>✔ Resolver — ${esc(nomeSetor(a))}</h3>${fila.length>1?`<span class="muted">esteira: ${pos+1} de ${fila.length}</span><button type="button" class="peq" data-pular>Pular →</button>`:""}</div>
       ${sol?`<div class="alerta" style="margin:0 0 8px">💡 <b>Soluções</b> encontrou peça para liberar este pedido: ${esc(textoSolucao(sol))}. <button type="button" class="peq" data-usasol>Usar → ${esc((ms.find(x=>x.acao==="transferencia")||{}).motivo||"Transferência")}</button></div>`:""}
-      <div class="rs-opcs" role="radiogroup">${ms.filter(x=>!(x.acao==="alterado"&&!foraLinhaPed(p)&&!alts.length)&&!(x.so_transf&&!transfPendente(p,d))).map(x=>`<label class="rs-opc${POP.cod===x.id?" sel":""}"><input type="radio" name="rsop" value="${esc(x.id)}"${POP.cod===x.id?" checked":""}><span><b>${esc(rotMot(x))}</b><small>${esc(dicaMot(x))}</small></span></label>`).join("")}</div>
+      <div class="rs-opcs" role="radiogroup">${ms.filter(x=>!(x.acao==="alterado"&&!foraLinhaPed(p)&&!alts.length)&&!(x.so_transf&&!transfPendente(p,d))).map(x=>`<label class="rs-opc${POP.cod===x.id?" sel":""}"><input type="radio" name="rsop" value="${esc(x.id)}"${POP.cod===x.id?" checked":""}><span><b>${esc(rotMot(x))}</b></span>${dicaMot(x)?`<span class="info-i" tabindex="0" aria-label="${esc(dicaMot(x))}" data-dica="${esc(dicaMot(x))}">i</span>`:""}</label>`).join("")}</div>
       ${m?`<div class="pg-form" style="border-color:${corArea(a)}">${extra()}<label class="f" style="grid-column:1/-1">Observação${m.obs?" *":""}<textarea data-r="obs" rows="2" placeholder="O que foi feito / combinado"></textarea></label>
         <div class="pg-bts"><button type="button" class="primary" data-rsalvar>${fila.length>1?"Salvar e ir para o próximo →":"Salvar tabulação"}</button>${fila.length>1?'<button type="button" data-rsalvar="fim">Salvar e fechar</button>':""}<span class="msg" data-msg></span></div></div>`:""}</div>`
     :a&&POP.trava?`<div class="trava">🔒 Não é possível tratar ${art(a)==="a"?"na":"no"} ${esc(nomeSetor(a))}: <b>${esc(POP.trava.por||POP.trava.email)}</b> já está tratando este pedido${POP.trava.em?` desde ${dataHoraCurta(POP.trava.em)}`:""}. Assim que ele(a) sair, libera para você.${fila.length>1?' <button type="button" class="peq" data-pular>Próximo da esteira →</button>':""}</div>`
@@ -2756,7 +2771,7 @@ function desenharPopup(){
       <div class="pop-tit"><b>Pedido ${esc(p.p)}</b> <span class="muted">loja ${esc(p.l)} ${esc(p.ln||"")}</span> · <b>${esc(p.n||"—")}</b> <span class="cod-cli">cód. ${esc(p.c||"—")}</span>
       · entrega <b>${p.en?dataBR(p.en):"—"}</b> <span class="pill ${pz.pill}">${esc(pz.rot)}</span> ${p.fora?"":`<span class="pill" style="background:color-mix(in srgb,${corSituacao(situacao(p))} 14%,transparent);color:${corSituacao(situacao(p))}">${esc(situacao(p))}</span>`} ${foraLinhaPed(p)?'<span class="pill p-roxo">9999 · fora de linha</span>':""} <span class="est-v">${moeda(p.v)}</span></div></div>
     <div class="pop-corpo">
-      <div class="pop-esq">${formRes}<div class="rs-areas">${cards}</div><div data-popinter></div></div>
+      <div class="pop-esq">${formRes}${unif?"":`<div class="rs-areas">${cards}</div>`}<div data-popinter></div></div>
       <div class="pop-dir">${boxTransfPedido(p)}
         <div class="box"><b>Dados do pedido</b><dl class="pop-dl">
           <dt>Emissão</dt><dd>${p.em?dataBR(p.em):"—"}</dd><dt>Tipo</dt><dd>${esc(p.tp||"—")}</dd><dt>Status</dt><dd>${esc(p.sp||p.st||"—")}</dd><dt>Agenda</dt><dd>${esc(p.ag||"—")}</dd>
@@ -2795,7 +2810,7 @@ function desenharPopup(){
       if(a==="compras"&&m.so_transf){ const st={concluida:"efetuada",andamento:"andamento",sem_saldo:"nao_foi"}[m.acao]; if(st) await responderTransf(p.k,st,x.obs,x.data); } toast(`✔ ${esc(nomeSetor(a))}: <b>${esc(rotMot(m))}</b> registrado no pedido ${esc(p.p)}.`);
       if(bs.dataset.rsalvar!=="fim"&&fila.length>1) await seguirEsteira(); else fecharPopup(); }
     catch(e){ erro(e.message); f.querySelectorAll("[data-rsalvar]").forEach(b=>b.disabled=false); } });
-  const bx=o.querySelector("[data-popinter]"); if(bx&&(nivelAba("cx")>=1||nivelAba("compras")>=1)) montarInteracao(bx,p,a==="cx"||a==="compras"?a:"nenhum");
+  const bx=o.querySelector("[data-popinter]"); if(bx&&unif) montarInteracao(bx,p,a==="cx"||a==="compras"?a:"nenhum",{status:true});
 }
 
 // ─── ABA TRIAGEM — a esteira de todos os setores ───
