@@ -480,7 +480,10 @@ def _com_fase(p: dict) -> dict:
 # ══════════════════════════════════════════════════════════════════════════
 PREFIXO_MAPA = "mapa-"
 _SIMB_NOME = {"inicio": "Início", "fim": "Fim", "decisao": "Decisão", "subprocesso": "Subprocesso", "espera": "Espera",
-              "entrada": "Entrada de dados", "documento": "Documento", "sistema": "Sistema", "manual": "Operação manual"}
+              "entrada": "Entrada de dados", "documento": "Documento", "sistema": "Sistema", "manual": "Operação manual",
+              "preparacao": "Preparação", "entmanual": "Entrada manual", "documentos": "Documentos", "exibicao": "Exibição",
+              "disco": "Arquivo", "interno": "Armazenamento", "cartao": "Ficha", "fita": "Registro", "ordenar": "Ordenar",
+              "extrair": "Extrair", "mesclar": "Mesclar"}
 _PALAVRAS_FRACAS = set("para pelo pela pelos pelas como com sem que quando onde este esta isso essa esse uma umas uns dos das nos nas "
                        "ser sao tem mais menos todo toda todos todas cada sobre entre depois antes ainda pode deve".split())
 
@@ -515,7 +518,7 @@ def fluxo_em_texto(F: dict, limite: int = 1800) -> List[str]:
         visitar(n)
     linhas, tam = [], 0
     for n in ordem:
-        if n.get("tipo") in ("nota", "conector"):
+        if n.get("tipo") in ("nota", "conector", "foradapag", "juncao", "ou", "texto"):
             continue
         quem = raias.get(n.get("raia"), "")
         segue = [(_txt(l.get("rotulo")) + ": " if _txt(l.get("rotulo")) else "") + nome(nos[l["para"]]) for l in saidas.get(n["id"], [])]
