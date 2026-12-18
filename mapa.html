@@ -274,7 +274,17 @@ table.matriz td.zero{color:var(--rule)}
 .fx-seg button+button,.fx-seg span{border-left:1px solid var(--rule)}
 .fx-seg span{padding:7px 10px;font-size:13px;color:var(--ink-2);min-width:52px;text-align:center}
 .fx-seg button.ativo{background:var(--steel);color:var(--sheet)}
-.fx-grid{display:grid;grid-template-columns:150px minmax(0,1fr) 250px;gap:10px;align-items:start}
+.fx-grid{display:grid;grid-template-columns:172px minmax(0,1fr) 250px;gap:10px;align-items:start}
+.fx-grid.sem-props{grid-template-columns:172px minmax(0,1fr)}
+.fx-simbs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.fx-simbs .fx-simb{justify-content:center;padding:5px 0;margin:0;width:100%}
+.fx-raias input{min-width:0;flex:1;font-size:12px!important;padding:4px 6px!important}
+.fx-raia .ib{padding:2px 3px;font-size:10px;min-width:0}
+.fx-raias-ac{display:flex;gap:4px;flex-wrap:wrap;margin:6px 0}
+.fx-raias-ac .peq{padding:4px 7px;font-size:12px}
+.fx-gerar{width:100%;font-size:12px;padding:5px 6px}
+.fx-conta{margin:8px 2px 0;font-size:11px}
+#fxGradeB.ativo{background:var(--steel-soft,#E3EAF5);border-color:#2B63B0}
 .fx-paleta,.fx-props{background:var(--sheet);border:1px solid var(--rule);border-radius:10px;padding:8px;max-height:72vh;overflow:auto}
 .fx-pt{font:600 12px "IBM Plex Sans Condensed",sans-serif;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-3);margin:2px 2px 6px}
 .fx-simb{display:flex;align-items:center;gap:6px;width:100%;padding:5px 6px;margin-bottom:4px;font-size:11.5px;line-height:1.2;text-align:left;cursor:grab;touch-action:none}
@@ -316,7 +326,7 @@ table.matriz td.zero{color:var(--rule)}
 .diag-nums b{display:block;font:700 20px "IBM Plex Sans Condensed",sans-serif;color:var(--ink)}
 .passos-obs{margin:6px 0 0;padding-left:20px;font-size:13.5px} .passos-obs li{margin:2px 0}
 .passos-obs li small{color:var(--ink-3)} .passos-obs li.ja{color:var(--ink-3);text-decoration:line-through}
-@media (max-width:1100px){ .fx-grid{grid-template-columns:1fr} .fx-paleta{display:flex;flex-wrap:wrap;gap:4px;max-height:none} .fx-simb{width:auto} }
+@media (max-width:1100px){ .fx-grid,.fx-grid.sem-props{grid-template-columns:1fr} .fx-paleta{max-height:none} .fx-simbs{grid-template-columns:repeat(12,1fr)} }
 /* [v3.6] seletor de pessoas (várias) */
 .pick{position:fixed;z-index:80;background:var(--sheet);border:1px solid var(--rule);border-radius:10px;box-shadow:0 12px 32px rgba(10,15,25,.22);display:flex;flex-direction:column;max-height:360px;width:340px}
 .pick .pk-busca{padding:8px;border-bottom:1px solid var(--rule-2)}
@@ -1724,7 +1734,7 @@ function segmentoCruza(p1,p2,obst){ return obst.some(o=>{
 //   nó      {id,tipo,texto,raia,x,ry}   (ry = altura dentro da raia)
 //   ligação {id,de,para,ds,ps,rotulo,via:{x,y}|null}  (ds/ps = lado)
 // ═══════════════════════════════════════════════════════════════════
-const RAIA_W=150, RAIA_MIN=150, FX_FOLGA=14;
+const RAIA_W=44, RAIA_MIN=150, FX_FOLGA=14;   // [v8.6] cabeçalho da raia estreito, nome na vertical (era 150)
 const SIMB={
   inicio:{nome:"Início",w:120,h:46,fill:"#E1F2E7",stroke:"#2F7D4F"},
   fim:{nome:"Fim",w:120,h:46,fill:"#F9E2E2",stroke:"#B83232"},
@@ -1740,7 +1750,10 @@ const SIMB={
   nota:{nome:"Anotação",w:160,h:60,fill:"none",stroke:"#7A8599"},
 };
 const fxNormalizar=d=>{ if(!d.fluxo||typeof d.fluxo!=="object") d.fluxo={};
-  ["asis","tobe"].forEach(v=>{ const F=d.fluxo[v]=d.fluxo[v]||{}; ["raias","nos","ligacoes"].forEach(k=>{ if(!Array.isArray(F[k])) F[k]=[]; }); }); };
+  ["asis","tobe"].forEach(v=>{ const F=d.fluxo[v]=d.fluxo[v]||{}; ["raias","nos","ligacoes"].forEach(k=>{ if(!Array.isArray(F[k])) F[k]=[]; });
+    if(!F.rv){ F.rv=2;   // [v8.6] raia estreita: o desenho feito com o cabeçalho largo (150) vem para a esquerda, sem buraco
+      const minX=F.nos.length?Math.min(...F.nos.map(n=>+n.x||0)):0, dx=Math.min(106,Math.max(0,minX-(RAIA_W+16)));
+      if(dx>0){ F.nos.forEach(n=>{ n.x=(+n.x||0)-dx; }); F.ligacoes.forEach(l=>{ if(l.via) l.via={x:l.via.x-dx,y:l.via.y}; if(l.solta) l.solta={x:l.solta.x-dx,y:l.solta.y}; }); } } }); };
 
 function fxGeom(F){
   const nos={}; F.nos.forEach(n=>{ const S=SIMB[n.tipo]||SIMB.processo; nos[n.id]={n,w:S.w,h:S.h}; });
@@ -1836,6 +1849,7 @@ function fxRotas(F,G){
     out[l.id]=simplificarPontos([pa,...meio,q]); });
   return out;
 }
+const fxGradeLigada=()=>{ try{ return localStorage.getItem("pqi_fx_grade")!=="0"; }catch(_){ return true; } };
 const fxSolta=(l,G)=>!!(l&&l.solta&&!(G?G.nos[l.para]:false));
 // [v5.13] símbolo nunca fica em cima de outro: empurra para o lado livre mais próximo (na mesma raia)
 function fxSemSobrepor(F,n){
@@ -1899,12 +1913,14 @@ function svgFluxo(F, op={}){
   let s=`<svg xmlns="http://www.w3.org/2000/svg" ${op.id?`id="${op.id}"`:""} viewBox="0 0 ${G.W} ${G.H}" width="${G.W*(op.zoom||1)}" height="${G.H*(op.zoom||1)}" font-family="IBM Plex Sans, Arial, sans-serif">
     <defs><marker id="fxSeta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#4A5568"/></marker>
     <marker id="fxSetaSel" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#2B63B0"/></marker>
-    <marker id="fxSetaSolta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#D97706"/></marker></defs>
+    <marker id="fxSetaSolta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#D97706"/></marker>
+    <pattern id="fxGrade" width="20" height="20" patternUnits="userSpaceOnUse" x="${RAIA_W}" y="0"><path d="M20 0H0V20" fill="none" stroke="#DCE3EE" stroke-width=".7"/></pattern></defs>
     <rect width="${G.W}" height="${G.H}" fill="#FFFFFF"/>`;
   G.raias.forEach((r,i)=>{ const ativa=sel.tipo==="raia"&&sel.id===r.id;
     s+=`<rect x="0" y="${r.y}" width="${G.W}" height="${r.h}" fill="${i%2?"#FFFFFF":"#F7F9FC"}" stroke="#D9DEE7"/>
       <g class="fx-raia-cab" data-r="${r.id}"><rect x="0" y="${r.y}" width="${RAIA_W}" height="${r.h}" fill="${ativa?"#CFDDF2":"#E3EAF5"}" stroke="#B8C4D8"/>
-      ${fxQuebrar(r.nome,RAIA_W-10,r.h,13).map((l,k,arr)=>`<text x="${RAIA_W/2}" y="${r.y+r.h/2-(arr.length-1)*8+k*16}" text-anchor="middle" dominant-baseline="middle" font-size="13" font-weight="600" fill="#1B2436">${esc(l)}</text>`).join("")}</g>`; });
+      ${(()=>{ const cx=RAIA_W/2, cy=r.y+r.h/2; return fxQuebrar(r.nome,r.h-8,RAIA_W,13).map((l,k,arr)=>`<text transform="rotate(-90 ${cx} ${cy})" x="${cx}" y="${cy-(arr.length-1)*8+k*16}" text-anchor="middle" dominant-baseline="middle" font-size="13" font-weight="600" fill="#1B2436">${esc(l)}</text>`).join(""); })()}<title>${esc(r.nome)}</title></g>`; });
+  if(op.grade) s+=`<rect x="${RAIA_W}" y="0" width="${G.W-RAIA_W}" height="${G.H}" fill="url(#fxGrade)" pointer-events="none"/>`;   // [v8.6] grade de apoio para esquadrar
   if(!G.raias.length) s+=`<text x="${G.W/2}" y="70" text-anchor="middle" font-size="14" fill="#7A8599">Crie uma raia (quem executa) e adicione os símbolos.</text>`;
   let topo="";   // [v5.13.1] alças da linha selecionada (pontas e meio) ficam por cima dos cards — senão o ● do card pega o clique
   F.ligacoes.forEach(l=>{ const pts=R[l.id]; if(!pts) return; const ativo=sel.tipo==="lig"&&sel.id===l.id, d=caminhoSVG(pts), solta=!G.nos[l.para];
@@ -1950,7 +1966,7 @@ function fxGerar(d,ver,modo){
   let ant=add("inicio","Início",fonte.length?rid(fonte[0].quem):raias[0].id);
   fonte.forEach(p=>{ const t=tx(p.descricao), tipo=/\?\s*$/.test(t)?"decisao":"processo"; const n=add(tipo,t,rid(p.quem)); ligacoes.push({id:uid(),de:ant.id,para:n.id,rotulo:""}); ant=n; });
   const f=add("fim","Fim",ant.raia); ligacoes.push({id:uid(),de:ant.id,para:f.id,rotulo:""});
-  return {raias,nos,ligacoes};
+  return {raias,nos,ligacoes,rv:2};
 }
 
 // ─── fluxograma vazio: como começar ───
@@ -1972,7 +1988,7 @@ function telaInicioFluxo(d,temPassos,setor){
   </div>`;
 }
 function ligarInicioFluxo(c,d,sv,setor){
-  const ok=F=>{ d.fluxo[FX.ver]=F; FX.sel={}; sv(); render(); };
+  const ok=F=>{ F.rv=F.rv||2; d.fluxo[FX.ver]=F; FX.sel={}; sv(); render(); };
   const g=$("#fiGerar",c); if(g) g.onclick=()=>{ FX.modoRaia=$("#fiModo",c).value; ok(fxGerar(d,FX.ver,FX.modoRaia)); };
   const ip=$("#fiIrPassos",c); if(ip) ip.onclick=()=>ir("processo",atual,FX.ver==="asis"?"real":"tobe");
   const cp=$("#fiCopiar",c); if(cp) cp.onclick=()=>ok(JSON.parse(JSON.stringify(d.fluxo.asis)));
@@ -1998,14 +2014,16 @@ function abaFluxo(c,p,d,sv){
       <span class="fx-seg"><button type="button" id="fxMenos" title="Diminuir">−</button><span id="fxZ">${Math.round(FX.zoom*100)}%</span><button type="button" id="fxMais" title="Aumentar">+</button></span>
       <button type="button" id="fxAjustar">Ajustar à tela</button>
       <button type="button" id="fxMiniB" title="Mostrar ou esconder o minimapa (visão do fluxo inteiro)">🗺 Minimapa</button>
+      <button type="button" id="fxGradeB" title="Mostrar ou esconder a grade (quadradinhos) para esquadrar o fluxo">▦ Grade</button>
       ${EMBF?`<span class="pqi-i" tabindex="0" role="button" aria-label="Ajuda" data-i="${esc(ajudaFx)}">i</span>`:""}
       <span style="flex:1"></span>
       ${EMBF?"":`<button type="button" id="fxSvgB">⬇️ SVG</button><button type="button" id="fxPngB">⬇️ PNG</button><button type="button" id="fxPdf">${ICO.imprimir} PDF</button>`}
     </div>
     <div class="fx-grid">
-      <div class="fx-paleta"><div class="fx-pt">Símbolos</div>${Object.entries(SIMB).map(([k,S])=>`<button type="button" class="fx-simb" data-simb="${k}" title="Clique para adicionar ou arraste para o desenho">
-        <svg viewBox="-4 -4 ${S.w+8} ${S.h+8}" width="40" height="26">${fxForma(k,S.w,S.h)}</svg><span>${esc(S.nome)}</span></button>`).join("")}</div>
-      <div class="fx-areawrap"><div class="fx-area" id="fxArea">${!F.nos.length&&!F.raias.length?telaInicioFluxo(d,temPassos,setor):svgFluxo(F,{edicao:true,sel:FX.sel,id:"fxSvg",zoom:FX.zoom})}</div>
+      <div class="fx-paleta"><div class="fx-pt">Símbolos</div><div class="fx-simbs">${Object.entries(SIMB).map(([k,S])=>`<button type="button" class="fx-simb" data-simb="${k}" title="${esc(S.nome)} — clique para adicionar ou arraste para o desenho" aria-label="${esc(S.nome)}">
+        <svg viewBox="-4 -4 ${S.w+8} ${S.h+8}" width="30" height="22">${fxForma(k,S.w,S.h)}</svg></button>`).join("")}</div>
+        <div id="fxRaiasBox"></div></div>
+      <div class="fx-areawrap"><div class="fx-area" id="fxArea">${!F.nos.length&&!F.raias.length?telaInicioFluxo(d,temPassos,setor):svgFluxo(F,{edicao:true,sel:FX.sel,id:"fxSvg",zoom:FX.zoom,grade:fxGradeLigada()})}</div>
         <div class="fx-mini" id="fxMini" hidden></div></div>
       <div class="fx-props" id="fxProps"></div>
     </div>
@@ -2018,7 +2036,7 @@ function abaFluxo(c,p,d,sv){
       F.raias.push(r); F.nos.push(n); FX.sel={tipo:"no",id:n.id}; sv(); render(); });
     props.innerHTML='<div class="fx-pt">Fluxograma</div><p class="cap">Escolha ao lado como começar. Depois você ajusta à vontade: arrastar símbolos entre as raias, ligar, desviar linhas, trocar tipos.</p>'; return; }
   const salvarFx=()=>{ sv(); };
-  const redesenhar=()=>{ if(FX.fecharEdicao){ const f=FX.fecharEdicao; FX.fecharEdicao=null; f(); } const sl=area.scrollLeft, st=area.scrollTop; area.innerHTML=svgFluxo(F,{edicao:true,sel:FX.sel,id:"fxSvg",zoom:FX.zoom}); area.scrollLeft=sl; area.scrollTop=st; ligarSvg(); marcarMulti(); desenharProps(); desenharMini(); };
+  const redesenhar=()=>{ if(FX.fecharEdicao){ const f=FX.fecharEdicao; FX.fecharEdicao=null; f(); } const sl=area.scrollLeft, st=area.scrollTop; area.innerHTML=svgFluxo(F,{edicao:true,sel:FX.sel,id:"fxSvg",zoom:FX.zoom,grade:fxGradeLigada()}); area.scrollLeft=sl; area.scrollTop=st; ligarSvg(); marcarMulti(); desenharProps(); desenharMini(); };
   // [v8.5] MINIMAPA: o fluxo inteiro em miniatura; o retângulo azul é o que está na tela — clique ou arraste para ir
   const mini=$("#fxMini",c); let miniG=null;
   const miniLigado=()=>{ try{ return localStorage.getItem("pqi_fx_mini")!=="0"; }catch(_){ return true; } };
@@ -2037,6 +2055,13 @@ function abaFluxo(c,p,d,sv){
   function atualizarMini(){ if(!mini||mini.hidden||!miniG) return; const vp=mini.querySelector("#fxMiniVp"); if(!vp) return; const z=FX.zoom||1;
     vp.setAttribute("x",area.scrollLeft/z); vp.setAttribute("y",area.scrollTop/z); vp.setAttribute("width",area.clientWidth/z); vp.setAttribute("height",area.clientHeight/z); }
   area.addEventListener("scroll",()=>atualizarMini(),{passive:true});
+  const gb=$("#fxGradeB",c); gb.classList.toggle("ativo",fxGradeLigada());
+  gb.onclick=()=>{ try{ localStorage.setItem("pqi_fx_grade",fxGradeLigada()?"0":"1"); }catch(_){} gb.classList.toggle("ativo",fxGradeLigada()); redesenhar(); };
+  // [v8.6] o desenho ocupa a tela até embaixo (antes parava em 72% da altura)
+  const ajustarAltura=()=>{ if(!document.body.contains(area)) return; const top=area.getBoundingClientRect().top+window.scrollY;
+    let h=innerHeight-top-14; if(top>innerHeight*.55) h=Math.round(innerHeight*.82); h=Math.max(420,h);
+    area.style.height=area.style.maxHeight=h+"px"; c.querySelectorAll(".fx-paleta,.fx-props").forEach(x=>x.style.maxHeight=h+"px"); };
+  ajustarAltura(); if(!FX._altOk){ FX._altOk=true; window.addEventListener("resize",()=>FX.ajustarAltura&&FX.ajustarAltura()); } FX.ajustarAltura=ajustarAltura;
   $("#fxMiniB",c).onclick=()=>{ try{ localStorage.setItem("pqi_fx_mini",miniLigado()?"0":"1"); }catch(_){} desenharMini(); };
   try{ new ResizeObserver(()=>desenharMini()).observe(area); }catch(_){}
   // [v5.11] SELEÇÃO POR ÁREA: dois cliques no fundo liberam o retângulo; o grupo marcado se move junto (com as setas)
@@ -2278,6 +2303,7 @@ function abaFluxo(c,p,d,sv){
     salvarFx(); redesenhar(); return true; };
   function desenharProps(){
     const S=FX.sel;
+    if(S.tipo==="no"||S.tipo==="lig"){ props.hidden=false; c.querySelector(".fx-grid").classList.remove("sem-props"); desenharRaias(); if(FX.ajustarAltura) FX.ajustarAltura(); }
     if(S.tipo==="no"){ const n=F.nos.find(x=>x.id===S.id); if(!n){ FX.sel={}; return desenharProps(); }
       props.innerHTML=`<div class="fx-pt">Símbolo</div>
         <label class="f">Tipo<select id="pTipo">${Object.entries(SIMB).map(([k,v])=>`<option value="${k}"${k===n.tipo?" selected":""}>${esc(v.nome)}</option>`).join("")}</select></label>
@@ -2323,16 +2349,22 @@ function abaFluxo(c,p,d,sv){
         <button type="button" class="peq" data-al="espacoH" title="Distância igual entre eles, da esquerda para a direita">↔ Espaço igual</button>
         <button type="button" class="peq" data-al="espacoV" title="Distância igual entre eles, de cima para baixo (na mesma raia)">↕ Espaço igual</button></div>
       <p class="cap" style="margin-bottom:14px">Marque os símbolos (dois cliques no fundo e arraste) e escolha. Setas do teclado movem o grupo.</p>`:"";
-    props.innerHTML=blocoAlinhar+`<div class="fx-pt">Raias (quem executa)</div>
+    desenharRaias();
+    const comProps=!!blocoAlinhar; c.querySelector(".fx-grid").classList.toggle("sem-props",!comProps);
+    props.innerHTML=blocoAlinhar; props.hidden=!comProps;
+    props.querySelectorAll("[data-al]").forEach(b=>b.onclick=()=>alinharGrupo(b.dataset.al));
+    if(FX.ajustarAltura) FX.ajustarAltura();
+  }
+  // [v8.6] raias (quem executa) compactas, na coluna da esquerda, embaixo dos símbolos
+  function desenharRaias(){ const box=$("#fxRaiasBox",c); if(!box) return; const S=FX.sel;
+    box.innerHTML=`<div class="fx-pt" style="margin-top:12px">Raias</div>
       <div class="fx-raias">${F.raias.map((r,i)=>`<div class="fx-raia${S.tipo==="raia"&&S.id===r.id?" sel":""}"><input data-rn="${r.id}" value="${esc(r.nome)}" aria-label="Nome da raia">
         <button type="button" class="ib" data-up="${i}" ${i?"":"disabled"} title="Subir">▲</button><button type="button" class="ib" data-dn="${i}" ${i<F.raias.length-1?"":"disabled"} title="Descer">▼</button><button type="button" class="ib" data-rd="${r.id}" title="Excluir raia">🗑</button></div>`).join("")||'<p class="cap">Nenhuma raia ainda.</p>'}</div>
-      <div class="acoes"><button type="button" class="peq" id="pRaiaAdd">＋ Raia</button>${setor&&(setor.subsetores||[]).length?'<button type="button" class="peq" id="pRaiaSub">Raias pelos subsetores</button>':""}</div>
-      <div class="fx-pt" style="margin-top:14px">Começar rápido</div>
-      <button type="button" class="peq" id="pGerar" ${temPassos?"":"disabled"} style="width:100%">${FX.ver==="asis"?"Gerar a partir de “Como é feito hoje”":"Gerar a partir dos passos do TO BE"}</button>
-      <p class="cap">${temPassos?"Cria uma raia por “quem faz” e um símbolo por passo, já ligados em sequência. Depois é só ajustar (decisões, documentos, desvios).":"Cadastre os passos primeiro para gerar o desenho automaticamente."}</p>
-      ${FX.ver==="tobe"&&!F.nos.length&&d.fluxo.asis.nos.length?'<button type="button" class="peq" id="pCopiar" style="width:100%">Copiar o desenho do AS IS para começar</button>':""}
-      <p class="cap" style="margin-top:12px">${F.nos.length} símbolo(s) · ${F.ligacoes.length} ligação(ões)</p>`;
-    props.querySelectorAll("[data-al]").forEach(b=>b.onclick=()=>alinharGrupo(b.dataset.al));
+      <div class="fx-raias-ac"><button type="button" class="peq" id="pRaiaAdd">＋ Raia</button>${setor&&(setor.subsetores||[]).length?'<button type="button" class="peq" id="pRaiaSub" title="Uma raia por subsetor">＋ Subsetores</button>':""}</div>
+      <button type="button" class="peq fx-gerar" id="pGerar" ${temPassos?"":"disabled"} title="${temPassos?"Cria uma raia por “quem faz” e um símbolo por passo, já ligados em sequência. Substitui o desenho atual.":"Cadastre os passos primeiro para gerar o desenho automaticamente."}">⚡ ${FX.ver==="asis"?"Gerar do “Como é hoje”":"Gerar dos passos TO BE"}</button>
+      ${FX.ver==="tobe"&&!F.nos.length&&d.fluxo.asis.nos.length?'<button type="button" class="peq fx-gerar" id="pCopiar">Copiar o desenho do AS IS</button>':""}
+      <p class="cap fx-conta">${F.nos.length} símbolo(s) · ${F.ligacoes.length} ligação(ões)</p>`;
+    const props=box;
     props.querySelectorAll("[data-rn]").forEach(i=>{ i.onchange=()=>{ const r=F.raias.find(x=>x.id===i.dataset.rn); r.nome=tx(i.value)||r.nome; salvarFx(); redesenhar(); }; });
     props.querySelectorAll("[data-up]").forEach(b=>b.onclick=()=>{ const i=+b.dataset.up; [F.raias[i-1],F.raias[i]]=[F.raias[i],F.raias[i-1]]; salvarFx(); redesenhar(); });
     props.querySelectorAll("[data-dn]").forEach(b=>b.onclick=()=>{ const i=+b.dataset.dn; [F.raias[i+1],F.raias[i]]=[F.raias[i],F.raias[i+1]]; salvarFx(); redesenhar(); });
