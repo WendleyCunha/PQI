@@ -280,6 +280,12 @@ table.matriz td.zero{color:var(--rule)}
 .fx-simb{display:flex;align-items:center;gap:6px;width:100%;padding:5px 6px;margin-bottom:4px;font-size:11.5px;line-height:1.2;text-align:left;cursor:grab;touch-action:none}
 .fx-simb svg{flex:none} .fx-simb svg *{vector-effect:non-scaling-stroke;stroke-width:1.6px}
 .fx-area{position:relative;overflow:auto;max-height:72vh;min-height:420px;border:1px solid var(--rule);border-radius:10px;background:#fff}
+.fx-areawrap{position:relative;min-width:0}
+.fx-mini{position:absolute;right:14px;bottom:14px;z-index:5;padding:6px;background:#fff;border:1px solid #C9D2E0;border-radius:10px;box-shadow:0 10px 28px -12px rgba(15,23,42,.45);opacity:.96;line-height:0}
+.fx-mini svg{display:block;cursor:pointer;border-radius:6px}
+#fxMiniB.ativo{background:var(--steel-soft,#E3EAF5);border-color:#2B63B0}
+.fx-conec{margin:8px 0;padding:10px 12px;border-radius:10px;background:#F2F5FA;border:1px solid #D9DEE7}
+.fx-conec .cap{margin:4px 0 6px}
 .fx-area svg{display:block;user-select:none;touch-action:none;cursor:grab}
 .fx-area.panning,.fx-area.panning *{cursor:grabbing!important}
 .fx-no{cursor:move}
@@ -1823,8 +1829,14 @@ function fxRotas(F,G){
     if(!meio) meio=[a2,{x:b2.x,y:a2.y},b2];
     const pts=simplificarPontos([pa,...meio,pb]); out[l.id]=pts; marcar(pts);
   });
+  // [v8.5] LINHA SOLTA: saiu de um símbolo e ainda não chegou em nenhum (a ponta fica onde foi solta)
+  F.ligacoes.filter(l=>G.nos[l.de]&&!G.nos[l.para]&&l.solta).forEach(l=>{ const A=G.nos[l.de], q={x:l.solta.x,y:l.solta.y};
+    const ds=l.ds||fxLadoProximo(A,q), pa=fxPorta(A,ds,.5), a2=fxFora(pa,ds,FX_FOLGA+8);
+    const meio=rotearLinha(a2,q,obst,lim,ocup)||rotearLinha(a2,q,obst,lim,[],900)||[a2,{x:q.x,y:a2.y},q];
+    out[l.id]=simplificarPontos([pa,...meio,q]); });
   return out;
 }
+const fxSolta=(l,G)=>!!(l&&l.solta&&!(G?G.nos[l.para]:false));
 // [v5.13] símbolo nunca fica em cima de outro: empurra para o lado livre mais próximo (na mesma raia)
 function fxSemSobrepor(F,n){
   const G=fxGeom(F), o=G.nos[n.id]; if(!o) return; const M=24;
@@ -1886,7 +1898,8 @@ function svgFluxo(F, op={}){
   const G=fxGeom(F), R=fxRotas(F,G), sel=op.sel||{};
   let s=`<svg xmlns="http://www.w3.org/2000/svg" ${op.id?`id="${op.id}"`:""} viewBox="0 0 ${G.W} ${G.H}" width="${G.W*(op.zoom||1)}" height="${G.H*(op.zoom||1)}" font-family="IBM Plex Sans, Arial, sans-serif">
     <defs><marker id="fxSeta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#4A5568"/></marker>
-    <marker id="fxSetaSel" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#2B63B0"/></marker></defs>
+    <marker id="fxSetaSel" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#2B63B0"/></marker>
+    <marker id="fxSetaSolta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#D97706"/></marker></defs>
     <rect width="${G.W}" height="${G.H}" fill="#FFFFFF"/>`;
   G.raias.forEach((r,i)=>{ const ativa=sel.tipo==="raia"&&sel.id===r.id;
     s+=`<rect x="0" y="${r.y}" width="${G.W}" height="${r.h}" fill="${i%2?"#FFFFFF":"#F7F9FC"}" stroke="#D9DEE7"/>
@@ -1894,8 +1907,10 @@ function svgFluxo(F, op={}){
       ${fxQuebrar(r.nome,RAIA_W-10,r.h,13).map((l,k,arr)=>`<text x="${RAIA_W/2}" y="${r.y+r.h/2-(arr.length-1)*8+k*16}" text-anchor="middle" dominant-baseline="middle" font-size="13" font-weight="600" fill="#1B2436">${esc(l)}</text>`).join("")}</g>`; });
   if(!G.raias.length) s+=`<text x="${G.W/2}" y="70" text-anchor="middle" font-size="14" fill="#7A8599">Crie uma raia (quem executa) e adicione os símbolos.</text>`;
   let topo="";   // [v5.13.1] alças da linha selecionada (pontas e meio) ficam por cima dos cards — senão o ● do card pega o clique
-  F.ligacoes.forEach(l=>{ const pts=R[l.id]; if(!pts) return; const ativo=sel.tipo==="lig"&&sel.id===l.id, d=caminhoSVG(pts);
-    s+=`<path d="${d}" fill="none" stroke="${ativo?"#2B63B0":"#4A5568"}" stroke-width="${ativo?2.4:1.6}" stroke-linejoin="round" marker-end="url(#${ativo?"fxSetaSel":"fxSeta"})"/>`;
+  F.ligacoes.forEach(l=>{ const pts=R[l.id]; if(!pts) return; const ativo=sel.tipo==="lig"&&sel.id===l.id, d=caminhoSVG(pts), solta=!G.nos[l.para];
+    s+=`<path d="${d}" fill="none" stroke="${ativo?"#2B63B0":solta?"#D97706":"#4A5568"}" stroke-width="${ativo?2.4:1.6}" stroke-linejoin="round"${solta?' stroke-dasharray="7 5"':""} marker-end="url(#${ativo?"fxSetaSel":solta?"fxSetaSolta":"fxSeta"})"/>`;
+    if(solta&&op.edicao&&!ativo){ const q=pts[pts.length-1];   // [v8.5] ponta da linha solta: puxe até o símbolo de destino
+      topo+=`<circle class="fx-ponta" data-l="${l.id}" data-p="para" cx="${q.x}" cy="${q.y}" r="8" fill="#FFF7ED" stroke="#D97706" stroke-width="2.4" style="cursor:crosshair"><title>Linha sem destino — puxe esta ponta até o símbolo</title></circle>`; }
     if(op.edicao) s+=`<path class="fx-hit" data-l="${l.id}" d="${d}" fill="none" stroke="transparent" stroke-width="14" style="cursor:pointer"/>`;
     if(l.rotulo){ // [v5.13] rótulo perto da saída, no 1º ponto da própria linha onde não encosta em outra linha
       const tw=Math.max(26,l.rotulo.length*7+10), outras=[];
@@ -1982,6 +1997,7 @@ function abaFluxo(c,p,d,sv){
       <span class="fx-seg" role="tablist">${MODO_MELHORIA?`<button type="button" data-ver="tobe" class="ativo">TO BE · como vai ficar</button>`:`<button type="button" data-ver="asis" class="ativo">AS IS · como é hoje</button>`}</span>
       <span class="fx-seg"><button type="button" id="fxMenos" title="Diminuir">−</button><span id="fxZ">${Math.round(FX.zoom*100)}%</span><button type="button" id="fxMais" title="Aumentar">+</button></span>
       <button type="button" id="fxAjustar">Ajustar à tela</button>
+      <button type="button" id="fxMiniB" title="Mostrar ou esconder o minimapa (visão do fluxo inteiro)">🗺 Minimapa</button>
       ${EMBF?`<span class="pqi-i" tabindex="0" role="button" aria-label="Ajuda" data-i="${esc(ajudaFx)}">i</span>`:""}
       <span style="flex:1"></span>
       ${EMBF?"":`<button type="button" id="fxSvgB">⬇️ SVG</button><button type="button" id="fxPngB">⬇️ PNG</button><button type="button" id="fxPdf">${ICO.imprimir} PDF</button>`}
@@ -1989,7 +2005,8 @@ function abaFluxo(c,p,d,sv){
     <div class="fx-grid">
       <div class="fx-paleta"><div class="fx-pt">Símbolos</div>${Object.entries(SIMB).map(([k,S])=>`<button type="button" class="fx-simb" data-simb="${k}" title="Clique para adicionar ou arraste para o desenho">
         <svg viewBox="-4 -4 ${S.w+8} ${S.h+8}" width="40" height="26">${fxForma(k,S.w,S.h)}</svg><span>${esc(S.nome)}</span></button>`).join("")}</div>
-      <div class="fx-area" id="fxArea">${!F.nos.length&&!F.raias.length?telaInicioFluxo(d,temPassos,setor):svgFluxo(F,{edicao:true,sel:FX.sel,id:"fxSvg",zoom:FX.zoom})}</div>
+      <div class="fx-areawrap"><div class="fx-area" id="fxArea">${!F.nos.length&&!F.raias.length?telaInicioFluxo(d,temPassos,setor):svgFluxo(F,{edicao:true,sel:FX.sel,id:"fxSvg",zoom:FX.zoom})}</div>
+        <div class="fx-mini" id="fxMini" hidden></div></div>
       <div class="fx-props" id="fxProps"></div>
     </div>
     ${EMBF?"":`<p class="cap" style="margin-top:8px">Arraste os símbolos · puxe pelos pontos <b>●</b> da borda para ligar · clique numa ligação e arraste o ponto do meio para desviar (ou as pontas para religar) · duplo clique edita o texto · <code>Delete</code> exclui o selecionado · segure e arraste o <b>fundo</b> para mover a tela · <b>dois cliques no fundo</b> e arraste para selecionar vários símbolos — depois segure um deles e mova o grupo · <code>Ctrl+Z</code> desfaz · <code>Ctrl+Y</code> refaz · <code>Ctrl+C</code> / <code>Ctrl+V</code> copia e cola o símbolo.</p>`}`;
@@ -2001,7 +2018,27 @@ function abaFluxo(c,p,d,sv){
       F.raias.push(r); F.nos.push(n); FX.sel={tipo:"no",id:n.id}; sv(); render(); });
     props.innerHTML='<div class="fx-pt">Fluxograma</div><p class="cap">Escolha ao lado como começar. Depois você ajusta à vontade: arrastar símbolos entre as raias, ligar, desviar linhas, trocar tipos.</p>'; return; }
   const salvarFx=()=>{ sv(); };
-  const redesenhar=()=>{ if(FX.fecharEdicao){ const f=FX.fecharEdicao; FX.fecharEdicao=null; f(); } const sl=area.scrollLeft, st=area.scrollTop; area.innerHTML=svgFluxo(F,{edicao:true,sel:FX.sel,id:"fxSvg",zoom:FX.zoom}); area.scrollLeft=sl; area.scrollTop=st; ligarSvg(); marcarMulti(); desenharProps(); };
+  const redesenhar=()=>{ if(FX.fecharEdicao){ const f=FX.fecharEdicao; FX.fecharEdicao=null; f(); } const sl=area.scrollLeft, st=area.scrollTop; area.innerHTML=svgFluxo(F,{edicao:true,sel:FX.sel,id:"fxSvg",zoom:FX.zoom}); area.scrollLeft=sl; area.scrollTop=st; ligarSvg(); marcarMulti(); desenharProps(); desenharMini(); };
+  // [v8.5] MINIMAPA: o fluxo inteiro em miniatura; o retângulo azul é o que está na tela — clique ou arraste para ir
+  const mini=$("#fxMini",c); let miniG=null;
+  const miniLigado=()=>{ try{ return localStorage.getItem("pqi_fx_mini")!=="0"; }catch(_){ return true; } };
+  function desenharMini(){ if(!mini) return; const G=fxGeom(F), cabe=G.W*FX.zoom<=area.clientWidth+4&&G.H*FX.zoom<=area.clientHeight+4;
+    mini.hidden=!miniLigado()||cabe||!F.nos.length; $("#fxMiniB",c).classList.toggle("ativo",miniLigado()); if(mini.hidden) return;
+    const W=200, k=W/G.W, H=Math.max(40,Math.round(G.H*k)); miniG={G,k};
+    mini.innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${G.W} ${G.H}">
+      ${G.raias.map((r,i)=>`<rect x="0" y="${r.y}" width="${G.W}" height="${r.h}" fill="${i%2?"#FFFFFF":"#EEF2F8"}"/>`).join("")}
+      ${Object.values(G.nos).map(o=>`<rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" rx="6" fill="${o.n.tipo==="decisao"?"#E8B44C":o.n.tipo==="conector"?"#2E4A7A":"#7E93B8"}"/>`).join("")}
+      <rect id="fxMiniVp" fill="rgba(43,99,176,.12)" stroke="#2B63B0" stroke-width="${2/k}"/></svg>`;
+    atualizarMini();
+    const svgM=mini.querySelector("svg"), ir=ev=>{ const r=svgM.getBoundingClientRect(), x=(ev.clientX-r.left)/k, y=(ev.clientY-r.top)/k;
+      area.scrollLeft=x*FX.zoom-area.clientWidth/2; area.scrollTop=y*FX.zoom-area.clientHeight/2; atualizarMini(); };
+    svgM.onpointerdown=e=>{ e.preventDefault(); ir(e); const m=ev=>ir(ev), f=()=>{ window.removeEventListener("pointermove",m); window.removeEventListener("pointerup",f); };
+      window.addEventListener("pointermove",m); window.addEventListener("pointerup",f); }; }
+  function atualizarMini(){ if(!mini||mini.hidden||!miniG) return; const vp=mini.querySelector("#fxMiniVp"); if(!vp) return; const z=FX.zoom||1;
+    vp.setAttribute("x",area.scrollLeft/z); vp.setAttribute("y",area.scrollTop/z); vp.setAttribute("width",area.clientWidth/z); vp.setAttribute("height",area.clientHeight/z); }
+  area.addEventListener("scroll",()=>atualizarMini(),{passive:true});
+  $("#fxMiniB",c).onclick=()=>{ try{ localStorage.setItem("pqi_fx_mini",miniLigado()?"0":"1"); }catch(_){} desenharMini(); };
+  try{ new ResizeObserver(()=>desenharMini()).observe(area); }catch(_){}
   // [v5.11] SELEÇÃO POR ÁREA: dois cliques no fundo liberam o retângulo; o grupo marcado se move junto (com as setas)
   FX.multi=new Set([...FX.multi].filter(id=>F.nos.some(n=>n.id===id)));
   function marcarMulti(){ const s=$("#fxSvg"); if(!s) return; area.classList.toggle("selecionando",FX.modoArea);
@@ -2033,7 +2070,7 @@ function abaFluxo(c,p,d,sv){
     if(x==null){ const ref=FX.sel.tipo==="no"&&F.nos.find(n=>n.id===FX.sel.id); raia=ref?ref.raia:F.raias[0].id;
       const lst=F.nos.filter(n=>n.raia===raia); x=lst.length?Math.max(...lst.map(n=>n.x+(SIMB[n.tipo]||SIMB.processo).w))+56:RAIA_W+40; ry=Math.round((RAIA_MIN-S.h)/2); }
     else { const r=raiaEm(y); raia=r.id; ry=Math.max(10,Math.round(y-r.y-S.h/2)); x=Math.max(RAIA_W+16,Math.round((x-S.w/2)/10)*10); }
-    const n={id:uid(),tipo,texto:["inicio","fim"].includes(tipo)?S.nome:"",raia,x,ry}; F.nos.push(n);
+    const n={id:uid(),tipo,texto:["inicio","fim"].includes(tipo)?S.nome:tipo==="conector"?FX.conector.proxConector():"",raia,x,ry}; F.nos.push(n);
     const ant=FX.sel.tipo==="no"&&F.nos.find(m=>m.id===FX.sel.id&&m!==n);   // adicionando depois do selecionado: já liga
     if(ant&&x!=null&&FX.liga) F.ligacoes.push({id:uid(),de:ant.id,para:n.id,rotulo:""});
     FX.sel={tipo:"no",id:n.id}; salvarFx(); redesenhar(); return n; };
@@ -2067,12 +2104,25 @@ function abaFluxo(c,p,d,sv){
       try{ const a=document.activeElement; if(a&&a!==document.body&&a.blur&&!a.closest(".fx-edit")) a.blur(); window.focus(); }catch(_){}
       const ponta0=e.target.closest(".fx-ponta"), porta=ponta0?null:e.target.closest(".fx-port"), mid=e.target.closest(".fx-mid"), ponta=e.target.closest(".fx-ponta"), hit=e.target.closest(".fx-hit,.fx-rot"), no=e.target.closest(".fx-no"), cab=e.target.closest(".fx-raia-cab");
       const temp=$("#fxTemp"); e.preventDefault();
-      const acompanhar=(mov,fim)=>{ const m=ev=>mov(ev), f=ev=>{ window.removeEventListener("pointermove",m); window.removeEventListener("pointerup",f); fim(ev); };
+      // [v8.5] arrastando perto da borda do desenho, a tela rola sozinha (dá para ligar símbolos longe)
+      const acompanhar=(mov,fim,semRolar)=>{ let ult=null, loop=0;
+        const rolar=()=>{ loop=0; if(!ult) return; const r=area.getBoundingClientRect(), B=48, v=(d)=>Math.ceil((B-d)/B*22);
+          let dx=0, dy=0; if(ult.clientX<r.left+B) dx=-v(ult.clientX-r.left); else if(ult.clientX>r.right-B) dx=v(r.right-ult.clientX);
+          if(ult.clientY<r.top+B) dy=-v(ult.clientY-r.top); else if(ult.clientY>r.bottom-B) dy=v(r.bottom-ult.clientY);
+          if(!dx&&!dy) return; const sl=area.scrollLeft, st=area.scrollTop; area.scrollLeft+=dx; area.scrollTop+=dy;
+          if(area.scrollLeft!==sl||area.scrollTop!==st){ mov(ult); loop=requestAnimationFrame(rolar); } };
+        const m=ev=>{ ult={clientX:ev.clientX,clientY:ev.clientY}; mov(ev); if(!semRolar&&!loop) loop=requestAnimationFrame(rolar); },
+          f=ev=>{ ult=null; if(loop) cancelAnimationFrame(loop); loop=0; window.removeEventListener("pointermove",m); window.removeEventListener("pointerup",f); fim(ev); };
         window.addEventListener("pointermove",m); window.addEventListener("pointerup",f); };
-      const noSob=ev=>{ const t=document.elementFromPoint(ev.clientX,ev.clientY); return t&&t.closest(".fx-no"); };
+      const noSob=ev=>{ for(const t of document.elementsFromPoint(ev.clientX,ev.clientY)){ const g=t.closest&&t.closest(".fx-no"); if(g) return g; } return null; };   // [v8.5] ignora a alça que está sendo arrastada
       if(porta){ const G=fxGeom(F), o=G.nos[porta.dataset.n], p0=fxPorta(o,porta.dataset.lado);
         acompanhar(ev=>{ const q=pt(ev); temp.setAttribute("d",`M${p0.x} ${p0.y}L${q.x} ${q.y}`); },
-          ev=>{ temp.setAttribute("d",""); const alvo=noSob(ev); if(!alvo||alvo.dataset.n===porta.dataset.n) return;
+          ev=>{ temp.setAttribute("d",""); const alvo=noSob(ev);
+            if(!alvo){ const q=pt(ev); if(Math.hypot(q.x-p0.x,q.y-p0.y)<30) return;   // [v8.5] soltou no vazio: a linha fica, com a ponta solta
+              const nova={id:uid(),de:porta.dataset.n,ds:porta.dataset.lado,para:"",solta:{x:Math.round(q.x/10)*10,y:Math.round(q.y/10)*10},rotulo:""};
+              F.ligacoes.push(nova); FX.sel={tipo:"lig",id:nova.id}; salvarFx(); redesenhar();
+              PQI_ESTAVEL.aviso("Linha sem destino ● laranja — depois puxe a ponta até o símbolo (a tela rola sozinha na borda)"); return; }
+            if(alvo.dataset.n===porta.dataset.n) return;
             const G2=fxGeom(F), ob=G2.nos[alvo.dataset.n];
             F.ligacoes.push({id:uid(),de:porta.dataset.n,ds:porta.dataset.lado,para:alvo.dataset.n,ps:fxLadoProximo(ob,pt(ev)),rotulo:""});
             FX.sel={tipo:"lig",id:F.ligacoes[F.ligacoes.length-1].id}; salvarFx(); redesenhar(); }); return; }
@@ -2080,9 +2130,11 @@ function abaFluxo(c,p,d,sv){
         acompanhar(ev=>{ const q=pt(ev); mid.setAttribute("cx",q.x); mid.setAttribute("cy",q.y); },
           ev=>{ const q=pt(ev); l.via={x:Math.round(q.x/10)*10,y:Math.round(q.y/10)*10}; salvarFx(); redesenhar(); }); return; }
       if(ponta){ const l=F.ligacoes.find(x=>x.id===ponta.dataset.l), qual=ponta.dataset.p; ponta.style.pointerEvents="none";
-        acompanhar(ev=>{ const q=pt(ev); ponta.setAttribute("x",q.x-6); ponta.setAttribute("y",q.y-6); },
+        const ehCirc=ponta.tagName.toLowerCase()==="circle";
+        acompanhar(ev=>{ const q=pt(ev); if(ehCirc){ ponta.setAttribute("cx",q.x); ponta.setAttribute("cy",q.y); } else { ponta.setAttribute("x",q.x-6); ponta.setAttribute("y",q.y-6); } },
           ev=>{ const alvo=noSob(ev); if(alvo){ const outro=qual==="de"?l.para:l.de; if(alvo.dataset.n!==outro){ const ob=fxGeom(F).nos[alvo.dataset.n];
-              if(qual==="de"){ l.de=alvo.dataset.n; l.ds=fxLadoProximo(ob,pt(ev)); } else { l.para=alvo.dataset.n; l.ps=fxLadoProximo(ob,pt(ev)); } l.via=null; salvarFx(); } }
+              if(qual==="de"){ l.de=alvo.dataset.n; l.ds=fxLadoProximo(ob,pt(ev)); } else { l.para=alvo.dataset.n; l.ps=fxLadoProximo(ob,pt(ev)); delete l.solta; } l.via=null; salvarFx(); } }
+            else if(qual==="para"){ const q=pt(ev); l.para=""; delete l.ps; l.solta={x:Math.round(q.x/10)*10,y:Math.round(q.y/10)*10}; l.via=null; salvarFx(); }   // [v8.5] soltou no vazio: a ponta fica ali
             redesenhar(); }); return; }
       const rot=e.target.closest(".fx-rot");
       if(rot){ const l=F.ligacoes.find(x=>x.id===rot.dataset.l), pts=fxRotas(F,fxGeom(F))[l.id], q0=pt(e); let arr=false, t=l.rot_t;
@@ -2124,7 +2176,7 @@ function abaFluxo(c,p,d,sv){
       const x0=e.clientX, y0=e.clientY, sl=area.scrollLeft, st=area.scrollTop; let andou=false;
       acompanhar(ev=>{ const dx=ev.clientX-x0, dy=ev.clientY-y0; if(!andou&&Math.abs(dx)+Math.abs(dy)<5) return;
           if(!andou){ andou=true; area.classList.add("panning"); } area.scrollLeft=sl-dx; area.scrollTop=st-dy; },
-        ()=>{ area.classList.remove("panning"); if(!andou&&(FX.sel.tipo||FX.multi.size)){ FX.sel={}; limparMulti(); redesenhar(); } });
+        ()=>{ area.classList.remove("panning"); if(!andou&&(FX.sel.tipo||FX.multi.size)){ FX.sel={}; limparMulti(); redesenhar(); } },true);
     };
     s.ondblclick=e=>{ const no=e.target.closest(".fx-no"), cab=e.target.closest(".fx-raia-cab"), lig=e.target.closest(".fx-hit,.fx-rot");
       if(no){ if(!area.querySelector(".fx-edit")) editarNo(no.dataset.n); }
@@ -2176,6 +2228,19 @@ function abaFluxo(c,p,d,sv){
   FX.mover=(dx,dy)=>{ const ids=FX.multi.size?FX.multi:(FX.sel.tipo==="no"?new Set([FX.sel.id]):null); if(!ids) return false;
     F.nos.forEach(n=>{ if(!ids.has(n.id)) return; n.x=Math.max(RAIA_W+16,n.x+dx); n.ry=Math.max(10,(n.ry||0)+dy); });
     F.ligacoes.forEach(l=>{ if(ids.has(l.de)||ids.has(l.para)) l.via=null; }); salvarFx(); redesenhar(); return true; };
+  // [v8.5] CONECTOR EM PAR: o mesmo número em dois círculos = "continua lá" (liga símbolos longe sem a linha atravessar o desenho)
+  const proxConector=()=>{ const usados=new Set(F.nos.filter(n=>n.tipo==="conector").map(n=>tx(n.texto))); let i=1; while(usados.has(String(i))) i++; return String(i); };
+  const paresDe=n=>F.nos.filter(m=>m.tipo==="conector"&&m.id!==n.id&&tx(m.texto)&&tx(m.texto)===tx(n.texto));
+  const irPara=id=>{ const G=fxGeom(F), o=G.nos[id]; if(!o) return; FX.sel={tipo:"no",id}; redesenhar();
+    area.scrollLeft=Math.max(0,(o.x+o.w/2)*FX.zoom-area.clientWidth/2); area.scrollTop=Math.max(0,(o.y+o.h/2)*FX.zoom-area.clientHeight/2); atualizarMini(); };
+  const conectorAoLado=(o,lado,num)=>{ const S=SIMB.conector, x=lado==="dir"?o.x+o.w+50:Math.max(RAIA_W+16,o.x-S.w-50);
+    const n={id:uid(),tipo:"conector",texto:num,raia:o.n.raia,x:Math.round(x/10)*10,ry:Math.max(10,Math.round((o.n.ry||0)+o.h/2-S.h/2))}; F.nos.push(n); fxSemSobrepor(F,n); return n; };
+  function trocarPorConectores(l){ const G=fxGeom(F), A=G.nos[l.de], B=G.nos[l.para]; if(!A||!B) return; const num=proxConector();
+    const c1=conectorAoLado(A,"dir",num), c2=conectorAoLado(B,"esq",num);
+    F.ligacoes=F.ligacoes.filter(x=>x.id!==l.id);
+    F.ligacoes.push({id:uid(),de:l.de,ds:l.ds,para:c1.id,rotulo:l.rotulo||""},{id:uid(),de:c2.id,para:l.para,ps:l.ps,rotulo:""});
+    FX.sel={tipo:"no",id:c1.id}; salvarFx(); redesenhar(); PQI_ESTAVEL.aviso(`Conectores ${num} criados — clique num deles e use "Ir para o par"`); }
+  FX.conector={proxConector,paresDe,irPara,conectorAoLado};
   function excluirSel(){
     if(FX.multi.size){ const ids=FX.multi; F.nos=F.nos.filter(n=>!ids.has(n.id)); F.ligacoes=F.ligacoes.filter(l=>!ids.has(l.de)&&!ids.has(l.para));
       d.fluxo[FX.ver]=F; FX.multi=new Set(); FX.sel={}; salvarFx(); redesenhar(); return; }
@@ -2219,26 +2284,36 @@ function abaFluxo(c,p,d,sv){
         <label class="f">Texto<textarea id="pTxt" rows="4">${esc(n.texto)}</textarea></label>
         <label class="f">Raia (quem executa)<select id="pRaia">${F.raias.map(r=>`<option value="${r.id}"${r.id===n.raia?" selected":""}>${esc(r.nome)}</option>`).join("")}</select></label>
         ${AMARRA_NUNCA.has(n.tipo)?"":`<label class="f">🔗 Passo da IT<select id="pPasso"><option value="">${AMARRA_AUTO.has(n.tipo)?"— vira um passo novo —":"— só no fluxograma —"}</option>${listaDaVersao(d,FX.ver).map((x,i)=>`<option value="${x.id}"${x.id===n.passo?" selected":""}>${i+1}. ${esc(nomeCurto(x.rotulo||x.descricao))}</option>`).join("")}</select></label>`}
+        ${n.tipo==="conector"?(()=>{ const par=paresDe(n); return `<div class="fx-conec"><b>◯ Conector ${esc(tx(n.texto)||"sem número")}</b>
+          ${!tx(n.texto)?'<p class="cap">Dê um número (ex.: 1) — o par é o outro conector com o mesmo número.</p>'
+            :par.length?`<p class="cap">Continua no outro conector ${esc(n.texto)}.</p><div class="acoes"><button type="button" class="peq pri" id="pIrPar">➜ Ir para o par</button></div>`
+            :`<p class="cap" style="color:#B45309">Ainda sem par. Crie o outro e arraste-o para perto do destino.</p><div class="acoes"><button type="button" class="peq pri" id="pNovoPar">＋ Criar o par</button></div>`}</div>`; })():""}
         <div class="acoes"><button type="button" class="peq" id="pDup">Duplicar</button><button type="button" class="peq warn" id="pDel">Excluir</button></div>
-        <p class="cap">Para ligar: puxe um dos pontos ● da borda até outro símbolo.</p>
+        <p class="cap">Para ligar: puxe um dos pontos ● da borda até outro símbolo — ou solte no vazio e termine depois. Destino longe? Use um par de <b>◯ conectores</b> com o mesmo número.</p>
         <p class="cap">✏️ <b>Dois cliques no símbolo</b> para escrever direto nele (Enter salva · Shift+Enter quebra a linha · Esc cancela).</p>
         <p class="cap">📏 Ao arrastar, a <b style="color:#E0457B">linha rosa</b> aparece quando o símbolo fica alinhado com outro — solte nela. As setas do teclado ajustam fino (Shift = 1 em 1).</p>`;
-      $("#pTipo",props).onchange=e=>{ n.tipo=e.target.value; salvarFx(); redesenhar(); };
+      $("#pTipo",props).onchange=e=>{ n.tipo=e.target.value; if(n.tipo==="conector"&&!tx(n.texto)) n.texto=proxConector(); salvarFx(); redesenhar(); };
       $("#pTxt",props).oninput=e=>{ n.texto=e.target.value; salvarFx(); }; $("#pTxt",props).onchange=()=>redesenhar();
       $("#pRaia",props).onchange=e=>{ n.raia=e.target.value; salvarFx(); redesenhar(); };
       const pp=$("#pPasso",props); if(pp) pp.onchange=e=>{ if(e.target.value) n.passo=e.target.value; else delete n.passo; salvarFx(); redesenhar(); };
       $("#pDup",props).onclick=()=>{ const m={...n,id:uid(),x:n.x+(SIMB[n.tipo]||SIMB.processo).w+40}; delete m.passo; F.nos.push(m); FX.sel={tipo:"no",id:m.id}; salvarFx(); redesenhar(); };
+      const ip=$("#pIrPar",props); if(ip) ip.onclick=()=>{ const par=paresDe(n); if(par.length) irPara(par[0].id); };
+      const np=$("#pNovoPar",props); if(np) np.onclick=()=>{ const o=fxGeom(F).nos[n.id], m=conectorAoLado(o,"dir",tx(n.texto)); FX.sel={tipo:"no",id:m.id}; salvarFx(); redesenhar(); };
       $("#pDel",props).onclick=excluirSel; return; }
     if(S.tipo==="lig"){ const l=F.ligacoes.find(x=>x.id===S.id); if(!l){ FX.sel={}; return desenharProps(); }
       const nm=id=>{ const n=F.nos.find(x=>x.id===id); return n?(tx(n.texto)||SIMB[n.tipo].nome):"?"; };
-      props.innerHTML=`<div class="fx-pt">Ligação</div><p class="cap" style="margin:0 0 8px">${esc(nm(l.de))} → ${esc(nm(l.para))}</p>
+      const semDest=!F.nos.some(n=>n.id===l.para);
+      props.innerHTML=`<div class="fx-pt">Ligação</div><p class="cap" style="margin:0 0 8px">${esc(nm(l.de))} → ${semDest?'<b style="color:#B45309">sem destino</b>':esc(nm(l.para))}</p>
+        ${semDest?'<p class="cap" style="margin:0 0 8px;color:#B45309">Puxe a ponta <b>● laranja</b> até o símbolo de destino. Perto da borda do desenho a tela rola sozinha — ou diminua o zoom.</p>':""}
         <label class="f">Texto (ex.: Sim / Não)<input id="pRot" value="${esc(l.rotulo||"")}"></label>
         <div class="acoes"><button type="button" class="peq" data-r="Sim">Sim</button><button type="button" class="peq" data-r="Não">Não</button></div>
-        <div class="acoes"><button type="button" class="peq" id="pInv">Inverter sentido</button>${l.via?'<button type="button" class="peq" id="pVia">Tirar desvio</button>':""}<button type="button" class="peq warn" id="pDel">Excluir</button></div>
+        <div class="acoes">${semDest?"":'<button type="button" class="peq" id="pInv">Inverter sentido</button>'}${l.via?'<button type="button" class="peq" id="pVia">Tirar desvio</button>':""}<button type="button" class="peq warn" id="pDel">Excluir</button></div>
+        ${semDest?"":'<div class="acoes"><button type="button" class="peq" id="pConec" title="A linha some e entram dois círculos com o mesmo número: um ao lado da origem, outro ao lado do destino">◯ Trocar por par de conectores</button></div>'}
         <p class="cap">Arraste o ponto azul do meio para desviar; arraste uma ponta para ligar a outro símbolo.</p>`;
       $("#pRot",props).oninput=e=>{ l.rotulo=e.target.value; salvarFx(); }; $("#pRot",props).onchange=()=>redesenhar();
       props.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{ l.rotulo=b.dataset.r; salvarFx(); redesenhar(); });
-      $("#pInv",props).onclick=()=>{ [l.de,l.para]=[l.para,l.de]; [l.ds,l.ps]=[l.ps,l.ds]; salvarFx(); redesenhar(); };
+      const pi=$("#pInv",props); if(pi) pi.onclick=()=>{ [l.de,l.para]=[l.para,l.de]; [l.ds,l.ps]=[l.ps,l.ds]; salvarFx(); redesenhar(); };
+      const pc=$("#pConec",props); if(pc) pc.onclick=()=>trocarPorConectores(l);
       const pv=$("#pVia",props); if(pv) pv.onclick=()=>{ l.via=null; salvarFx(); redesenhar(); };
       $("#pDel",props).onclick=excluirSel; return; }
     // nada selecionado: raias + geração automática
