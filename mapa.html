@@ -283,6 +283,8 @@ table.matriz td.zero{color:var(--rule)}
 .fx-raias-ac{display:flex;gap:4px;flex-wrap:wrap;margin:6px 0}
 .fx-raias-ac .peq{padding:4px 7px;font-size:12px}
 .fx-gerar{width:100%;font-size:12px;padding:5px 6px}
+.fx-orient{display:flex;width:100%} .fx-orient button{flex:1;font-size:12.5px}
+.fx-simb-sec{grid-column:1/-1;font-size:10.5px;color:var(--ink-3);margin:6px 2px 0;text-transform:uppercase;letter-spacing:.04em}
 .fx-conta{margin:8px 2px 0;font-size:11px}
 #fxGradeB.ativo{background:var(--steel-soft,#E3EAF5);border-color:#2B63B0}
 .fx-paleta,.fx-props{background:var(--sheet);border:1px solid var(--rule);border-radius:10px;padding:8px;max-height:72vh;overflow:auto}
@@ -494,8 +496,8 @@ function procPorId(id){ return PROCS.find(p=>p.id===id); }
 //   raia renomeada → "Quem faz" de todos os passos dela
 // O servidor refaz o artigo do Agente a cada gravação (agente.py) — IT, fluxograma e agente nunca divergem.
 // [v6.8] a DECISÃO (losango) também vira passo — "◇ Peça com avaria?" aparece em Como é feito hoje / TO BE
-const AMARRA_AUTO = new Set(["processo","subprocesso","manual","documento","entrada","sistema","espera","decisao"]);  // viram passo sozinhos
-const AMARRA_NUNCA = new Set(["inicio","fim","nota","conector"]);                                          // nunca são passo
+const AMARRA_AUTO = new Set(["processo","subprocesso","manual","documento","entrada","sistema","espera","decisao","preparacao","entmanual","documentos"]);  // viram passo sozinhos
+const AMARRA_NUNCA = new Set(["inicio","fim","nota","conector","foradapag","juncao","ou","texto"]);                                          // nunca são passo
 const nomeCurto = t => { t=tx(t); if(t.length<=60) return t; const c=t.slice(0,60); return c.slice(0,Math.max(c.lastIndexOf(" "),40))+"…"; };
 const rotuloDe = x => tx(x.rotulo) || nomeCurto(x.descricao);
 const normQ = t => tx(t).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"");
@@ -1734,7 +1736,7 @@ function segmentoCruza(p1,p2,obst){ return obst.some(o=>{
 //   nó      {id,tipo,texto,raia,x,ry}   (ry = altura dentro da raia)
 //   ligação {id,de,para,ds,ps,rotulo,via:{x,y}|null}  (ds/ps = lado)
 // ═══════════════════════════════════════════════════════════════════
-const RAIA_W=44, RAIA_MIN=150, FX_FOLGA=14;   // [v8.6] cabeçalho da raia estreito, nome na vertical (era 150)
+let RAIA_W=44; const RAIA_MIN=150, FX_FOLGA=14;   // [v8.6] cabeçalho da raia estreito, nome na vertical (era 150)
 const SIMB={
   inicio:{nome:"Início",w:120,h:46,fill:"#E1F2E7",stroke:"#2F7D4F"},
   fim:{nome:"Fim",w:120,h:46,fill:"#F9E2E2",stroke:"#B83232"},
@@ -1748,14 +1750,32 @@ const SIMB={
   manual:{nome:"Operação manual",w:150,h:60,fill:"#FFFFFF",stroke:"#4A5568"},
   conector:{nome:"Conector",w:46,h:46,fill:"#FFFFFF",stroke:"#2E4A7A"},
   nota:{nome:"Anotação",w:160,h:60,fill:"none",stroke:"#7A8599"},
+  // [v8.6] mais símbolos (notação de fluxograma, como no Lucid)
+  preparacao:{nome:"Preparação",w:160,h:62,fill:"#FFFFFF",stroke:"#2E4A7A"},
+  entmanual:{nome:"Entrada manual (digitação)",w:150,h:62,fill:"#FFFFFF",stroke:"#2B63B0"},
+  documentos:{nome:"Vários documentos",w:150,h:76,fill:"#FFFFFF",stroke:"#4A5568"},
+  interno:{nome:"Armazenamento interno",w:140,h:66,fill:"#FFFFFF",stroke:"#4A5568"},
+  exibicao:{nome:"Exibição / tela",w:150,h:60,fill:"#FFFFFF",stroke:"#2E4A7A"},
+  disco:{nome:"Disco / arquivo",w:150,h:62,fill:"#EEF0F3",stroke:"#4A5568"},
+  cartao:{nome:"Cartão / ficha",w:140,h:62,fill:"#FFFFFF",stroke:"#4A5568"},
+  fita:{nome:"Fita / registro",w:150,h:66,fill:"#FFFFFF",stroke:"#4A5568"},
+  ordenar:{nome:"Ordenar / classificar",w:100,h:90,fill:"#FFFFFF",stroke:"#4A5568"},
+  extrair:{nome:"Extrair / separar",w:100,h:80,fill:"#FFFFFF",stroke:"#4A5568"},
+  mesclar:{nome:"Mesclar / juntar",w:100,h:80,fill:"#FFFFFF",stroke:"#4A5568"},
+  foradapag:{nome:"Conector fora da página",w:56,h:60,fill:"#FFFFFF",stroke:"#2E4A7A"},
+  juncao:{nome:"Junção (E)",w:46,h:46,fill:"#FFFFFF",stroke:"#2E4A7A"},
+  ou:{nome:"Ou",w:46,h:46,fill:"#FFFFFF",stroke:"#2E4A7A"},
+  texto:{nome:"Texto livre",w:160,h:44,fill:"none",stroke:"none"},
 };
 const fxNormalizar=d=>{ if(!d.fluxo||typeof d.fluxo!=="object") d.fluxo={};
   ["asis","tobe"].forEach(v=>{ const F=d.fluxo[v]=d.fluxo[v]||{}; ["raias","nos","ligacoes"].forEach(k=>{ if(!Array.isArray(F[k])) F[k]=[]; });
     if(!F.rv){ F.rv=2;   // [v8.6] raia estreita: o desenho feito com o cabeçalho largo (150) vem para a esquerda, sem buraco
-      const minX=F.nos.length?Math.min(...F.nos.map(n=>+n.x||0)):0, dx=Math.min(106,Math.max(0,minX-(RAIA_W+16)));
+      const minX=F.nos.length?Math.min(...F.nos.map(n=>+n.x||0)):0, dx=Math.min(106,Math.max(0,minX-60));
       if(dx>0){ F.nos.forEach(n=>{ n.x=(+n.x||0)-dx; }); F.ligacoes.forEach(l=>{ if(l.via) l.via={x:l.via.x-dx,y:l.via.y}; if(l.solta) l.solta={x:l.solta.x-dx,y:l.solta.y}; }); } } }); };
 
+const fxRW=F=>F&&F.raiaTexto==="h"?150:44;   // [v8.6] nome da raia na horizontal = cabeçalho largo
 function fxGeom(F){
+  RAIA_W=fxRW(F);
   const nos={}; F.nos.forEach(n=>{ const S=SIMB[n.tipo]||SIMB.processo; nos[n.id]={n,w:S.w,h:S.h}; });
   let y=0; const raias=F.raias.map(r=>{ const dentro=F.nos.filter(n=>n.raia===r.id);
     const h=Math.max(RAIA_MIN,...dentro.map(n=>(n.ry||0)+(SIMB[n.tipo]||SIMB.processo).h+30)); const o={...r,y,h}; y+=h; return o; });
@@ -1879,12 +1899,27 @@ function fxForma(tipo,w,h){
     case "sistema": return `<path d="M0 9V${h-9}A${w/2} 9 0 0 0 ${w} ${h-9}V9" ${st}/><ellipse cx="${w/2}" cy="9" rx="${w/2}" ry="9" ${st}/>`;
     case "conector": return `<circle cx="${w/2}" cy="${h/2}" r="${w/2}" ${st}/>`;
     case "nota": return `<rect width="${w}" height="${h}" fill="#FFFFFF" fill-opacity=".6" stroke="none"/><path d="M14 0H0V${h}H14" fill="none" stroke="${S.stroke}" stroke-width="1.6"/>`;
+    case "preparacao": return `<polygon points="20,0 ${w-20},0 ${w},${h/2} ${w-20},${h} 20,${h} 0,${h/2}" ${st}/>`;
+    case "entmanual": return `<polygon points="0,${h*.3} ${w},0 ${w},${h} 0,${h}" ${st}/>`;
+    case "documentos": { const d=(x,y)=>`<path d="M${x} ${y}H${x+w-12}V${y+h-22}Q${x+(w-12)*0.75} ${y+h-36} ${x+(w-12)/2} ${y+h-22}T${x} ${y+h-22}Z" ${st}/>`; return d(12,0)+d(6,6)+d(0,12); }
+    case "interno": return `<rect width="${w}" height="${h}" ${st}/><line x1="14" y1="0" x2="14" y2="${h}" stroke="${S.stroke}" stroke-width="1.4"/><line x1="0" y1="14" x2="${w}" y2="14" stroke="${S.stroke}" stroke-width="1.4"/>`;
+    case "exibicao": return `<path d="M0 ${h/2}L22 0H${w-h/2}A${h/2*0.6} ${h/2} 0 0 1 ${w-h/2} ${h}H22Z" ${st}/>`;
+    case "disco": return `<path d="M12 0H${w-12}A12 ${h/2} 0 0 1 ${w-12} ${h}H12A12 ${h/2} 0 0 1 12 0Z" ${st}/><path d="M${w-12} 0A12 ${h/2} 0 0 0 ${w-12} ${h}" fill="none" stroke="${S.stroke}" stroke-width="1.4"/>`;
+    case "cartao": return `<polygon points="18,0 ${w},0 ${w},${h} 0,${h} 0,18" ${st}/>`;
+    case "fita": return `<path d="M0 8Q${w/4} -6 ${w/2} 8T${w} 8V${h-8}Q${w*.75} ${h+6} ${w/2} ${h-8}T0 ${h-8}Z" ${st}/>`;
+    case "ordenar": return `<polygon points="${w/2},0 ${w},${h/2} ${w/2},${h} 0,${h/2}" ${st}/><line x1="0" y1="${h/2}" x2="${w}" y2="${h/2}" stroke="${S.stroke}" stroke-width="1.4"/>`;
+    case "extrair": return `<polygon points="${w/2},0 ${w},${h} 0,${h}" ${st}/>`;
+    case "mesclar": return `<polygon points="0,0 ${w},0 ${w/2},${h}" ${st}/>`;
+    case "foradapag": return `<polygon points="0,0 ${w},0 ${w},${h*.62} ${w/2},${h} 0,${h*.62}" ${st}/>`;
+    case "juncao": { const r=w/2, k=r*0.707; return `<circle cx="${r}" cy="${r}" r="${r}" ${st}/><path d="M${r-k} ${r-k}L${r+k} ${r+k}M${r+k} ${r-k}L${r-k} ${r+k}" stroke="${S.stroke}" stroke-width="1.4"/>`; }
+    case "ou": { const r=w/2; return `<circle cx="${r}" cy="${r}" r="${r}" ${st}/><path d="M${r} 0V${w}M0 ${r}H${w}" stroke="${S.stroke}" stroke-width="1.4"/>`; }
+    case "texto": return `<rect width="${w}" height="${h}" fill="transparent" stroke="none"/>`;
     default: return `<rect width="${w}" height="${h}" rx="6" ${st}/>`;
   }
 }
 function fxTexto(n,w,h){
-  const fs=n.tipo==="conector"?13:12.5, area={decisao:[w*0.68,h*0.62],entrada:[w-34,h],manual:[w-30,h],documento:[w,h-14],sistema:[w,h-16],subprocesso:[w-22,h]}[n.tipo]||[w,h];
-  const L=fxQuebrar(n.texto||SIMB[n.tipo].nome,area[0],area[1],fs), cy=(n.tipo==="documento"?(h-12)/2:n.tipo==="sistema"?h/2+5:h/2)-(L.length-1)*fs*0.62;
+  const fs=n.tipo==="conector"?13:12.5, area={decisao:[w*0.68,h*0.62],entrada:[w-34,h],manual:[w-30,h],documento:[w,h-14],sistema:[w,h-16],subprocesso:[w-22,h],preparacao:[w-40,h],entmanual:[w,h*.7],documentos:[w-12,h-34],ordenar:[w*.6,h*.4],extrair:[w*.6,h*.5],mesclar:[w*.6,h*.5],foradapag:[w,h*.6],interno:[w-16,h-16]}[n.tipo]||[w,h];
+  const L=["juncao","ou"].includes(n.tipo)?[]:fxQuebrar(n.texto||(n.tipo==="foradapag"&&n.texto===""?"":SIMB[n.tipo].nome),area[0],area[1],fs), cy=(n.tipo==="documento"?(h-12)/2:n.tipo==="documentos"?(h+2)/2:n.tipo==="entmanual"?h*.62:n.tipo==="extrair"?h*.68:n.tipo==="mesclar"?h*.32:n.tipo==="foradapag"?h*.36:n.tipo==="interno"?h/2+7:n.tipo==="sistema"?h/2+5:h/2)-(L.length-1)*fs*0.62;
   const ax=n.tipo==="nota"?{x:12,a:"start"}:{x:w/2,a:"middle"};
   return `<text x="${ax.x}" y="${cy}" text-anchor="${ax.a}" dominant-baseline="middle" font-family="IBM Plex Sans, Arial, sans-serif" font-size="${fs}" fill="#1B2436" font-weight="${["inicio","fim","conector"].includes(n.tipo)?600:400}">${L.map((l,i)=>`<tspan x="${ax.x}" dy="${i?fs*1.25:0}">${esc(l)}</tspan>`).join("")}</text>`;
 }
@@ -1919,7 +1954,7 @@ function svgFluxo(F, op={}){
   G.raias.forEach((r,i)=>{ const ativa=sel.tipo==="raia"&&sel.id===r.id;
     s+=`<rect x="0" y="${r.y}" width="${G.W}" height="${r.h}" fill="${i%2?"#FFFFFF":"#F7F9FC"}" stroke="#D9DEE7"/>
       <g class="fx-raia-cab" data-r="${r.id}"><rect x="0" y="${r.y}" width="${RAIA_W}" height="${r.h}" fill="${ativa?"#CFDDF2":"#E3EAF5"}" stroke="#B8C4D8"/>
-      ${(()=>{ const cx=RAIA_W/2, cy=r.y+r.h/2; return fxQuebrar(r.nome,r.h-8,RAIA_W,13).map((l,k,arr)=>`<text transform="rotate(-90 ${cx} ${cy})" x="${cx}" y="${cy-(arr.length-1)*8+k*16}" text-anchor="middle" dominant-baseline="middle" font-size="13" font-weight="600" fill="#1B2436">${esc(l)}</text>`).join(""); })()}<title>${esc(r.nome)}</title></g>`; });
+      ${F.raiaTexto==="h"?fxQuebrar(r.nome,RAIA_W-10,r.h,13).map((l,k,arr)=>`<text x="${RAIA_W/2}" y="${r.y+r.h/2-(arr.length-1)*8+k*16}" text-anchor="middle" dominant-baseline="middle" font-size="13" font-weight="600" fill="#1B2436">${esc(l)}</text>`).join(""):(()=>{ const cx=RAIA_W/2, cy=r.y+r.h/2; return fxQuebrar(r.nome,r.h-8,RAIA_W,13).map((l,k,arr)=>`<text transform="rotate(-90 ${cx} ${cy})" x="${cx}" y="${cy-(arr.length-1)*8+k*16}" text-anchor="middle" dominant-baseline="middle" font-size="13" font-weight="600" fill="#1B2436">${esc(l)}</text>`).join(""); })()}<title>${esc(r.nome)}</title></g>`; });
   if(op.grade) s+=`<rect x="${RAIA_W}" y="0" width="${G.W-RAIA_W}" height="${G.H}" fill="url(#fxGrade)" pointer-events="none"/>`;   // [v8.6] grade de apoio para esquadrar
   if(!G.raias.length) s+=`<text x="${G.W/2}" y="70" text-anchor="middle" font-size="14" fill="#7A8599">Crie uma raia (quem executa) e adicione os símbolos.</text>`;
   let topo="";   // [v5.13.1] alças da linha selecionada (pontas e meio) ficam por cima dos cards — senão o ● do card pega o clique
@@ -2020,8 +2055,8 @@ function abaFluxo(c,p,d,sv){
       ${EMBF?"":`<button type="button" id="fxSvgB">⬇️ SVG</button><button type="button" id="fxPngB">⬇️ PNG</button><button type="button" id="fxPdf">${ICO.imprimir} PDF</button>`}
     </div>
     <div class="fx-grid">
-      <div class="fx-paleta"><div class="fx-pt">Símbolos</div><div class="fx-simbs">${Object.entries(SIMB).map(([k,S])=>`<button type="button" class="fx-simb" data-simb="${k}" title="${esc(S.nome)} — clique para adicionar ou arraste para o desenho" aria-label="${esc(S.nome)}">
-        <svg viewBox="-4 -4 ${S.w+8} ${S.h+8}" width="30" height="22">${fxForma(k,S.w,S.h)}</svg></button>`).join("")}</div>
+      <div class="fx-paleta"><div class="fx-pt">Símbolos</div><div class="fx-simbs">${Object.entries(SIMB).map(([k,S])=>`${k==="preparacao"?'<div class="fx-simb-sec">Mais símbolos</div>':""}<button type="button" class="fx-simb" data-simb="${k}" title="${esc(S.nome)} — clique para adicionar ou arraste para o desenho" aria-label="${esc(S.nome)}">
+        ${(()=>{ const ih=Math.max(S.h,Math.round(S.w*.66)); return `<svg viewBox="-6 -6 ${S.w+12} ${ih+12}" width="34" height="26">${k==="texto"?`<text x="${S.w/2}" y="${ih/2+6}" text-anchor="middle" dominant-baseline="middle" font-size="150" font-family="serif" fill="#2E4A7A">T</text>`:fxForma(k,S.w,ih)}</svg>`; })()}</button>`).join("")}</div>
         <div id="fxRaiasBox"></div></div>
       <div class="fx-areawrap"><div class="fx-area" id="fxArea">${!F.nos.length&&!F.raias.length?telaInicioFluxo(d,temPassos,setor):svgFluxo(F,{edicao:true,sel:FX.sel,id:"fxSvg",zoom:FX.zoom,grade:fxGradeLigada()})}</div>
         <div class="fx-mini" id="fxMini" hidden></div></div>
@@ -2215,7 +2250,7 @@ function abaFluxo(c,p,d,sv){
     if(FX.fecharEdicao){ const f=FX.fecharEdicao; FX.fecharEdicao=null; f(); }
     const sv=$("#fxSvg"); if(!sv) return; const o=fxGeom(F).nos[n.id]; if(!o) return;
     const ar=area.getBoundingClientRect(), sr=sv.getBoundingClientRect(), z=FX.zoom||1, S=SIMB[n.tipo]||SIMB.processo;
-    const fr={decisao:[.72,.66],entrada:[.8,1],manual:[.8,1],documento:[1,.82],sistema:[1,.78],subprocesso:[.86,1],conector:[1.6,1]}[n.tipo]||[1,1];
+    const fr={decisao:[.72,.66],entrada:[.8,1],manual:[.8,1],documento:[1,.82],sistema:[1,.78],subprocesso:[.86,1],conector:[1.6,1],foradapag:[1.6,1],juncao:[1.6,1],ou:[1.6,1],ordenar:[.9,.7],extrair:[.9,.7],mesclar:[.9,.7]}[n.tipo]||[1,1];
     const w=Math.max(130,o.w*fr[0]*z), h=Math.max(46,o.h*fr[1]*z);
     const cx=sr.left-ar.left+area.scrollLeft+(o.x+o.w/2)*z, cy=sr.top-ar.top+area.scrollTop+(o.y+o.h/2)*z;
     const t=el("textarea","fx-edit");
@@ -2303,6 +2338,18 @@ function abaFluxo(c,p,d,sv){
     salvarFx(); redesenhar(); return true; };
   function desenharProps(){
     const S=FX.sel;
+    if(S.tipo==="raia"){ const r=F.raias.find(x=>x.id===S.id); if(!r){ FX.sel={}; return desenharProps(); }
+      props.hidden=false; c.querySelector(".fx-grid").classList.remove("sem-props"); desenharRaias(); if(FX.ajustarAltura) FX.ajustarAltura();
+      const vert=F.raiaTexto!=="h";
+      props.innerHTML=`<div class="fx-pt">Raia</div>
+        <label class="f">Nome (quem executa)<input id="pRNome" value="${esc(r.nome)}"></label>
+        <div class="fx-pt" style="margin-top:6px">Nome das raias</div>
+        <div class="fx-seg fx-orient" role="group"><button type="button" data-or="v" class="${vert?"ativo":""}" title="Faixa estreita, nome em pé — sobra mais espaço para o desenho">⟲ Vertical</button><button type="button" data-or="h" class="${vert?"":"ativo"}" title="Faixa larga, nome deitado">⟶ Horizontal</button></div>
+        <p class="cap" style="margin-top:6px">Vale para todas as raias deste fluxograma. O desenho anda junto, nada fica por baixo do cabeçalho.</p>
+        <div class="acoes"><button type="button" class="peq warn" id="pDel">Excluir raia</button></div>`;
+      $("#pRNome",props).onchange=e=>{ r.nome=tx(e.target.value)||r.nome; salvarFx(); redesenhar(); };
+      props.querySelectorAll("[data-or]").forEach(b=>b.onclick=()=>virarRaias(b.dataset.or));
+      $("#pDel",props).onclick=excluirSel; return; }
     if(S.tipo==="no"||S.tipo==="lig"){ props.hidden=false; c.querySelector(".fx-grid").classList.remove("sem-props"); desenharRaias(); if(FX.ajustarAltura) FX.ajustarAltura(); }
     if(S.tipo==="no"){ const n=F.nos.find(x=>x.id===S.id); if(!n){ FX.sel={}; return desenharProps(); }
       props.innerHTML=`<div class="fx-pt">Símbolo</div>
@@ -2355,6 +2402,9 @@ function abaFluxo(c,p,d,sv){
     props.querySelectorAll("[data-al]").forEach(b=>b.onclick=()=>alinharGrupo(b.dataset.al));
     if(FX.ajustarAltura) FX.ajustarAltura();
   }
+  function virarRaias(modo){ if((F.raiaTexto==="h"?"h":"v")===modo) return; const dx=modo==="h"?106:-Math.min(106,Math.max(0,Math.min(...F.nos.map(n=>n.x),1e9)-60));
+    F.nos.forEach(n=>{ n.x+=dx; }); F.ligacoes.forEach(l=>{ if(l.via) l.via={x:l.via.x+dx,y:l.via.y}; if(l.solta) l.solta={x:l.solta.x+dx,y:l.solta.y}; });
+    if(modo==="h") F.raiaTexto="h"; else delete F.raiaTexto; RAIA_W=fxRW(F); salvarFx(); redesenhar(); }
   // [v8.6] raias (quem executa) compactas, na coluna da esquerda, embaixo dos símbolos
   function desenharRaias(){ const box=$("#fxRaiasBox",c); if(!box) return; const S=FX.sel;
     box.innerHTML=`<div class="fx-pt" style="margin-top:12px">Raias</div>
