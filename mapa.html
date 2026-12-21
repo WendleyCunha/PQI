@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <script src="/pqi-acesso.js" data-modulo="mapeamento" data-aba="processos"></script>
+<script src="/pqi-timbrado.js"></script>
 <style>
 /* ═══ Mesmo padrão visual do RG do Pedido (IBM Plex, papel, aço, menu vertical) ═══ */
 :root{
@@ -835,7 +836,8 @@ async function excelMulti(nomeArquivo, abas){
   });
   baixarBlob(new Blob([await wb.xlsx.writeBuffer()],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}), nomeArquivo+".xlsx");
 }
-function imprimir(titulo, html){
+async function imprimir(titulo, html){
+  const t=window.PQI_TIMBRADO?await PQI_TIMBRADO.carregar():{ativo:false};   // [v9.0] timbrado da empresa (Fluxo interno › Ajustes)
   const f=el("iframe"); Object.assign(f.style,{position:"fixed",right:0,bottom:0,width:0,height:0,border:0}); document.body.appendChild(f);
   const d=f.contentDocument; d.open();
   d.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(titulo)}</title><style>
@@ -843,7 +845,8 @@ function imprimir(titulo, html){
     h1{font-size:18px;margin:0 0 4px} h2{font-size:14px;margin:16px 0 6px;border-bottom:1px solid #ccc;padding-bottom:3px}
     table{border-collapse:collapse;width:100%;margin:4px 0} td,th{border:1px solid #bbb;padding:4px 6px;vertical-align:top;text-align:left} th{background:#2b2a27;color:#fff}
     .k{display:inline-block;border:1px solid #bbb;border-radius:6px;padding:6px 10px;margin:0 6px 6px 0} .k b{font-size:16px;display:block}
-  </style></head><body>${html}</body></html>`); d.close();
+    ${t.ativo?PQI_TIMBRADO.css(t,true):""}
+  </style></head><body>${t.ativo?PQI_TIMBRADO.corpo(t,html):html}</body></html>`); d.close();
   setTimeout(()=>{ try{ f.contentWindow.focus(); f.contentWindow.print(); }catch(e){ alert("Impressão indisponível: "+e.message); } setTimeout(()=>f.remove(),4000); },350);
 }
 function acoesExport(c, lista){

@@ -895,3 +895,71 @@ def decidir_admin(u: dict, v: dict, payload: Decisao, request: Optional[Request]
                                           "obs": tx(payload.obs)[:300]})
     A.P["gravar"](COL_VAL, vid, v)
     return v
+
+
+# ───────────── [v9.0] timbrado da empresa nos PDFs ─────────────
+# Ajustes › Timbrado: liga/desliga o cabeçalho e o rodapé da empresa (imagens) e as cores dos PDFs
+# do processo, da IT, do fluxograma e da ata de reunião. Desligado, os PDFs saem no modelo genérico.
+COL_CFG = "fluxo_config"
+TIMBRADO_PADRAO = {"ativo": False, "cabecalho": "", "rodape": "", "cor1": "#1B2436", "cor2": "#C9A227"}
+_COR = re.compile(r"^#[0-9a-fA-F]{6}$")
+_IMG_MAX = 600_000   # caracteres do data URL (cabe folgado no limite de 1 MB do documento)
+
+
+def timbrado_ler() -> dict:
+    try:
+        t = A.P["ler"](COL_CFG, "timbrado") or {}
+    except Exception:  # noqa: BLE001
+        t = {}
+    return {**TIMBRADO_PADRAO, **{k: t.get(k) for k in TIMBRADO_PADRAO if t.get(k) is not None},
+            "atualizado_em": t.get("atualizado_em") or "", "atualizado_por": t.get("atualizado_por") or {}}
+
+
+def _img_ok(v) -> str:
+    v = str(v or "")
+    if not v:
+        return ""
+    if not re.match(r"^data:image/(png|jpe?g|webp);base64,[A-Za-z0-9+/=]+$", v):
+        raise HTTPException(400, "Imagem inválida: envie PNG, JPG ou WEBP.")
+    if len(v) > _IMG_MAX:
+        raise HTTPException(400, "Imagem grande demais (até ~450 KB). Use uma imagem menor.")
+    return v
+
+
+class TimbradoEd(BaseModel):
+    ativo: Optional[bool] = None
+    cabecalho: Optional[str] = None
+    rodape: Optional[str] = None
+    cor1: Optional[str] = None
+    cor2: Optional[str] = None
+
+
+@router.get("/timbrado")
+def rota_timbrado(request: Request):
+    _eu(request)
+    return timbrado_ler()
+
+
+@router.put("/timbrado")
+def rota_timbrado_gravar(payload: TimbradoEd, request: Request):
+    u = _eu(request)
+    if not _admin(u):
+        raise HTTPException(403, "Só o administrador muda o timbrado.")
+    t = timbrado_ler()
+    if payload.ativo is not None:
+        t["ativo"] = bool(payload.ativo)
+    for k in ("cabecalho", "rodape"):
+        v = getattr(payload, k)
+        if v is not None:
+            t[k] = _img_ok(v)
+    for k in ("cor1", "cor2"):
+        v = getattr(payload, k)
+        if v is not None:
+            if not _COR.match(v):
+                raise HTTPException(400, "Cor inválida (use #RRGGBB).")
+            t[k] = v
+    t["atualizado_em"] = A.agora()
+    t["atualizado_por"] = _quem(u)
+    A.P["gravar"](COL_CFG, "timbrado", t)
+    return t
+
