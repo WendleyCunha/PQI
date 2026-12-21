@@ -288,7 +288,8 @@ def ficha(pid: str, request: Request):
     vals = [v for v in _memo("vals", lambda: A.P["listar"](COL_VAL)) if v.get("processo_id") == pid]
     vals.sort(key=lambda v: v.get("criado_em") or "", reverse=True)
     return {**resumo(reg, _setores(u)), "texto": texto, "texto_de": de_onde,
-            "passos_real": [{k: x.get(k) for k in ("id", "descricao", "rotulo", "quem", "sistema", "decisao", "obs")} for x in d.get("passos_real") or [] if tx(x.get("descricao"))],
+            "passos_real": [{k: x.get(k) for k in ("id", "descricao", "rotulo", "quem", "sistema", "decisao", "obs", "estoque", "registro")} for x in d.get("passos_real") or [] if tx(x.get("descricao"))],
+            "levantamento": d.get("levantamento") or {},
             "passos_it": [{k: x.get(k) for k in ("id", "descricao", "rotulo", "quem", "sistema", "regra", "decisao")} for x in d.get("passos_it") or [] if tx(x.get("descricao"))],
             "it_dados": {k: (d.get("it") or {}).get(k, "") for k in ("codigo", "titulo", "versao", "data", "link", "obs", "regras")},
             "objetivo": tx(d.get("objetivo")), "historico": hist[:40], "validacoes": vals[:20]}
@@ -447,6 +448,8 @@ class PassoEd(BaseModel):
     descricao: Optional[str] = None
     sistema: Optional[str] = None
     obs: Optional[str] = None
+    estoque: Optional[str] = None    # [v8.9] consome | libera | transfere | "" (não mexe / não sei)
+    registro: Optional[str] = None   # onde fica registrado
 
 
 def editar_passo(d: dict, passo_id: str, payload: PassoEd) -> dict:
@@ -458,10 +461,12 @@ def editar_passo(d: dict, passo_id: str, payload: PassoEd) -> dict:
         raise HTTPException(status_code=404, detail="Passo não encontrado (o fluxograma pode ter mudado — recarregue).")
     if payload.descricao is not None:
         x["descricao"] = str(payload.descricao)[:2000]
-    for k in ("sistema", "obs"):
+    for k in ("sistema", "obs", "registro"):
         v = getattr(payload, k)
         if v is not None:
             x[k] = str(v)[:500]
+    if payload.estoque is not None:
+        x["estoque"] = F.efeito_estoque(payload.estoque)
     if payload.rotulo is not None and tx(payload.rotulo):
         rot = tx(payload.rotulo)[:120]
         x["rotulo"] = rot
@@ -487,7 +492,7 @@ def rota_passo(pid: str, passo_id: str, payload: PassoEd, request: Request):
     d = json.loads(json.dumps(reg.get("dados") or {}))
     x = editar_passo(d, passo_id, payload)
     _salvar_proc(reg, d, _quem(u)["nome"])
-    return {"ok": True, "passo": {k: x.get(k) for k in ("id", "descricao", "rotulo", "quem", "sistema", "obs")}}
+    return {"ok": True, "passo": {k: x.get(k) for k in ("id", "descricao", "rotulo", "quem", "sistema", "obs", "estoque", "registro")}}
 
 
 @router.delete("/processos/{pid}")

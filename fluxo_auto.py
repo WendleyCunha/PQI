@@ -205,7 +205,12 @@ def interpretar(texto: str, titulo_padrao: str = "", area_padrao: str = "") -> d
                     "quem": p["quem"], "tipo": "decisao" if p["decisao"] else "atividade",
                     "sim": p["ramos"].get("sim", ""), "nao": p["ramos"].get("nao", "")})
     area = tx(area_padrao)
-    return normalizar({"titulo": titulo, "area": area, "passos": out, "regras": "\n".join(regras).strip()}, area)
+    for p in out:
+        p["estoque"] = estoque_por_palavras(p["texto"] + " " + p["detalhe"])
+        p["registro"] = ""
+    e = normalizar({"titulo": titulo, "area": area, "passos": out, "regras": "\n".join(regras).strip()}, area)
+    e["levantamento"] = levantamento_valido({"lacunas": LACUNAS_PADRAO})   # sem IA: as perguntas de sempre
+    return e
 
 
 def _RAMO_EM(s: str) -> bool:
@@ -225,9 +230,19 @@ Leia o texto e devolva SOMENTE um JSON neste formato:
     "quem": "SETOR que executa este passo (ex.: CX, Fiscal, Logística) — vira a raia do fluxograma",
     "tipo": "atividade" ou "decisao",
     "sim": "id do passo seguinte se a resposta for Sim, ou FIM (só em decisao)",
-    "nao": "id do passo seguinte se a resposta for Não, ou FIM (só em decisao)"}
+    "nao": "id do passo seguinte se a resposta for Não, ou FIM (só em decisao)",
+    "estoque": "consome" | "libera" | "transfere" | "" ,
+    "registro": "onde o passo fica registrado (tela do sistema, SSAC, observação do pedido, planilha, WhatsApp) — vazio se o texto não diz"}
  ],
- "regras": "tudo do texto que não é passo: prazos, regras, o que nunca fazer, perguntas frequentes, modelos de mensagem"}
+ "regras": "tudo do texto que não é passo: prazos, regras, o que nunca fazer, perguntas frequentes, modelos de mensagem",
+ "levantamento": {
+   "gatilho": "o que faz o processo começar e quem origina",
+   "entrega": "quando termina e o que é entregue",
+   "excecoes": [{"situacao": "o que sai do caminho normal", "o_que_faz": "o que é feito", "quem_decide": "setor ou função"}],
+   "estoque": ["fatos do texto sobre saldo, reserva, empenho e peças: quando consome, quando libera, quem perde a peça, quem é avisado"],
+   "volume": "frequência e tempo, se o texto diz",
+   "problemas": ["problemas que o texto cita"],
+   "lacunas": ["perguntas que o texto NÃO responde e que o levantamento precisa responder"]}}
 Regras:
 - Os passos ficam na ordem em que acontecem; atividade segue para o passo seguinte da lista.
 - Decisão é uma pergunta de sim/não terminada em "?" e precisa de "sim" e "nao".
@@ -235,7 +250,16 @@ Regras:
 - "quem" é sempre o SETOR (não a pessoa nem o cargo): use o nome exato de um dos setores da empresa listados quando couber;
   quem é de fora (cliente, marketplace, transportadora) fica com o próprio nome. Se o texto não diz, use o setor dono ("area").
   Se a função/pessoa importar, escreva no "detalhe".
-- Use no máximo 30 passos. Preserve TODO o conteúdo do texto entre "detalhe" e "regras"."""
+- Use no máximo 30 passos. Preserve TODO o conteúdo do texto entre "detalhe" e "regras".
+- "estoque" de cada passo (o foco do levantamento é o saldo do pedido): "consome" = o passo tira saldo do estoque
+  (gera pedido novo, libera/empenha o pedido, reserva peça); "libera" = o saldo volta ao estoque (estorno, cancelamento,
+  remover documento de saída, peça que retorna); "transfere" = a peça passa de um pedido/cliente para outro ou entre
+  armazéns (doador). Vazio quando o passo não mexe no saldo ou o texto não deixa claro.
+- "levantamento" resume o processo; não invente: só o que o texto diz. Em "lacunas" liste de 3 a 10 perguntas objetivas
+  que faltam para entender QUANTO, POR QUE e QUANDO o processo consome ou libera saldo. Exemplos: em que momento o saldo
+  é consumido; o pedido novo nasce com a data do original?; em qual armazém nasce (01 ou 41)?; a peça que volta fica livre
+  ou reservada?; o cliente que perde a peça é avisado? por quem?; o Compras fica sabendo da nova necessidade?;
+  quantas vezes por semana acontece?; onde fica registrado? Não repita pergunta que o texto já responde."""
 
 
 def gemini_ligado() -> bool:
@@ -297,11 +321,68 @@ def estrutura_da_ia(resposta: Optional[str], area_padrao: str = "") -> Optional[
             continue
         passos.append({"id": tx(p.get("id")) or f"P{k + 1}", "texto": tx(p.get("texto")), "detalhe": tx(p.get("detalhe"))[:1500],
                        "quem": tx(p.get("quem")), "tipo": "decisao" if norm(p.get("tipo")).startswith("decis") else "atividade",
-                       "sim": tx(p.get("sim")), "nao": tx(p.get("nao"))})
+                       "sim": tx(p.get("sim")), "nao": tx(p.get("nao")),
+                       "estoque": efeito_estoque(p.get("estoque")), "registro": tx(p.get("registro"))[:200]})
     if len(passos) < 2:
         return None
-    return normalizar({"titulo": tx(d.get("titulo")), "area": tx(d.get("area")) or area_padrao, "passos": passos,
-                       "regras": str(d.get("regras") or "").strip()}, area_padrao)
+    e = normalizar({"titulo": tx(d.get("titulo")), "area": tx(d.get("area")) or area_padrao, "passos": passos,
+                    "regras": str(d.get("regras") or "").strip()}, area_padrao)
+    e["levantamento"] = levantamento_valido(d.get("levantamento"))
+    return e
+
+
+# [v8.9] o levantamento olha o SALDO: cada passo diz se consome, libera ou passa a peça de um pedido para outro
+EFEITOS_ESTOQUE = ("consome", "libera", "transfere")
+LACUNAS_PADRAO = ["Em que passo o saldo é consumido ou volta para o estoque?",
+                  "O pedido novo nasce com a data do pedido original? Em qual armazém (01 ou 41)?",
+                  "A peça que volta fica livre ou já reservada para alguém?",
+                  "Algum cliente perde a peça? Ele é avisado? Por quem?",
+                  "O Compras fica sabendo da nova necessidade? Como?",
+                  "Quantas vezes por semana acontece e quanto tempo leva?",
+                  "Onde fica registrado cada passo?"]
+
+
+def efeito_estoque(v) -> str:
+    n = norm(v)
+    if n.startswith("consom") or n.startswith("empenh") or n.startswith("reserv"):
+        return "consome"
+    if n.startswith("liber") or n.startswith("devolv") or n.startswith("volta"):
+        return "libera"
+    if n.startswith("transf") or n.startswith("passa") or n.startswith("doador"):
+        return "transfere"
+    return ""
+
+
+def levantamento_valido(L) -> dict:
+    """O resumo do levantamento que a IA devolve → só o que tem conteúdo, com tamanhos limitados."""
+    L = L if isinstance(L, dict) else {}
+    lista = lambda v, n=12: [tx(x)[:400] for x in (v if isinstance(v, list) else []) if tx(x)][:n]   # noqa: E731
+    exc = []
+    for x in (L.get("excecoes") if isinstance(L.get("excecoes"), list) else [])[:12]:
+        if isinstance(x, dict) and tx(x.get("situacao")):
+            exc.append({"situacao": tx(x.get("situacao"))[:300], "o_que_faz": tx(x.get("o_que_faz"))[:400], "quem_decide": tx(x.get("quem_decide"))[:80]})
+        elif isinstance(x, str) and tx(x):
+            exc.append({"situacao": tx(x)[:300], "o_que_faz": "", "quem_decide": ""})
+    return {"gatilho": tx(L.get("gatilho"))[:600], "entrega": tx(L.get("entrega"))[:600], "excecoes": exc,
+            "estoque": lista(L.get("estoque")), "volume": tx(L.get("volume"))[:400], "problemas": lista(L.get("problemas")),
+            "lacunas": lista(L.get("lacunas"), 10)}
+
+
+_PAL_CONSOME = re.compile(r"\b(empenh\w*|reserv\w*|consom\w*|gera(?:r)? (?:um )?(?:novo )?pedido|liberar o pedido)\b", re.I)
+_PAL_LIBERA = re.compile(r"\b(estorn\w*|cancel\w*|remov\w* o documento de sa[ií]da|volta(?:r)? (?:para|ao) (?:o )?estoque|sobe para o (?:sld|saldo)|retorn\w* (?:para|ao) cd)\b", re.I)
+_PAL_TRANSF = re.compile(r"\b(doador|transfer\w*|troca de empenho)\b", re.I)
+
+
+def estoque_por_palavras(texto: str) -> str:
+    """Sem IA: palavras do passo dizem se ele mexe no saldo (o mais específico primeiro)."""
+    t = str(texto or "")
+    if _PAL_TRANSF.search(t):
+        return "transfere"
+    if _PAL_LIBERA.search(t):
+        return "libera"
+    if _PAL_CONSOME.search(t):
+        return "consome"
+    return ""
 
 
 def normalizar(e: dict, area_padrao: str = "") -> dict:
@@ -337,7 +418,10 @@ def normalizar(e: dict, area_padrao: str = "") -> dict:
                 p["nao"] = "FIM" if p["sim"] != "FIM" else prox
         else:
             p["sim"], p["nao"] = "", ""
-    return {"titulo": tx(e.get("titulo")) or "Processo", "area": area, "passos": passos, "regras": str(e.get("regras") or "").strip()}
+    out = {"titulo": tx(e.get("titulo")) or "Processo", "area": area, "passos": passos, "regras": str(e.get("regras") or "").strip()}
+    if isinstance(e.get("levantamento"), dict):
+        out["levantamento"] = e["levantamento"]
+    return out
 
 
 def setores_da_empresa() -> list:
@@ -473,7 +557,8 @@ def montar_dados(estrutura: dict, codigo: str, artigo_id: Optional[str] = None) 
         it = {"id": uid(), "descricao": tx(desc)[:2000], "rotulo": p["texto"], "quem": p["quem"], "sistema": "", "regra": regra, "obs": ""}
         real = {"id": uid(), "descricao": tx(desc)[:2000], "rotulo": p["texto"], "quem": p["quem"], "sistema": "", "dado": "",
                 "fonte": "Documento / IT", "tempo_min": "", "vezes_mes": "", "it_ref": it["id"], "aderencia": "Conforme",
-                "diferenca": "", "obs": regra, "autor": "Fluxo automático", "criado_em": quando, "data_obs": hoje}
+                "diferenca": "", "obs": regra, "autor": "Fluxo automático", "criado_em": quando, "data_obs": hoje,
+                "estoque": efeito_estoque(p.get("estoque")), "registro": tx(p.get("registro"))[:200]}
         if dec:
             it["decisao"] = real["decisao"] = True
         passos_it.append(it); passos_real.append(real)
@@ -484,6 +569,7 @@ def montar_dados(estrutura: dict, codigo: str, artigo_id: Optional[str] = None) 
             "it": {"codigo": f"IT-{codigo}", "titulo": nome, "versao": "1", "data": hoje, "link": "", "obs": "",
                    "regras": estrutura.get("regras", "")[:20000]},
             "passos_it": passos_it, "passos_real": passos_real,
+            "levantamento": levantamento_valido(estrutura.get("levantamento")),
             "tobe": {"codigo": "", "versao": "", "objetivo": "", "regras": "", "fluxo": "", "passos": [], "pendencias": []},
             "fluxo": {"asis": F, "tobe": {"raias": [], "nos": [], "ligacoes": []}},
             "amarracao": {"asis": {"ativo": True, "espelho": espelho(passos_real, F)}, "tobe": {"ativo": True, "espelho": None}},
@@ -500,6 +586,12 @@ def _aplicar_gerado(d: dict, novo: dict, versao_it: Optional[int] = None) -> dic
     area_antes, area_ia = tx(d.get("area")), tx(novo.get("area"))
     for k in CAMPOS_GERADOS:
         d[k] = novo[k]
+    d["levantamento"] = novo.get("levantamento") or levantamento_valido({})   # [v8.9] refeito junto com os passos
+    L = d["levantamento"]
+    if not tx(d.get("gatilho")) and L.get("gatilho"):
+        d["gatilho"] = L["gatilho"]
+    if not tx(d.get("saidas")) and L.get("entrega"):
+        d["saidas"] = L["entrega"]
     it = d["it"] = d.get("it") or {}
     for k in ("titulo", "data", "regras"):
         it[k] = novo["it"][k]

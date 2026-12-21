@@ -186,6 +186,11 @@ table.t tr.clic:hover td{background:var(--steel-soft)}
 .ped input,.ped textarea{background:transparent;border:1px solid transparent;border-radius:6px;padding:6px 8px;font:inherit;color:inherit;width:100%}
 .ped input:hover,.ped textarea:hover{border-color:var(--rule)} .ped input:focus,.ped textarea:focus{border-color:var(--pri,#2B63B0);outline:none;background:var(--sheet)}
 .ped .quem{font-size:12px;color:var(--ink-3);white-space:nowrap}
+.ped .linha2{display:flex;gap:8px;align-items:center;flex-wrap:wrap} .ped .linha2 select{width:auto;flex:none;font-size:12.5px;padding:5px 8px;border:1px solid var(--rule);border-radius:6px;background:transparent;color:inherit} .ped .linha2 input{flex:1;min-width:180px;width:auto}
+.estq{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.estq.consome{background:#FDECEC;color:#9B1C1C} .estq.libera{background:#E4F5EC;color:#14653A} .estq.transfere{background:#FDF2DC;color:#8A5300}
+.lev h4{margin:14px 0 6px;font-size:13px} .lev ul{margin:0;padding-left:18px} .lev li{margin:3px 0} .lev .lacunas li{list-style:none;margin-left:-18px}
+.lev .kpis{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:4px}
 details.card>summary{cursor:pointer;padding:12px 16px;font-weight:600;list-style:none} details.card>summary::-webkit-details-marker{display:none}
 details.card>summary::before{content:"▸ ";color:var(--ink-3)} details.card[open]>summary::before{content:"▾ "}
 .abas{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none}
@@ -621,7 +626,26 @@ async function vProcessos(palco) {
   const n = $("#prNovo", palco); if (n) n.onclick = () => novoProcesso({ dep: f.area });
   $$("[data-proc]", palco).forEach((t) => (t.onclick = () => ir("processo", t.dataset.proc)));
 }
-const MODELO_TEXTO = "Escreva como o processo é feito HOJE, do começo ao fim — do jeito que explicaria para alguém novo.\nDica: um passo por linha e quem faz entre parênteses. Ex.:\n1. Receber o pedido de troca do cliente (CX)\n2. Conferir a nota no Protheus (Fiscal)\n3. A nota está correta? Sim → passo 4 / Não → passo 2\n4. Liberar o empenho (CX)\nNo fim, as regras: prazos, o que nunca fazer, exceções.";
+const MODELO_TEXTO = "Escreva como o processo é feito HOJE, do começo ao fim — do jeito que explicaria para alguém novo.\nRoteiro: 1) O que faz começar e quem pede  2) Os passos (um por linha, quem faz entre parênteses, a tela usada)  3) Em que passo o saldo é CONSUMIDO, LIBERADO ou passa de um cliente para outro  4) Exceções: o que acontece quando dá errado  5) Quantas vezes acontece e quanto tempo leva  6) Quem não fica sabendo (cliente, Compras, doador).\nEx.:\n1. Atender a SSAC de retorno na tela Call Center (CX)\n2. Inserir os itens e gerar o novo pedido — consome saldo (CX)\n3. Tem saldo? Sim → passo 4 / Não → passo 5\nNo fim, as regras: prazos, o que nunca fazer.";
+// [v8.9] cada passo diz o que faz com o saldo do pedido — é o foco dos levantamentos de estoque
+const ESTQ = { consome: "▼ Consome saldo", libera: "▲ Libera saldo", transfere: "⇄ Passa a peça" };
+const estqBadge = (v) => (ESTQ[v] ? `<span class="estq ${v}">${ESTQ[v]}</span>` : "");
+function levHTML(P) {
+  const L = P.levantamento || {}, ps = P.passos_real || [], cont = (k) => ps.filter((x) => x.estoque === k).length;
+  const temAlgo = L.gatilho || L.entrega || (L.excecoes || []).length || (L.estoque || []).length || L.volume || (L.problemas || []).length || (L.lacunas || []).length || ps.some((x) => x.estoque);
+  if (!temAlgo) return "";
+  const li = (a) => `<ul>${a.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
+  return `<div class="card lev" style="margin-top:16px"><h3>📦 Levantamento — saldo do pedido ${ii("O que a IA entendeu do texto sobre <b>quanto, por que e quando</b> o processo mexe no estoque, e as <b>perguntas que ainda faltam</b>. Responda no texto abaixo e clique em <b>Refazer com IA</b>: o levantamento é refeito junto com os passos.")}</h3><div class="cp">
+    <div class="kpis">${Object.keys(ESTQ).map((k) => `<span class="estq ${k}">${ESTQ[k]}: ${cont(k)} passo(s)</span>`).join("")}</div>
+    ${L.gatilho ? `<h4>O que faz começar</h4><div>${esc(L.gatilho)}</div>` : ""}
+    ${L.entrega ? `<h4>Quando termina / o que entrega</h4><div>${esc(L.entrega)}</div>` : ""}
+    ${(L.estoque || []).length ? `<h4>O que o texto diz sobre o saldo</h4>${li(L.estoque)}` : ""}
+    ${(L.excecoes || []).length ? `<h4>Exceções</h4><ul>${L.excecoes.map((x) => `<li><b>${esc(x.situacao)}</b>${x.o_que_faz ? ` → ${esc(x.o_que_faz)}` : ""}${x.quem_decide ? ` <span class="dica">(${esc(x.quem_decide)})</span>` : ""}</li>`).join("")}</ul>` : ""}
+    ${L.volume ? `<h4>Volume e frequência</h4><div>${esc(L.volume)}</div>` : ""}
+    ${(L.problemas || []).length ? `<h4>Problemas citados</h4>${li(L.problemas)}` : ""}
+    ${(L.lacunas || []).length ? `<h4>❓ Falta responder</h4><ul class="lacunas">${L.lacunas.map((x) => `<li>☐ ${esc(x)}</li>`).join("")}</ul>` : ""}
+  </div></div>`;
+}
 function novoProcesso(pre) {
   pre = pre || {};
   const st0 = pre.dep || S.area || (S.base.setores[0] || {}).id || "";
@@ -701,9 +725,11 @@ function abaHoje(corpo, P) {
   const L = P.passos_real.length ? P.passos_real : [], soIT = !L.length && P.passos_it.length;
   const linha = (x, i) => `<div class="ped${x.decisao ? " dec" : ""}" data-pid="${esc(x.id || "")}"><span class="nn"><span>${i + 1}</span></span><div class="tx">
       <div class="linha1">${ed && x.id ? `<input class="rot" data-k="rotulo" maxlength="120" value="${esc(x.rotulo || "")}" placeholder="Nome no fluxograma" aria-label="Nome no fluxograma">` : `<b>${esc(x.rotulo || x.descricao)}</b>`}
-        <span class="quem">${x.quem ? "👤 " + esc(x.quem) : ""}</span></div>
+        <span class="quem">${x.quem ? "👤 " + esc(x.quem) : ""}</span>${ed && x.id ? "" : estqBadge(x.estoque)}</div>
       ${ed && x.id ? `<textarea data-k="descricao" placeholder="Detalhes: como é feito, regras, exceções, o que é conferido" aria-label="Detalhes do passo">${esc(x.descricao || "")}</textarea>
-      <input data-k="sistema" value="${esc(x.sistema || "")}" placeholder="Sistema (ERP, planilha, WhatsApp…)" aria-label="Sistema">` : `<div>${esc(x.descricao || "")}</div>${x.sistema ? `<small class="dica">${esc(x.sistema)}</small>` : ""}`}
+      <input data-k="sistema" value="${esc(x.sistema || "")}" placeholder="Sistema (ERP, planilha, WhatsApp…)" aria-label="Sistema">
+      <div class="linha2"><select data-k="estoque" aria-label="Mexe no estoque?" title="O que este passo faz com o saldo do pedido">${[["", "Estoque: não mexe / não sei"], ["consome", ESTQ.consome], ["libera", ESTQ.libera], ["transfere", ESTQ.transfere]].map(([v, t]) => `<option value="${v}"${(x.estoque || "") === v ? " selected" : ""}>${t}</option>`).join("")}</select>
+        <input data-k="registro" value="${esc(x.registro || "")}" placeholder="Onde fica registrado (SSAC, observação do pedido, planilha…)" aria-label="Onde fica registrado"></div>` : `<div>${esc(x.descricao || "")}</div>${x.sistema || x.registro ? `<small class="dica">${esc([x.sistema, x.registro ? "registro: " + x.registro : ""].filter(Boolean).join(" · "))}</small>` : ""}`}
     </div></div>`;
   corpo.innerHTML = `<div class="pg" style="max-width:1100px">
     ${pend ? `<div class="aviso">📥 Respondendo: “${esc(pend.pergunta)}”${pend.obs ? ` — ${esc(pend.obs)}` : ""}. Corrija o passo ou reescreva abaixo: a pergunta fica respondida.</div>` : ""}
@@ -711,6 +737,7 @@ function abaHoje(corpo, P) {
       <span class="ac"><span class="dica" id="hSt"></span><button type="button" class="sm" data-ab2="fluxograma">Ver fluxograma</button></span></h3>
       <div class="cp" id="hLista">${L.length ? L.map(linha).join("") : soIT ? `<div class="aviso">Ainda não há passo de como é feito hoje. Abaixo, os passos da IT.</div>${passosHTML(P.passos_it)}`
         : '<div class="vazio"><b>Sem passos ainda</b>Desenhe no <b>Fluxograma</b> (cada símbolo vira um passo aqui) ou escreva o processo abaixo e a IA monta tudo.</div>'}</div></div>
+    ${levHTML(P)}
     ${ed ? `<details class="card" style="margin-top:16px"${L.length ? "" : " open"}><summary>🤖 Escrever o processo inteiro e montar com IA ${ii("A IA lê o texto e monta o passo a passo, a IT (nova revisão) e o fluxograma. <b>O que foi desenhado à mão é substituído.</b> O texto já vem com os passos de hoje.")}</summary><div class="cp">
         <textarea class="texto" id="hTx" placeholder="${esc(MODELO_TEXTO)}">${esc(P.texto)}</textarea>
         <label class="f">O que mudou? <span class="dica">(vai para o histórico)</span><input id="hMot" maxlength="200" placeholder="Ex.: incluí a conferência do Fiscal"></label>
