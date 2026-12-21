@@ -288,7 +288,27 @@ def teste_v77():
     ok(F.migrar_tobe_para_asis() == 0, "migração não repete")
 
 
+def teste_v89_estoque():
+    print("\n[v8.9] levantamento: efeito no estoque por passo + lacunas")
+    e = F.interpretar("1. Atender a SSAC no Call Center (CX)\n2. Gerar novo pedido com os itens (CX)\n"
+                      "3. Remover o documento de saída do doador (CX)\n4. Cancelar o pedido antigo (CX)")
+    ok([p["estoque"] for p in e["passos"]] == ["", "consome", "transfere", "libera"], "sem IA: palavras dão o efeito no estoque")
+    ok(len(e["levantamento"]["lacunas"]) >= 5, "sem IA: perguntas padrão do levantamento")
+    r = ('{"titulo":"T","passos":[{"id":"P1","texto":"Atender SSAC","quem":"CX","estoque":"Libera","registro":"SSAC"},'
+         '{"id":"P2","texto":"Gerar pedido","quem":"CX","estoque":"qualquer"}],'
+         '"levantamento":{"gatilho":"retorno","lacunas":["a?",""],"excecoes":[{"situacao":"s","o_que_faz":"f"},"solta"]}}')
+    e = F.estrutura_da_ia(r)
+    ok(e["passos"][0]["estoque"] == "libera" and e["passos"][1]["estoque"] == "", "IA: efeito normalizado (inválido vira vazio)")
+    ok(e["levantamento"]["lacunas"] == ["a?"] and len(e["levantamento"]["excecoes"]) == 2, "IA: levantamento validado")
+    d = F.montar_dados(e, "PROC-9")
+    ok(d["passos_real"][0]["estoque"] == "libera" and d["passos_real"][0]["registro"] == "SSAC" and d["levantamento"]["gatilho"] == "retorno",
+       "processo guarda estoque, registro e levantamento")
+    alvo = {"nome": "T", "area": "CX", "it": {}, "fluxo": {}}
+    F._aplicar_gerado(alvo, d)
+    ok(alvo["levantamento"]["lacunas"] == ["a?"] and alvo["gatilho"] == "retorno", "refazer leva o levantamento e preenche o gatilho vazio")
+
+
 if __name__ == "__main__":
-    teste_regras(); teste_ia(); teste_montagem(); teste_automatico(); teste_v77()
+    teste_regras(); teste_ia(); teste_montagem(); teste_automatico(); teste_v77(); teste_v89_estoque()
     print("\n" + ("TUDO OK ✅" if not FALHAS else f"{len(FALHAS)} FALHA(S) ❌"))
     sys.exit(1 if FALHAS else 0)
