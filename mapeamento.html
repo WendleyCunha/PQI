@@ -462,7 +462,7 @@ window.addEventListener("message", (e) => {
   if (e.origin !== location.origin || !e.data) return;
   if (e.data.pqi === "mapeamento-ir" && typeof e.data.url === "string") { const r = rotaDoEndereco(e.data.url); if (r) location.hash = "#/" + r; }
   if (e.data.pqi === "fluxo-salvo") { S.fichaVelha = true; }
-  if (e.data.pqi === "relatorio" && typeof e.data.html === "string") imprimirRelatorio(e.data.titulo || "Processo", e.data.html);
+  if (e.data.pqi === "relatorio" && typeof e.data.html === "string") imprimirRelatorio(e.data.titulo || "Processo", e.data.html, { paisagem: !!e.data.paisagem });
 });
 
 // ═══════════════════════════════════════════════════════════════════
@@ -692,7 +692,7 @@ async function vProcesso(palco) {
       <div class="meta${ed ? " clic" : ""}" id="fMeta"${ed ? ' title="Clique para mudar setor, responsável, criticidade ou objetivo"' : ""}><span class="chip p" title="Setor dono">${esc(P.area || "sem setor")}</span>${P.subsetor ? `<span class="chip">${esc(P.subsetor)}</span>` : ""}
         <span>· responsável: <b>${esc(respDe(P) || "—")}</b></span>${P.it.codigo ? `<span>· <span class="mono">${esc(P.it.codigo)}</span> rev. ${esc(P.it.versao || "1")}</span>` : ""}
         <span class="chip ${SIT[P.situacao] || ""}">${esc(P.situacao)}</span>${P.auto ? '<span class="chip ia" title="Passos, IT e fluxograma saem do texto">gerado do texto</span>' : ""}</div></div>
-      <div class="acoes"><button type="button" id="fPdf">⬇ Baixar PDF</button>${podeProc(3) ? '<button type="button" class="bad" id="fExcl">Excluir</button>' : ""}</div></div>
+      <div class="acoes"><button type="button" id="fPdf" title="Passo a passo, levantamento, fluxograma e IT">⬇ PDF completo</button><button type="button" id="fPdfFx" title="Só o fluxograma, em folha deitada">⬇ PDF do fluxograma</button>${podeProc(3) ? '<button type="button" class="bad" id="fExcl">Excluir</button>' : ""}</div></div>
     <nav class="abas">${ABAS_P.map(([k, r]) => `<button type="button" data-ab="${k}" class="${k === aba ? "on" : ""}">${r}${cont[k] ? `<span class="n">${cont[k]}</span>` : ""}</button>`).join("")}</nav></div>
     <div id="fCorpo" style="flex:1;min-height:0;display:flex;flex-direction:column"></div>`;
   palco.classList.add("frame"); palco.style.overflow = "hidden";
@@ -702,6 +702,7 @@ async function vProcesso(palco) {
     nm.onchange = async () => { const v = nm.value.trim(); if (!v || v === P.nome) { nm.value = P.nome; return; }
       try { await api(`/api/fluxo/processos/${encodeURIComponent(id)}`, "PUT", { nome: v }); P.nome = v; toast("Nome salvo"); recarregarBase(); } catch (er) { toast(er.message); nm.value = P.nome; } }; }
   $("#fPdf", palco).onclick = () => baixarPDF(P);
+  $("#fPdfFx", palco).onclick = () => baixarPDF(P, "fluxo");
   const fx = $("#fExcl", palco); if (fx) fx.onclick = () => excluirProcesso(P);
   const corpo = $("#fCorpo", palco);
   const rolar = () => { corpo.style.overflow = "auto"; };
@@ -770,13 +771,13 @@ function abaHoje(corpo, P) {
   $$("[data-ab2]", corpo).forEach((x) => (x.onclick = () => ir("processo", encodeURIComponent(P.id) + "/" + x.dataset.ab2)));
 }
 // [v8.2] um botão só de PDF: o relatório do processo (passos, IT e fluxograma) é montado pelo mapa e impresso aqui
-function baixarPDF(P) {
-  toast("Montando o PDF…");
+function baixarPDF(P, so) {
+  toast(so === "fluxo" ? "Montando o PDF do fluxograma…" : "Montando o PDF…");
   const f = document.createElement("iframe"); Object.assign(f.style, { position: "fixed", width: "0", height: "0", border: "0", right: "0", bottom: "0" });
-  f.src = `/mapa?processo=${encodeURIComponent(P.id)}&embed=mapeamento&modo=peca&imprimir=1`; document.body.appendChild(f);
+  f.src = `/mapa?processo=${encodeURIComponent(P.id)}&embed=mapeamento&modo=peca&imprimir=${so === "fluxo" ? "fluxo" : "1"}`; document.body.appendChild(f);
   setTimeout(() => f.remove(), 60000);
 }
-async function imprimirRelatorio(titulo, html) {
+async function imprimirRelatorio(titulo, html, op = {}) {
   // [v9.0] timbrado da empresa (Ajustes › Timbrado dos PDFs): cabeçalho na 1ª página, rodapé em todas e as cores da empresa
   const t = window.PQI_TIMBRADO ? await PQI_TIMBRADO.carregar() : { ativo: false };
   const f = document.createElement("iframe"); Object.assign(f.style, { position: "fixed", width: "0", height: "0", border: "0", right: "0", bottom: "0" }); document.body.appendChild(f);
@@ -784,13 +785,14 @@ async function imprimirRelatorio(titulo, html) {
   d.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(titulo)}</title><style>@page{size:A4 landscape;margin:12mm} body{font:11px/1.45 Arial,sans-serif;color:#1a1c23}
     h1{font-size:18px;margin:0 0 4px} h2{font-size:14px;margin:16px 0 6px;border-bottom:1px solid #ccc;padding-bottom:3px} table{border-collapse:collapse;width:100%;margin:4px 0}
     td,th{border:1px solid #bbb;padding:4px 6px;vertical-align:top;text-align:left} th{background:#2b2a27;color:#fff} .rg{white-space:pre-wrap} svg{max-width:100%;height:auto}
-    ${t.ativo ? PQI_TIMBRADO.css(t, true) : ""}</style></head><body>${t.ativo ? PQI_TIMBRADO.corpo(t, html) : html}</body></html>`); d.close();
+    html,body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    ${t.ativo ? PQI_TIMBRADO.css(t, !op.paisagem) + (op.paisagem ? "svg{max-height:118mm!important}" : "") : ""}</style></head><body>${t.ativo ? PQI_TIMBRADO.corpo(t, html) : html}</body></html>`); d.close();
   setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { toast("Impressão indisponível: " + e.message); } setTimeout(() => f.remove(), 4000); }, 400);
 }
 function abaIT(corpo, P) {
   const it = P.it_dados || {}, L = P.passos_it.length ? P.passos_it : P.passos_real;
   corpo.innerHTML = `<div class="pg">
-    <div class="doc-it" id="itDoc"><h2>${esc(it.titulo || P.nome)}${ii("A IT é montada sozinha do passo a passo em “Como é hoje”. Para baixar, use <b>⬇ Baixar PDF</b> no alto.")}</h2>
+    <div class="doc-it" id="itDoc"><h2>${esc(it.titulo || P.nome)}${ii("A IT é montada sozinha do passo a passo em “Como é hoje”. Para baixar, use <b>⬇ PDF completo</b> (ou <b>⬇ PDF do fluxograma</b>) no alto.")}</h2>
       <table><tr><td>Código</td><td class="mono">${esc(it.codigo || "—")}</td><td>Revisão</td><td>${esc(it.versao || "—")}</td></tr>
         <tr><td>Data</td><td>${esc(diaBR(it.data) || "—")}</td><td>Processo</td><td class="mono">${esc(P.codigo)}</td></tr>
         <tr><td>Setor dono</td><td>${esc(P.area || "—")}</td><td>Responsável</td><td>${esc(P.dono || "—")}</td></tr></table>
