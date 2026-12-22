@@ -847,6 +847,7 @@ async function imprimir(titulo, html, op={}){
     .k{display:inline-block;border:1px solid #bbb;border-radius:6px;padding:6px 10px;margin:0 6px 6px 0} .k b{font-size:16px;display:block}
     html,body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
     ${t.ativo?PQI_TIMBRADO.css(t,!op.paisagem)+(op.paisagem?"svg{max-height:118mm!important}":""):""}
+    svg.fx-uma{display:block;width:100%;height:auto;max-height:${t.ativo?112:148}mm!important}
   </style></head><body>${t.ativo?PQI_TIMBRADO.corpo(t,html):html}</body></html>`); d.close();
   setTimeout(()=>{ try{ f.contentWindow.focus(); f.contentWindow.print(); }catch(e){ alert("Impressão indisponível: "+e.message); } setTimeout(()=>f.remove(),4000); },350);
 }
@@ -1995,10 +1996,11 @@ function fxSvgPaginas(F,op){ return fxTrechos(F).map(c=>svgFluxo(F,{...op,corte:
 function fxCabecalhoHTML(d,ver){ const T=FX_TEMA;
   return `<div style="border-bottom:2px solid ${T.ouro};padding-bottom:4px;margin-bottom:8px;font-family:Arial,sans-serif"><div style="font-size:16px;font-weight:700;color:#141414">Fluxo ${ver==="tobe"?"TO BE":"AS IS"} – ${esc(d.nome||"")}</div>
     <div style="font-size:9px;color:#555">${esc(d.codigo||"")} · ${esc(d.area||"—")}${d.dono?` · responsável: ${esc(d.dono)}`:""}${d.it&&d.it.codigo?` · ${esc(d.it.codigo)} rev. ${esc(d.it.versao||"1")}`:""} · números nas etiquetas = passos · gerado em ${esc(dataBR(new Date().toISOString()))}</div></div>`; }
+// [v9.2] PDF só do fluxograma: o fluxo INTEIRO numa folha só (A4 deitada), sem dividir — é vetorial, dá zoom sem perder nitidez
 function relatorioSoFluxoHTML(p,ver){ const d=p.dados, F=(d.fluxo||{})[ver||"asis"]||{nos:[]};
   if(!(F.nos||[]).length) return `${fxCabecalhoHTML(d,ver)}<p>Este processo ainda não tem fluxograma.</p>`;
-  const pg=fxSvgPaginas(F,fxOpDe(d,ver));
-  return pg.map((svg,i)=>`<section style="page-break-after:${i<pg.length-1?"always":"auto"};break-inside:avoid">${fxCabecalhoHTML(d,ver)}${pg.length>1?`<div style="font:9px Arial;color:#777;text-align:right;margin:-4px 0 4px">parte ${i+1} de ${pg.length}</div>`:""}${svg}${i===pg.length-1?fxLegendaHTML(ver==="tobe"?{}:fxEstqDe(d)):""}</section>`).join(""); }
+  const svg=svgFluxo(F,fxOpDe(d,ver)).replace(/width="\d+(\.\d+)?" height="\d+(\.\d+)?"/,'width="100%" class="fx-uma" preserveAspectRatio="xMinYMin meet"');
+  return `<section style="break-inside:avoid;page-break-inside:avoid">${fxCabecalhoHTML(d,ver)}${svg}${fxLegendaHTML(ver==="tobe"?{}:fxEstqDe(d))}</section>`; }
 function svgFluxo(F, op={}){
   const G=fxGeom(F), R=fxRotas(F,G), sel=op.sel||{};
   let s=`<svg xmlns="http://www.w3.org/2000/svg" ${op.id?`id="${op.id}"`:""} viewBox="0 0 ${G.W} ${G.H}" width="${G.W*(op.zoom||1)}" height="${G.H*(op.zoom||1)}" font-family="IBM Plex Sans, Arial, sans-serif">
