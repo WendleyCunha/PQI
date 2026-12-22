@@ -56,7 +56,7 @@ RAIA_PADRAO = "Executante"
 
 # mesmas medidas do mapa.html (SIMB / RAIA_W / RAIA_MIN) — o desenho abre igual a um feito à mão
 RAIA_W, RAIA_MIN, ESPACO = 150, 150, 56
-SIMB = {"inicio": (120, 46), "fim": (120, 46), "processo": (160, 66), "decisao": (150, 100)}
+SIMB = {"inicio": (120, 46), "fim": (120, 46), "processo": (160, 66), "decisao": (150, 100), "subprocesso": (160, 66)}
 
 ESTADO: dict = {"rodando": False, "ultima": "", "convertidos": 0, "ligados": 0, "erros": [], "fonte_ia": ""}
 _trava = threading.Lock()
@@ -228,7 +228,7 @@ Leia o texto e devolva SOMENTE um JSON neste formato:
    {"id": "P1", "texto": "verbo no infinitivo + objeto, até 60 caracteres",
     "detalhe": "como fazer, regras e cuidados deste passo (pode ser longo)",
     "quem": "SETOR que executa este passo (ex.: CX, Fiscal, Logística) — vira a raia do fluxograma",
-    "tipo": "atividade" ou "decisao",
+    "tipo": "atividade", "decisao" ou "predefinido" (predefinido = executar OUTRO processo já existente, sem repetir as etapas dele),
     "sim": "id do passo seguinte se a resposta for Sim, ou FIM (só em decisao)",
     "nao": "id do passo seguinte se a resposta for Não, ou FIM (só em decisao)",
     "estoque": "consome" | "libera" | "transfere" | "" ,
@@ -243,8 +243,21 @@ Leia o texto e devolva SOMENTE um JSON neste formato:
    "volume": "frequência e tempo, se o texto diz",
    "problemas": ["problemas que o texto cita"],
    "lacunas": ["perguntas que o texto NÃO responde e que o levantamento precisa responder"]}}
-Regras:
+Regras (padrão de fluxograma da empresa):
 - Os passos ficam na ordem em que acontecem; atividade segue para o passo seguinte da lista.
+- Toda atividade começa com VERBO NO INFINITIVO + objeto ("Receber solicitação", "Analisar documentação", "Autorizar troca",
+  "Comunicar cliente"); nunca substantivo ("Solicitação recebida", "Análise da documentação"). Texto curto, uma ação executável.
+- Uma atividade por passo: não junte duas ações independentes no mesmo passo. Não use nome de setor como atividade.
+- Não repita a mesma atividade em dois passos: quando caminhos diferentes voltam a uma atividade que já existe, aponte
+  "sim"/"nao" para o id dela.
+- Decisão só quando a resposta muda o caminho; as duas saídas levam a passos diferentes.
+- Quando o processo manda executar outro processo inteiro (ex.: "segue o processo de assistência técnica"), use tipo
+  "predefinido" com texto "Executar processo de <nome>" — não detalhe as etapas do outro processo.
+- Raia ("quem") é sempre quem executa (pessoa, cargo, área ou setor). Sistema ou ferramenta (Protheus, ERP, BI, portal,
+  WhatsApp, e-mail, planilha) NUNCA é raia: o passo fica na raia de quem usa o sistema e o sistema vai no "detalhe"/"registro".
+- Não invente atividades, responsáveis, aprovações ou decisões. Se o texto não diz quem faz ou para onde vai uma saída de
+  decisão, não presuma: use o setor dono / FIM e coloque a pergunta em "levantamento.lacunas".
+- Regras, explicações e observações não viram passo: vão para "detalhe" ou "regras", a menos que sejam uma ação de fato.
 - Decisão é uma pergunta de sim/não terminada em "?" e precisa de "sim" e "nao".
 - Não invente passos nem setores que o texto não diz. Não repita o mesmo texto em dois passos.
 - "quem" é sempre o SETOR (não a pessoa nem o cargo): use o nome exato de um dos setores da empresa listados quando couber;
@@ -320,7 +333,7 @@ def estrutura_da_ia(resposta: Optional[str], area_padrao: str = "") -> Optional[
         if not isinstance(p, dict) or not tx(p.get("texto")):
             continue
         passos.append({"id": tx(p.get("id")) or f"P{k + 1}", "texto": tx(p.get("texto")), "detalhe": tx(p.get("detalhe"))[:1500],
-                       "quem": tx(p.get("quem")), "tipo": "decisao" if norm(p.get("tipo")).startswith("decis") else "atividade",
+                       "quem": tx(p.get("quem")), "tipo": "decisao" if norm(p.get("tipo")).startswith("decis") else "predefinido" if norm(p.get("tipo")).startswith(("predef", "subproc", "pre-def", "pre def")) else "atividade",
                        "sim": tx(p.get("sim")), "nao": tx(p.get("nao")),
                        "estoque": efeito_estoque(p.get("estoque")), "registro": tx(p.get("registro"))[:200]})
     if len(passos) < 2:
@@ -510,7 +523,8 @@ def montar_fluxo(passos_it: List[dict], estrutura: dict) -> dict:
     inicio = add("inicio", "Início", raia_de(passos_it[0]["quem"] if passos_it else RAIA_PADRAO))
     no_de = {}
     for p_est, p_it in zip(est, passos_it):
-        no_de[p_est["id"]] = add("decisao" if p_est["tipo"] == "decisao" else "processo", p_it["rotulo"], raia_de(p_it["quem"]), p_it["id"])
+        tipo = "decisao" if p_est["tipo"] == "decisao" else "subprocesso" if p_est["tipo"] == "predefinido" else "processo"   # [v9.3] processo pré-definido
+        no_de[p_est["id"]] = add(tipo, p_it["rotulo"], raia_de(p_it["quem"]), p_it["id"])
     fim = add("fim", "Fim", nos[-1]["raia"])
     alvo = lambda a: fim if a == "FIM" else no_de.get(a)   # noqa: E731
 
