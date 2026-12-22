@@ -2027,6 +2027,7 @@ function fxValidar(F){
   const R=fxRotas(F,G), seg=[]; Object.entries(R).forEach(([id,pts])=>{ for(let i=0;i<pts.length-1;i++) seg.push({id,a:pts[i],b:pts[i+1]}); });
   const cruz=new Set();
   for(let i=0;i<seg.length;i++) for(let j=i+1;j<seg.length;j++){ const s1=seg[i], s2=seg[j]; if(s1.id===s2.id) continue;
+    const l1=ligs.find(l=>l.id===s1.id), l2=ligs.find(l=>l.id===s2.id); if(l1&&l2&&(l1.para===l2.para||l1.de===l2.de)) continue;   // linhas que se juntam no mesmo destino (ou saem do mesmo ponto) não "cruzam"
     const h=x=>x.a.y===x.b.y, H=h(s1)?s1:h(s2)?s2:null, V=H===s1?s2:s1; if(!H||h(V)||V.a.x!==V.b.x) continue;
     const x=V.a.x, y=H.a.y, dentro=(v,p,q)=>v>Math.min(p,q)+1&&v<Math.max(p,q)-1;
     if(dentro(x,H.a.x,H.b.x)&&dentro(y,V.a.y,V.b.y)) cruz.add([s1.id,s2.id].sort().join("|")); }
@@ -2038,6 +2039,7 @@ function fxValidar(F){
 // [v9.1] número do passo na etiqueta dourada: o número escrito no passo ("1. …", como no formulário) ou, se nenhum
 // passo tem número, a ordem das atividades
 function fxNumeros(lista){ const L=(lista||[]).filter(x=>x&&x.id), m={}, re=/^\s*(\d{1,3})\s*[.)\-–]\s/;
+  if(L.some(x=>tx(x.num))){ L.forEach(x=>{ if(tx(x.num)) m[x.id]=tx(x.num); }); return m; }   // [v9.4] nº do formulário (guardado pela montagem)
   if(L.some(x=>re.test(x.descricao||""))){ L.forEach(x=>{ const k=re.exec(x.descricao||""); if(k) m[x.id]=k[1]; }); return m; }
   let i=0; L.forEach(x=>{ if(!x.decisao&&!/\?\s*$/.test(tx(x.rotulo||x.descricao))) m[x.id]=String(++i); }); return m; }
 function fxOpDe(d,ver){ return {processo:d.nome||"",num:fxNumeros(ver==="tobe"?((d.tobe||{}).passos):d.passos_real),estq:ver==="tobe"?null:fxEstqDe(d)}; }

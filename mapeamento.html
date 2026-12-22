@@ -330,6 +330,27 @@ const lvl = (aba) => (S.base && S.base.niveis ? Number(S.base.niveis[aba]) || 0 
 const podeAtiv = (n) => lvl("atividades") >= n, podeProc = (n) => Math.max(lvl("processos"), lvl("areas")) >= n;
 const admin = () => !!(S.base && S.base.eu && S.base.eu.admin);
 
+// [v9.4] formulário de levantamento (.docx): baixar o do setor e carregar o preenchido
+async function baixarFormulario(dep, nome) {
+  try {
+    toast("Gerando o formulário…");
+    const r = await fetch(`/api/fluxo/formulario?dep=${encodeURIComponent(dep)}`, { credentials: "same-origin", cache: "no-store" });
+    if (!r.ok) { let m = "Erro " + r.status; try { m = (await r.json()).detail || m; } catch (_) {} throw new Error(m); }
+    const a = document.createElement("a"); a.href = URL.createObjectURL(await r.blob());
+    a.download = `Formulario de levantamento - ${String(nome || "setor").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9 _.-]/g, "")}.docx`;
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  } catch (e) { toast(e.message, 6000); }
+}
+function lerFormulario() {   // abre o seletor de arquivo e devolve {texto, nome, codigo, processo_id} (ou null)
+  return new Promise((ok, falha) => {
+    const i = document.createElement("input"); i.type = "file"; i.accept = ".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    i.onchange = () => { const f = i.files && i.files[0]; if (!f) return ok(null);
+      if (!/\.docx$/i.test(f.name)) return falha(new Error("Envie o formulário em .docx (Word)."));
+      if (f.size > 10 * 1024 * 1024) return falha(new Error("Arquivo grande demais (máx. 10 MB)."));
+      const rd = new FileReader(); rd.onload = async () => { try { ok(await comEspera("Lendo o formulário…", () => api("/api/fluxo/formulario/ler", "POST", { nome: f.name, base64: String(rd.result) }))); } catch (e) { falha(e); } };
+      rd.onerror = () => falha(new Error("Não consegui abrir o arquivo.")); rd.readAsDataURL(f); };
+    i.click(); });
+}
 async function api(url, metodo, corpo) {
   const op = { method: metodo || "GET", headers: { Accept: "application/json" }, cache: "no-store", credentials: "same-origin" };
   if (corpo !== undefined) { op.headers["Content-Type"] = "application/json"; op.body = JSON.stringify(corpo); }
@@ -543,7 +564,7 @@ async function vAtividades(palco) {
   const procDe = (id) => S.base.processos.find((p) => p.id === id);
   palco.innerHTML = `<div class="pg">
     <div class="tabs-area">${S.base.setores.map((s) => `<button type="button" data-a="${esc(s.id)}" class="${s.id === st.id ? "on" : ""}">${esc(s.nome)}<span class="n">${(S.base.atividades[s.id] || []).length}</span></button>`).join("")}
-      <span class="dir">${podeAtiv(2) ? '<button type="button" class="pri" id="aNova">＋ Nova atividade</button>' : ""}</span></div>
+      <span class="dir"><button type="button" id="aForm" title="Formulário de levantamento (Word) do setor ${esc(st.nome)}: o setor preenche e você carrega no processo">⬇ Formulário (.docx)</button>${podeAtiv(2) ? '<button type="button" class="pri" id="aNova">＋ Nova atividade</button>' : ""}</span></div>
     <div class="filtros"><input type="search" id="aBusca" placeholder="Buscar atividade, subsetor ou pessoa…" value="${esc(f.busca)}">
       <select id="aSo"><option value="">Todas</option><option value="sem_pessoa"${f.so === "sem_pessoa" ? " selected" : ""}>Sem pessoa ligada</option><option value="sem_proc"${f.so === "sem_proc" ? " selected" : ""}>Ainda sem processo</option><option value="com_proc"${f.so === "com_proc" ? " selected" : ""}>Com processo</option></select>
       <span class="dica">${lista.length} de ${(S.base.atividades[st.id] || []).length}</span></div>
@@ -558,6 +579,7 @@ async function vAtividades(palco) {
   const bb = $("#aBusca", palco); bb.oninput = () => { f.busca = bb.value; clearTimeout(S._ta); S._ta = setTimeout(() => { render().then(() => { const x = $("#aBusca"); if (x) { x.focus(); x.setSelectionRange(x.value.length, x.value.length); } }); }, 250); };
   $("#aSo", palco).onchange = (e) => { f.so = e.target.value; render(); };
   const n = $("#aNova", palco); if (n) n.onclick = () => editarAtividade(st, null);
+  $("#aForm", palco).onclick = () => baixarFormulario(st.id, st.nome);
   $$("[data-ed]", palco).forEach((b) => (b.onclick = () => editarAtividade(st, lista[+b.dataset.ed])));
   $$("[data-del]", palco).forEach((b) => (b.onclick = async () => { const a = lista[+b.dataset.del];
     if (!(await confirma("Excluir atividade", `Excluir “<b>${esc(a.atividade)}</b>” de ${esc(st.nome)}?${a.processo_id ? " O processo dela continua em Processos (exclua lá se também não existir mais)." : ""}`, "Excluir", "bad"))) return;
@@ -614,7 +636,7 @@ async function vProcessos(palco) {
   const L = S.base.processos.filter((p) => (!f.busca || nrm(`${p.codigo} ${p.nome} ${p.atividade} ${p.dono} ${respDe(p)} ${p.area}`).includes(nrm(f.busca))) && (!stF || doSetor(p, stF)));
   palco.innerHTML = `<div class="pg">
     <div class="tabs-area"><button type="button" data-pa="" class="${!f.area ? "on" : ""}">Todos<span class="n">${S.base.processos.length}</span></button>${S.base.setores.map((s) => `<button type="button" data-pa="${esc(s.id)}" class="${f.area === s.id ? "on" : ""}">${esc(s.nome)}<span class="n">${S.base.processos.filter((p) => doSetor(p, s)).length}</span></button>`).join("")}
-      <span class="dir"><input type="search" class="busca-disc" id="prBusca" placeholder="🔍 Buscar…" value="${esc(f.busca)}">${podeProc(2) ? '<button type="button" class="pri" id="prNovo">＋ Novo processo</button>' : ""}</span></div>
+      <span class="dir"><input type="search" class="busca-disc" id="prBusca" placeholder="🔍 Buscar…" value="${esc(f.busca)}">${stF ? `<button type="button" id="prForm" title="Formulário de levantamento (Word) do setor ${esc(stF.nome)}">⬇ Formulário (.docx)</button>` : ""}${podeProc(2) ? '<button type="button" class="pri" id="prNovo">＋ Novo processo</button>' : ""}</span></div>
     <div class="card tbl-wrap"><table class="t"><thead><tr><th>Código</th><th>Processo</th><th>Setor dono</th><th>Responsável</th><th>Passos</th><th>Fluxograma</th><th>IT</th><th>Situação</th></tr></thead><tbody>
     ${L.map((p) => `<tr class="clic" data-proc="${esc(p.id)}"><td class="mono">${esc(p.codigo)}</td><td><b>${esc(p.nome)}</b>${nrm(p.atividade) !== nrm(p.nome) ? `<div class="dica">atividade: ${esc(p.atividade)}</div>` : ""}</td>
       <td>${esc(p.area) || '<span class="dica">—</span>'}</td><td title="${esc(respDe(p))}">${donoCurto(respDe(p))}</td><td>${p.passos || '<span class="dica">0</span>'}</td>
@@ -626,6 +648,7 @@ async function vProcessos(palco) {
   const b = $("#prBusca", palco); b.oninput = () => { f.busca = b.value; clearTimeout(S._tp); S._tp = setTimeout(() => render().then(() => { const x = $("#prBusca"); if (x) { x.focus(); x.setSelectionRange(x.value.length, x.value.length); } }), 250); };
   $$("[data-pa]", palco).forEach((b) => (b.onclick = () => { f.area = b.dataset.pa; render(); }));
   const n = $("#prNovo", palco); if (n) n.onclick = () => novoProcesso({ dep: f.area });
+  const pf = $("#prForm", palco); if (pf) pf.onclick = () => baixarFormulario(stF.id, stF.nome);
   $$("[data-proc]", palco).forEach((t) => (t.onclick = () => ir("processo", t.dataset.proc)));
 }
 const MODELO_TEXTO = "Escreva como o processo é feito HOJE, do começo ao fim — do jeito que explicaria para alguém novo.\nRoteiro: 1) O que faz começar e quem pede  2) Os passos (um por linha, quem faz entre parênteses, a tela usada)  3) Em que passo o saldo é CONSUMIDO, LIBERADO ou passa de um cliente para outro  4) Exceções: o que acontece quando dá errado  5) Quantas vezes acontece e quanto tempo leva  6) Quem não fica sabendo (cliente, Compras, doador).\nEx.:\n1. Atender a SSAC de retorno na tela Call Center (CX)\n2. Inserir os itens e gerar o novo pedido — consome saldo (CX)\n3. Tem saldo? Sim → passo 4 / Não → passo 5\nNo fim, as regras: prazos, o que nunca fazer.";
@@ -660,6 +683,7 @@ function novoProcesso(pre) {
     <label class="f">Atividade da área <span class="dica">(é a mesma coisa que o processo; mude só se o nome da atividade for outro)</span><input id="npAt" list="npAtL" value="${esc(pre.atividade || "")}" placeholder="igual ao nome do processo"><datalist id="npAtL"></datalist></label>
     <label class="f">Responsável (dono do processo)${htmlPick("npPk", (pre.dono || "").split(/\s*,\s*/).filter(Boolean), st0)}</label>
     <label class="f">Como é feito hoje <span class="dica">(pode colar um texto longo — quanto mais completo, melhor o fluxograma)</span><textarea id="npTx" class="texto" style="min-height:260px" placeholder="${esc(MODELO_TEXTO)}"></textarea></label>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:-4px"><button type="button" id="npDocx" title="Carrega o formulário de levantamento preenchido (Word)">📎 Carregar formulário (.docx)</button><button type="button" id="npForm">⬇ Formulário em branco do setor</button></div>
     <div class="erro" id="dlgErro"></div>`,
     [{ r: "Cancelar" }, { r: "Criar e montar com IA", c: "pri", f: async () => {
       const nome = $("#npNome").value.trim(); if (!nome) throw new Error("Dê um nome ao processo.");
@@ -669,6 +693,16 @@ function novoProcesso(pre) {
   const subs = () => { const st = S.base.setores.find((s) => s.id === $("#npDep").value) || { subsetores: [] }; $("#npSub").innerHTML = `<option value="">— a área inteira —</option>` + st.subsetores.map((x) => `<option${pre.subsetor === x ? " selected" : ""}>${esc(x)}</option>`).join("");
     $("#npAtL").innerHTML = (S.base.atividades[st.id] || []).filter((a) => !a.processo_id).map((a) => `<option value="${esc(a.atividade)}">`).join(""); };
   $("#npDep").onchange = subs; subs(); ligarPick("npPk");
+  $("#npForm").onclick = () => { const st = S.base.setores.find((x) => x.id === $("#npDep").value); if (st) baixarFormulario(st.id, st.nome); };
+  $("#npDocx").onclick = async () => {
+    try { const r = await lerFormulario(); if (!r) return;
+      if (r.processo_id) { const ja = S.base.processos.find((x) => x.id === r.processo_id);
+        const er = $("#dlgErro"); er.innerHTML = `Este formulário é do <b>${esc(r.codigo)}${ja ? " · " + esc(ja.nome) : ""}</b>, que já existe. Para não duplicar, carregue-o no próprio processo (Como é hoje › Escrever o processo). <button type="button" class="sm" id="npIr">Abrir o ${esc(r.codigo)}</button>`;
+        $("#npIr").onclick = () => { DLG.close(); ir("processo", r.processo_id, "hoje"); };
+        return; }
+      $("#npTx").value = r.texto; if (r.nome && !$("#npNome").value.trim()) $("#npNome").value = r.nome.charAt(0) + r.nome.slice(1).toLowerCase();
+      toast("Formulário carregado — confira e clique em “Criar e montar com IA”", 6000);
+    } catch (e) { toast(e.message, 6000); } };
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -744,7 +778,9 @@ function abaHoje(corpo, P) {
     ${ed ? `<details class="card" style="margin-top:16px"${L.length ? "" : " open"}><summary>🤖 Escrever o processo inteiro e montar com IA ${ii("A IA lê o texto e monta o passo a passo, a IT (nova revisão) e o fluxograma. <b>O que foi desenhado à mão é substituído.</b> O texto já vem com os passos de hoje.")}</summary><div class="cp">
         <textarea class="texto" id="hTx" placeholder="${esc(MODELO_TEXTO)}">${esc(P.texto)}</textarea>
         <label class="f">O que mudou? <span class="dica">(vai para o histórico)</span><input id="hMot" maxlength="200" placeholder="Ex.: incluí a conferência do Fiscal"></label>
-        <div style="margin-top:12px"><button type="button" class="pri" id="hSalvar">${L.length ? "Refazer com IA" : "Montar com IA"}</button></div></div></details>` : ""}
+        <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="pri" id="hSalvar">${L.length ? "Refazer com IA" : "Montar com IA"}</button>
+          <button type="button" id="hDocx" title="Carrega o formulário de levantamento preenchido (Word) no texto acima">📎 Carregar formulário (.docx)</button>
+          ${P.dep ? `<button type="button" id="hForm" title="Formulário em branco do setor">⬇ Formulário em branco</button>` : ""}</div></div></details>` : ""}
   </div>`;
   // salva sozinho: cada campo do passo, ~0,7 s depois de parar de digitar
   const st = $("#hSt", corpo), timers = {};
@@ -759,6 +795,13 @@ function abaHoje(corpo, P) {
     c.addEventListener("input", () => { clearTimeout(timers[chave]); st.textContent = "…"; timers[chave] = setTimeout(() => gravar(pid, k, c.value, c), 700); });
     c.addEventListener("blur", () => { if (timers[chave]) { clearTimeout(timers[chave]); timers[chave] = null; gravar(pid, k, c.value, c); } });
   });
+  const hd = $("#hDocx", corpo); if (hd) hd.onclick = async () => {
+    try { const r = await lerFormulario(); if (!r) return;
+      if (r.codigo && r.processo_id && r.processo_id !== P.id && !(await confirma("Formulário de outro processo", `O formulário diz <b>${esc(r.codigo)}</b>, mas este é o <b>${esc(P.codigo)}</b>. Carregar mesmo assim?`, "Carregar"))) return;
+      $("#hTx", corpo).value = r.texto; const mt = $("#hMot", corpo); if (mt && !mt.value) mt.value = "Formulário de levantamento" + (r.nome ? ` — ${r.nome}` : "");
+      toast(`Formulário carregado — confira o texto e clique em “${L.length ? "Refazer com IA" : "Montar com IA"}”`, 6000);
+    } catch (e) { toast(e.message, 6000); } };
+  const hf = $("#hForm", corpo); if (hf) hf.onclick = () => { const st = S.base.setores.find((x) => x.id === P.dep); baixarFormulario(P.dep, st ? st.nome : P.area); };
   const b = $("#hSalvar", corpo); if (b) b.onclick = async () => {
     const texto = $("#hTx", corpo).value;
     if (L.length && !(await confirma("Refazer com IA", "O passo a passo, a IT e o fluxograma deste processo serão refeitos a partir do texto. O que foi feito à mão é substituído. Continuar?", "Refazer"))) return;

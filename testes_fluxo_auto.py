@@ -142,6 +142,47 @@ def teste_ia():
     F.chamar_ia = orig; os.environ.pop("GEMINI_API_KEY", None)
 
 
+def teste_v94_caminhos():
+    print("[v9.4] montagem: caminho principal reto, galhos abaixo, próximo da atividade, conectores e nº do formulário")
+    E = {"titulo": "Eliminação", "area": "CX", "regras": "", "passos": [
+        {"id": "P1", "texto": "Solicitar a eliminação", "quem": "Loja", "tipo": "atividade", "num": "1"},
+        {"id": "P2", "texto": "Conferir a solicitação", "quem": "CX", "tipo": "atividade", "num": "2"},
+        {"id": "D1", "texto": "Pedido confere?", "quem": "CX", "tipo": "decisao", "sim": "D2", "nao": "P7"},
+        {"id": "D2", "texto": "Pedido faturado?", "quem": "CX", "tipo": "decisao", "sim": "X1", "nao": "P3"},
+        {"id": "X1", "texto": "Aguardar o retorno ao CD", "quem": "CX", "tipo": "atividade", "proximo": "P3", "num": "3"},
+        {"id": "P3", "texto": "Estornar o pedido", "quem": "CX", "tipo": "atividade", "num": "3"},
+        {"id": "D3", "texto": "Retirada na loja?", "quem": "CX", "tipo": "decisao", "sim": "P4", "nao": "P7"},
+        {"id": "P4", "texto": "Gerar a NCC", "quem": "CX", "tipo": "atividade", "proximo": "P7", "num": "4"},
+        {"id": "D4", "texto": "Cliente desistiu?", "quem": "CX", "tipo": "decisao", "sim": "P6", "nao": "P7"},
+        {"id": "P6", "texto": "Notificar o cliente", "quem": "CX", "tipo": "atividade", "proximo": "P7", "num": "6"},
+        {"id": "P7", "texto": "Responder ao emissor", "quem": "CX", "tipo": "atividade", "num": "7"},
+        {"id": "D5", "texto": "Eliminou o PV errado?", "quem": "CX", "tipo": "decisao", "sim": "X2", "nao": "FIM"},
+        {"id": "X2", "texto": "Restaurar o pedido", "quem": "TI", "tipo": "atividade", "proximo": "P3"}]}
+    for x in E["passos"]:
+        x.setdefault("detalhe", "")
+    e = F.normalizar(E, "CX")
+    ok(e["passos"][7]["proximo"] == "P7" and e["passos"][4]["proximo"] == "P3", "atividade guarda para onde vai")
+    d = F.montar_dados(e, "PROC-050")
+    fl = d["fluxo"]["asis"]
+    pas = {x["id"]: x for x in d["passos_real"]}
+    no_p = {n["passo"]: n for n in fl["nos"] if n.get("passo")}
+    rot = {x["rotulo"]: no_p[x["id"]] for x in d["passos_real"]}
+    ok(all(x["num"] == y for x, y in zip(d["passos_real"], ["1", "2", "", "", "3", "3", "", "4", "", "6", "7", "", ""])), "nº do formulário guardado no passo")
+    ok(rot["Aguardar o retorno ao CD"]["ry"] > rot["Estornar o pedido"]["ry"], "a exceção fica abaixo do caminho principal")
+    ok(rot["Pedido faturado?"]["ry"] == rot["Estornar o pedido"]["ry"] - 17, "o caminho principal corre reto (decisão alinhada aos passos)")
+    ida = {(l["de"], l["para"]) for l in fl["ligacoes"]}
+    ok((rot["Gerar a NCC"]["id"], rot["Responder ao emissor"]["id"]) in ida, "o galho volta para onde a atividade diz (não para o próximo da lista)")
+    ok((rot["Gerar a NCC"]["id"], rot["Cliente desistiu?"]["id"]) not in ida, "o galho não cai na decisão seguinte por engano")
+    cons = [n for n in fl["nos"] if n["tipo"] == "conector"]
+    ok(cons and len(cons) % 2 == 0 and all(sum(1 for m in cons if m["texto"] == c["texto"]) == 2 for c in cons), "linha que volta vira par de conectores com o mesmo número")
+    restaurar = rot["Restaurar o pedido"]["id"]
+    c1 = next(l["para"] for l in fl["ligacoes"] if l["de"] == restaurar)
+    num = next(n["texto"] for n in cons if n["id"] == c1)
+    c2 = next(n["id"] for n in cons if n["texto"] == num and n["id"] != c1)
+    ok(next(l["para"] for l in fl["ligacoes"] if l["de"] == c2) == rot["Estornar o pedido"]["id"], "a restauração do TI volta para o estorno (conector)")
+    ok(fl["nos"][0]["tipo"] == "inicio" and fl["nos"][-1]["tipo"] == "fim", "início primeiro, fim por último")
+
+
 def teste_montagem():
     print("Processo + fluxograma")
     e = F.interpretar(KB, area_padrao="CX")
@@ -160,9 +201,18 @@ def teste_montagem():
     dec = next(n for n in fl["nos"] if n["tipo"] == "decisao")
     saidas = {l["rotulo"]: l["para"] for l in fl["ligacoes"] if l["de"] == dec["id"]}
     alvo = {n["id"]: n["texto"] for n in fl["nos"]}
+    # [v9.4] linha que volta para trás vira par de conectores: segue o par até o destino
+    tipo = {n["id"]: n["tipo"] for n in fl["nos"]}
+    def destino(i):
+        if tipo.get(i) != "conector":
+            return i
+        par = next(n["id"] for n in fl["nos"] if n["tipo"] == "conector" and n["texto"] == alvo[i] and n["id"] != i)
+        return next(l["para"] for l in fl["ligacoes"] if l["de"] == par)
+    saidas = {k: destino(v) for k, v in saidas.items()}
     ok(set(saidas) == {"Sim", "Não"}, "losango com saídas Sim e Não")
     ok(alvo.get(saidas.get("Sim")) == "Emitir a NF-e de entrada de devolução" and alvo.get(saidas.get("Não")) == "Atualizar o ERP com a nota que já existe",
        "Sim → etapa 6 · Não → volta à etapa 4")
+    ok(any(n["tipo"] == "conector" for n in fl["nos"]), "a volta à etapa 4 é feita por um par de conectores")
     esp = d["amarracao"]["asis"]["espelho"]
     ok(d["amarracao"]["asis"]["ativo"] and len(esp["ordem"]) == len(d["passos_real"]), "espelho da amarração pronto (abre amarrado)")
     ok(all(n["texto"] == esp["nos"][n["id"]]["texto"] for n in fl["nos"] if n.get("passo")), "texto do símbolo = nome no fluxograma")
@@ -309,6 +359,6 @@ def teste_v89_estoque():
 
 
 if __name__ == "__main__":
-    teste_regras(); teste_ia(); teste_montagem(); teste_automatico(); teste_v77(); teste_v89_estoque()
+    teste_regras(); teste_ia(); teste_montagem(); teste_automatico(); teste_v77(); teste_v89_estoque(); teste_v94_caminhos()
     print("\n" + ("TUDO OK ✅" if not FALHAS else f"{len(FALHAS)} FALHA(S) ❌"))
     sys.exit(1 if FALHAS else 0)
