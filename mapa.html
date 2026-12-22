@@ -270,6 +270,12 @@ table.matriz td.zero{color:var(--rule)}
 
 /* [v3.5] fluxograma em raias */
 .fx-barra{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 10px}
+.fx-valid{border:1px solid var(--line,#D9DEE7);border-radius:10px;background:#fff;padding:10px 14px;margin:0 0 10px;font-size:12.5px}
+.fx-valid h4{margin:0 0 6px;font-size:13px;display:flex;gap:8px;align-items:center} .fx-valid h4 span{flex:1}
+.fx-valid .vg{margin:6px 0 2px;font-weight:700} .fx-valid ul{margin:0;padding-left:18px} .fx-valid li{margin:2px 0}
+.fx-valid li.clic{cursor:pointer} .fx-valid li.clic:hover{text-decoration:underline} .fx-valid .v-erro{color:#B3261E} .fx-valid .v-aviso{color:#B45309} .fx-valid .v-ok{color:#1E8449}
+#fxValidB.ativo,#fxPadraoB.ativo{background:var(--steel-soft,#E3EAF5);border-color:#2B63B0}
+.fx-pt-l{display:flex;align-items:center;gap:6px} .fx-pt-l .fx-pt{flex:1} .fx-pt-l button{font-size:10.5px;padding:2px 6px}
 .fx-seg{display:inline-flex;border:1px solid var(--rule);border-radius:6px;overflow:hidden}
 .fx-seg button{border:0;border-radius:0;padding:7px 11px}
 .fx-seg button+button,.fx-seg span{border-left:1px solid var(--rule)}
@@ -1759,7 +1765,7 @@ const SIMB={
   decisao:{nome:"Decisão",w:150,h:100,fill:"#FBF3DC",stroke:"#8A6D12"},
   entrada:{nome:"Entrada / saída (dados)",w:160,h:62,fill:"#E1EBF8",stroke:"#2B63B0"},
   documento:{nome:"Documento",w:150,h:70,fill:"#FFFFFF",stroke:"#4A5568"},
-  subprocesso:{nome:"Subprocesso",w:160,h:66,fill:"#FFFFFF",stroke:"#2B2B2B"},
+  subprocesso:{nome:"Processo pré-definido (outro processo)",w:160,h:66,fill:"#FFFFFF",stroke:"#2B2B2B"},
   espera:{nome:"Espera / atraso",w:130,h:60,fill:"#EEE7F8",stroke:"#6B46A8"},
   sistema:{nome:"Sistema / banco de dados",w:130,h:76,fill:"#EEF0F3",stroke:"#4A5568"},
   manual:{nome:"Operação manual",w:150,h:60,fill:"#FFFFFF",stroke:"#4A5568"},
@@ -1889,6 +1895,9 @@ function fxRotas(F,G){
     out[l.id]=simplificarPontos([pa,...meio,q]); });
   return out;
 }
+// [v9.3] padrão da empresa: só 5 elementos (terminal de início/fim, processo, decisão, processo pré-definido e conector)
+const SIMB_PADRAO=["inicio","fim","processo","decisao","subprocesso","conector"];
+const fxPadrao=()=>{ try{ return localStorage.getItem("pqi_fx_padrao")!=="0"; }catch(_){ return true; } };
 const fxGradeLigada=()=>{ try{ return localStorage.getItem("pqi_fx_grade")!=="0"; }catch(_){ return true; } };
 const fxSolta=(l,G)=>!!(l&&l.solta&&!(G?G.nos[l.para]:false));
 // [v5.13] símbolo nunca fica em cima de outro: empurra para o lado livre mais próximo (na mesma raia)
@@ -1967,6 +1976,65 @@ function fxGuias(svg,linhas,G){
 const FX_ESTQ={consome:{s:"▼",cor:"#C0392B",nome:"Consome saldo"},libera:{s:"▲",cor:"#1E8449",nome:"Libera saldo"},transfere:{s:"⇄",cor:"#B9770E",nome:"Passa a peça de um pedido para outro"}};
 const fxEstqDe=d=>{ const m={}; ((d&&d.passos_real)||[]).forEach(x=>{ if(x&&x.id&&FX_ESTQ[x.estoque]) m[x.id]=x.estoque; }); return m; };
 const fxLegendaEstq=m=>{ const usa=[...new Set(Object.values(m||{}))]; return usa.length?`<p style="font-size:11px">${usa.map(k=>`<span style="display:inline-block;width:14px;height:14px;border-radius:50%;background:${FX_ESTQ[k].cor};color:#fff;text-align:center;font-size:9px;line-height:14px;margin-right:4px">${FX_ESTQ[k].s}</span>${FX_ESTQ[k].nome}`).join(" &nbsp; ")}</p>`:""; };
+// [v9.3] VALIDAÇÃO pelo padrão de fluxograma (checklist): devolve [{g:grupo, n:"erro"|"aviso", m:mensagem, no?, lig?}]
+const FX_NAO_FLUXO=new Set(["nota","texto"]);
+function fxValidar(F){
+  const out=[], add=(g,n,m,ref={})=>out.push({g,n,m,...ref}), G=fxGeom(F);
+  const nos=F.nos.filter(n=>!FX_NAO_FLUXO.has(n.tipo)), nm=n=>`“${tx(n.texto).replace(/\s+/g," ")||SIMB[n.tipo].nome}”`;
+  const ligs=F.ligacoes, ent=id=>ligs.filter(l=>l.para===id&&G.nos[l.de]), sai=id=>ligs.filter(l=>l.de===id);
+  // Estrutura
+  const ini=nos.filter(n=>n.tipo==="inicio"), fim=nos.filter(n=>n.tipo==="fim");
+  if(!ini.length) add("Estrutura","erro","Falta o terminal de início.");
+  if(ini.length>1) add("Estrutura","aviso",`Há ${ini.length} terminais de início — o fluxo deve começar num ponto só.`,{no:ini[1].id});
+  if(!fim.length) add("Estrutura","erro","Falta o terminal de encerramento (Fim).");
+  F.raias.forEach(r=>{ if(!nos.some(n=>n.raia===r.id)) add("Estrutura","aviso",`A raia “${r.nome}” não tem nenhum símbolo — não criar raias sem necessidade.`);
+    if(/\b(sistema|protheus|proteus|erp|bi|portal|whats ?app|e-?mail|planilha)\b/i.test(r.nome)) add("Estrutura","aviso",`A raia “${r.nome}” parece um sistema ou ferramenta. Raia é quem executa (pessoa, cargo, área ou setor); o sistema vai no detalhe do passo.`); });
+  nos.forEach(n=>{ if(!F.raias.some(r=>r.id===n.raia)) add("Estrutura","erro",`${nm(n)} está fora de uma raia.`,{no:n.id}); });
+  // Nomenclatura
+  const ativ=nos.filter(n=>!["inicio","fim","decisao","conector","juncao","ou","foradapag"].includes(n.tipo));
+  ativ.forEach(n=>{ const t=tx(n.texto);
+    if(!t){ add("Nomenclatura","erro",`Há um símbolo “${SIMB[n.tipo].nome}” sem texto.`,{no:n.id}); return; }
+    const p1=(t.match(/^[\p{L}]+/u)||[""])[0].toLowerCase();
+    if(!/(ar|er|ir|or|ôr)$/.test(p1)) add("Nomenclatura","aviso",`${nm(n)} não começa com verbo no infinitivo (ex.: “Analisar…”, “Comunicar…”).`,{no:n.id});
+    if(/\?\s*$/.test(t)) add("Nomenclatura","aviso",`${nm(n)} é uma pergunta — se é uma escolha, use o símbolo de decisão.`,{no:n.id});
+    if(n.tipo==="subprocesso"&&!n.proc&&!/PROC-\d+/i.test(t)) add("Nomenclatura","aviso",`${nm(n)} é processo pré-definido: diga qual processo (escolha o processo ao lado).`,{no:n.id}); });
+  const vistos={}; ativ.concat(nos.filter(n=>n.tipo==="decisao")).forEach(n=>{ const k=nrm(tx(n.texto)); if(!k) return; if(vistos[k]) add("Nomenclatura","aviso",`${nm(n)} aparece mais de uma vez. Para voltar a uma atividade que já existe, use conectores.`,{no:n.id}); vistos[k]=1; });
+  // Conexões
+  ligs.forEach(l=>{ if(!G.nos[l.de]) return; if(!G.nos[l.para]) add("Conexões","erro",`Há uma linha saindo de ${nm(G.nos[l.de].n)} sem destino.`,{lig:l.id}); });
+  nos.forEach(n=>{ if(n.tipo==="conector") return;
+    if(n.tipo!=="inicio"&&!ent(n.id).length) add("Conexões","erro",`${nm(n)} não recebe nenhuma linha.`,{no:n.id});
+    if(n.tipo!=="fim"&&!sai(n.id).filter(l=>G.nos[l.para]).length) add("Conexões","erro",`${nm(n)} não tem saída.`,{no:n.id}); });
+  const cons=nos.filter(n=>n.tipo==="conector"), porNum={};
+  cons.forEach(n=>{ const k=tx(n.texto); if(!k){ add("Conexões","erro","Há um conector sem número.",{no:n.id}); return; } (porNum[k]=porNum[k]||[]).push(n); });
+  Object.entries(porNum).forEach(([k,L])=>{ const chega=L.filter(n=>ent(n.id).length), parte=L.filter(n=>sai(n.id).length);
+    if(L.length<2) add("Conexões","erro",`O conector ${k} não tem par (falta o outro conector ${k}).`,{no:L[0].id});
+    else if(!chega.length||!parte.length) add("Conexões","erro",`O par de conectores ${k} não continua: um deve receber a linha e o outro deve seguir.`,{no:L[0].id}); });
+  // Decisões
+  nos.filter(n=>n.tipo==="decisao").forEach(n=>{ const S=sai(n.id).filter(l=>G.nos[l.para]), rot=S.map(l=>nrm(tx(l.rotulo)));
+    if(!/\?\s*$/.test(tx(n.texto))) add("Decisões","aviso",`A decisão ${nm(n)} deve ser uma pergunta (terminar com “?”).`,{no:n.id});
+    if(S.length<2) add("Decisões","erro",`A decisão ${nm(n)} tem ${S.length} saída(s) — precisa de pelo menos duas (ex.: Sim e Não).`,{no:n.id});
+    S.filter(l=>!tx(l.rotulo)).forEach(l=>add("Decisões","erro",`Uma saída da decisão ${nm(n)} está sem identificação (Sim / Não).`,{lig:l.id}));
+    if(rot.filter(Boolean).length!==new Set(rot.filter(Boolean)).size) add("Decisões","aviso",`A decisão ${nm(n)} tem duas saídas com o mesmo texto.`,{no:n.id});
+    if(S.length>=2&&new Set(S.map(l=>l.para)).size===1) add("Decisões","aviso",`As saídas da decisão ${nm(n)} vão para o mesmo lugar — a decisão não altera o caminho.`,{no:n.id}); });
+  // Caminhos: do início se chega a tudo, e de tudo se chega ao fim (conectores com o mesmo número continuam um no outro)
+  const prox=id=>{ const n=F.nos.find(x=>x.id===id), r=sai(id).filter(l=>G.nos[l.para]).map(l=>l.para);
+    if(n&&n.tipo==="conector"&&tx(n.texto)) (porNum[tx(n.texto)]||[]).forEach(m=>{ if(m.id!==id) r.push(m.id); }); return r; };
+  const alcance=(orig,viz)=>{ const v=new Set(orig), fila=[...orig]; while(fila.length){ const a=fila.shift(); viz(a).forEach(b=>{ if(!v.has(b)){ v.add(b); fila.push(b); } }); } return v; };
+  if(ini.length){ const ok=alcance(ini.map(n=>n.id),prox); nos.forEach(n=>{ if(!ok.has(n.id)&&n.tipo!=="conector") add("Caminhos","aviso",`Não se chega a ${nm(n)} a partir do início.`,{no:n.id}); }); }
+  if(fim.length){ const ant=id=>{ const r=ent(id).map(l=>l.de), n=F.nos.find(x=>x.id===id); if(n&&n.tipo==="conector"&&tx(n.texto)) (porNum[tx(n.texto)]||[]).forEach(m=>{ if(m.id!==id) r.push(m.id); }); return r; };
+    const ok=alcance(fim.map(n=>n.id),ant); nos.forEach(n=>{ if(!ok.has(n.id)&&n.tipo!=="conector") add("Caminhos","erro",`O caminho que passa por ${nm(n)} não chega a um encerramento.`,{no:n.id}); }); }
+  // Visual: linhas que se cruzam (aviso — se não der para reorganizar, use um par de conectores)
+  const R=fxRotas(F,G), seg=[]; Object.entries(R).forEach(([id,pts])=>{ for(let i=0;i<pts.length-1;i++) seg.push({id,a:pts[i],b:pts[i+1]}); });
+  const cruz=new Set();
+  for(let i=0;i<seg.length;i++) for(let j=i+1;j<seg.length;j++){ const s1=seg[i], s2=seg[j]; if(s1.id===s2.id) continue;
+    const h=x=>x.a.y===x.b.y, H=h(s1)?s1:h(s2)?s2:null, V=H===s1?s2:s1; if(!H||h(V)||V.a.x!==V.b.x) continue;
+    const x=V.a.x, y=H.a.y, dentro=(v,p,q)=>v>Math.min(p,q)+1&&v<Math.max(p,q)-1;
+    if(dentro(x,H.a.x,H.b.x)&&dentro(y,V.a.y,V.b.y)) cruz.add([s1.id,s2.id].sort().join("|")); }
+  const nomeL=id=>{ const l=ligs.find(x=>x.id===id); return l&&G.nos[l.de]&&G.nos[l.para]?`${nm(G.nos[l.de].n)} → ${nm(G.nos[l.para].n)}`:"linha"; };
+  [...cruz].slice(0,12).forEach(k=>{ const [a,b]=k.split("|"); add("Visual","aviso",`As linhas ${nomeL(a)} e ${nomeL(b)} se cruzam.`,{lig:a}); });
+  if(cruz.size>12) add("Visual","aviso",`…e mais ${cruz.size-12} cruzamento(s).`);
+  return out;
+}
 // [v9.1] número do passo na etiqueta dourada: o número escrito no passo ("1. …", como no formulário) ou, se nenhum
 // passo tem número, a ordem das atividades
 function fxNumeros(lista){ const L=(lista||[]).filter(x=>x&&x.id), m={}, re=/^\s*(\d{1,3})\s*[.)\-–]\s/;
@@ -2120,12 +2188,14 @@ function abaFluxo(c,p,d,sv){
       <button type="button" id="fxAjustar">Ajustar à tela</button>
       <button type="button" id="fxMiniB" title="Mostrar ou esconder o minimapa (visão do fluxo inteiro)">🗺 Minimapa</button>
       <button type="button" id="fxGradeB" title="Mostrar ou esconder a grade (quadradinhos) para esquadrar o fluxo">▦ Grade</button>
+      <button type="button" id="fxValidB" title="Confere o fluxograma pelas regras do padrão: início e fim, verbos, decisões, conectores, linhas e caminhos">✔ Validar fluxograma</button>
       ${EMBF?`<span class="pqi-i" tabindex="0" role="button" aria-label="Ajuda" data-i="${esc(ajudaFx)}">i</span>`:""}
       <span style="flex:1"></span>
       ${EMBF?"":`<button type="button" id="fxSvgB">⬇️ SVG</button><button type="button" id="fxPngB">⬇️ PNG</button><button type="button" id="fxPdf">${ICO.imprimir} PDF</button>`}
     </div>
+    <div class="fx-valid" id="fxValid" hidden></div>
     <div class="fx-grid">
-      <div class="fx-paleta"><div class="fx-pt">Símbolos</div><div class="fx-simbs">${Object.entries(SIMB).map(([k,S])=>`${k==="preparacao"?'<div class="fx-simb-sec">Mais símbolos</div>':""}<button type="button" class="fx-simb" data-simb="${k}" title="${esc(S.nome)} — clique para adicionar ou arraste para o desenho" aria-label="${esc(S.nome)}">
+      <div class="fx-paleta"><div class="fx-pt-l"><div class="fx-pt">${fxPadrao()?"Símbolos do padrão":"Símbolos"}</div><button type="button" id="fxPadraoB" class="peq${fxPadrao()?" ativo":""}" title="Padrão da empresa: só terminal, processo, decisão, processo pré-definido e conector">${fxPadrao()?"Ver todos":"Só o padrão"}</button></div><div class="fx-simbs">${Object.entries(SIMB).filter(([k])=>!fxPadrao()||SIMB_PADRAO.includes(k)).map(([k,S])=>`${k==="preparacao"&&!fxPadrao()?'<div class="fx-simb-sec">Mais símbolos</div>':""}<button type="button" class="fx-simb" data-simb="${k}" title="${esc(S.nome)} — clique para adicionar ou arraste para o desenho" aria-label="${esc(S.nome)}">
         ${(()=>{ const ih=Math.max(S.h,Math.round(S.w*.66)); return `<svg viewBox="-6 -6 ${S.w+12} ${ih+12}" width="34" height="26">${k==="texto"?`<text x="${S.w/2}" y="${ih/2+6}" text-anchor="middle" dominant-baseline="middle" font-size="150" font-family="serif" fill="#2E4A7A">T</text>`:fxForma(k,S.w,ih)}</svg>`; })()}</button>`).join("")}</div>
         <div id="fxRaiasBox"></div></div>
       <div class="fx-areawrap"><div class="fx-area" id="fxArea">${!F.nos.length&&!F.raias.length?telaInicioFluxo(d,temPassos,setor):svgFluxo(F,{...fxOpDe(d,FX.ver),edicao:true,sel:FX.sel,id:"fxSvg",zoom:FX.zoom,grade:fxGradeLigada()})}</div>
@@ -2162,6 +2232,22 @@ function abaFluxo(c,p,d,sv){
   area.addEventListener("scroll",()=>atualizarMini(),{passive:true});
   const gb=$("#fxGradeB",c); gb.classList.toggle("ativo",fxGradeLigada());
   gb.onclick=()=>{ try{ localStorage.setItem("pqi_fx_grade",fxGradeLigada()?"0":"1"); }catch(_){} gb.classList.toggle("ativo",fxGradeLigada()); redesenhar(); };
+  // [v9.3] paleta do padrão (5 elementos) ou todos os símbolos
+  const pb=$("#fxPadraoB",c); if(pb) pb.onclick=()=>{ try{ localStorage.setItem("pqi_fx_padrao",fxPadrao()?"0":"1"); }catch(_){} render(); };
+  // [v9.3] validação pelo checklist do padrão (estrutura, nomenclatura, conexões, decisões, visual)
+  const vbox=$("#fxValid",c), vb=$("#fxValidB",c);
+  const mostrarValidacao=()=>{ const R=fxValidar(F), ne=R.filter(x=>x.n==="erro").length, na=R.filter(x=>x.n==="aviso").length;
+    const grupos=["Estrutura","Nomenclatura","Conexões","Decisões","Caminhos","Visual"];
+    vbox.innerHTML=`<h4><span>${ne||na?`Validação: <b class="v-erro">${ne} erro(s)</b> · <b class="v-aviso">${na} aviso(s)</b>`:'<b class="v-ok">✅ Fluxograma dentro do padrão</b>'}</span>
+      <button type="button" class="peq" id="fxValidDe">↻ Validar de novo</button><button type="button" class="peq" id="fxValidX">Fechar</button></h4>
+      ${grupos.map(g=>{ const it=R.filter(x=>x.g===g); return `<div class="vg">${it.some(x=>x.n==="erro")?"❌":it.length?"⚠️":"✅"} ${g}</div>${it.length?`<ul>${it.map((x,i)=>`<li class="v-${x.n}${x.no||x.lig?" clic":""}" data-vi="${R.indexOf(x)}">${esc(x.m)}</li>`).join("")}</ul>`:""}`; }).join("")}
+      <p class="cap" style="margin:8px 0 0">Clique num item para ir até o símbolo ou a linha. Linha cruzada é aviso: se não der para reorganizar, troque uma delas por um par de conectores.</p>`;
+    vbox.hidden=false; vb.classList.add("ativo");
+    vbox.querySelectorAll("[data-vi]").forEach(li=>li.onclick=()=>{ const x=R[+li.dataset.vi]; if(x.no) irPara(x.no); else if(x.lig){ FX.sel={tipo:"lig",id:x.lig}; redesenhar(); } });
+    $("#fxValidDe",vbox).onclick=mostrarValidacao; $("#fxValidX",vbox).onclick=()=>{ vbox.hidden=true; vb.classList.remove("ativo"); FX.validar=false; if(FX.ajustarAltura) FX.ajustarAltura(); };
+    FX.validar=true; if(FX.ajustarAltura) FX.ajustarAltura(); };
+  vb.onclick=()=>{ if(!vbox.hidden){ vbox.hidden=true; vb.classList.remove("ativo"); FX.validar=false; if(FX.ajustarAltura) FX.ajustarAltura(); return; } mostrarValidacao(); };
+  if(FX.validar) mostrarValidacao();
   // [v8.6] o desenho ocupa a tela até embaixo (antes parava em 72% da altura)
   const ajustarAltura=()=>{ if(!document.body.contains(area)) return; const top=area.getBoundingClientRect().top+window.scrollY;
     let h=innerHeight-top-14; if(top>innerHeight*.55) h=Math.round(innerHeight*.82); h=Math.max(420,h);
@@ -2448,7 +2534,7 @@ function abaFluxo(c,p,d,sv){
     if(S.tipo==="no"||S.tipo==="lig"){ props.hidden=false; c.querySelector(".fx-grid").classList.remove("sem-props"); desenharRaias(); if(FX.ajustarAltura) FX.ajustarAltura(); }
     if(S.tipo==="no"){ const n=F.nos.find(x=>x.id===S.id); if(!n){ FX.sel={}; return desenharProps(); }
       props.innerHTML=`<div class="fx-pt">Símbolo</div>
-        <label class="f">Tipo<select id="pTipo">${Object.entries(SIMB).map(([k,v])=>`<option value="${k}"${k===n.tipo?" selected":""}>${esc(v.nome)}</option>`).join("")}</select></label>
+        <label class="f">Tipo<select id="pTipo">${Object.entries(SIMB).filter(([k])=>!fxPadrao()||SIMB_PADRAO.includes(k)||k===n.tipo).map(([k,v])=>`<option value="${k}"${k===n.tipo?" selected":""}>${esc(v.nome)}</option>`).join("")}</select></label>
         <label class="f">Texto<textarea id="pTxt" rows="4">${esc(n.texto)}</textarea></label>
         <label class="f">Raia (quem executa)<select id="pRaia">${F.raias.map(r=>`<option value="${r.id}"${r.id===n.raia?" selected":""}>${esc(r.nome)}</option>`).join("")}</select></label>
         ${AMARRA_NUNCA.has(n.tipo)?"":`<label class="f">🔗 Passo da IT<select id="pPasso"><option value="">${AMARRA_AUTO.has(n.tipo)?"— vira um passo novo —":"— só no fluxograma —"}</option>${listaDaVersao(d,FX.ver).map((x,i)=>`<option value="${x.id}"${x.id===n.passo?" selected":""}>${i+1}. ${esc(nomeCurto(x.rotulo||x.descricao))}</option>`).join("")}</select></label>`}
@@ -2456,6 +2542,10 @@ function abaFluxo(c,p,d,sv){
           ${!tx(n.texto)?'<p class="cap">Dê um número (ex.: 1) — o par é o outro conector com o mesmo número.</p>'
             :par.length?`<p class="cap">Continua no outro conector ${esc(n.texto)}.</p><div class="acoes"><button type="button" class="peq pri" id="pIrPar">➜ Ir para o par</button></div>`
             :`<p class="cap" style="color:#B45309">Ainda sem par. Crie o outro e arraste-o para perto do destino.</p><div class="acoes"><button type="button" class="peq pri" id="pNovoPar">＋ Criar o par</button></div>`}</div>`; })():""}
+        ${n.tipo==="subprocesso"?(()=>{ const outros=PROCS.filter(x=>x.dados!==d).sort((a,b)=>String(a.dados.codigo).localeCompare(String(b.dados.codigo)));
+          return `<div class="fx-conec"><b>▥ Processo pré-definido</b><p class="cap">Aponta para outro processo já mapeado, sem repetir as etapas dele aqui.</p>
+          <label class="f">Processo<select id="pProc"><option value="">— escolha o processo —</option>${outros.map(x=>`<option value="${x.id}"${x.id===n.proc?" selected":""}>${esc(x.dados.codigo)} · ${esc(x.dados.nome)}</option>`).join("")}</select></label>
+          ${n.proc&&procPorId(n.proc)?'<div class="acoes"><button type="button" class="peq pri" id="pAbrirProc">↗ Abrir este processo</button></div>':""}</div>`; })():""}
         <div class="acoes"><button type="button" class="peq" id="pDup">Duplicar</button><button type="button" class="peq warn" id="pDel">Excluir</button></div>
         <p class="cap">Para ligar: puxe um dos pontos ● da borda até outro símbolo — ou solte no vazio e termine depois. Destino longe? Use um par de <b>◯ conectores</b> com o mesmo número.</p>
         <p class="cap">✏️ <b>Dois cliques no símbolo</b> para escrever direto nele (Enter salva · Shift+Enter quebra a linha · Esc cancela).</p>
@@ -2465,6 +2555,10 @@ function abaFluxo(c,p,d,sv){
       $("#pRaia",props).onchange=e=>{ n.raia=e.target.value; salvarFx(); redesenhar(); };
       const pp=$("#pPasso",props); if(pp) pp.onchange=e=>{ if(e.target.value) n.passo=e.target.value; else delete n.passo; salvarFx(); redesenhar(); };
       $("#pDup",props).onclick=()=>{ const m={...n,id:uid(),x:n.x+(SIMB[n.tipo]||SIMB.processo).w+40}; delete m.passo; F.nos.push(m); FX.sel={tipo:"no",id:m.id}; salvarFx(); redesenhar(); };
+      const ppr=$("#pProc",props); if(ppr) ppr.onchange=e=>{ const q=procPorId(e.target.value), auto=!tx(n.texto)||/^Executar processo /.test(n.texto);
+        if(q){ n.proc=q.id; if(auto) n.texto=`Executar processo de ${q.dados.nome} (${q.dados.codigo})`; } else delete n.proc; salvarFx(); redesenhar(); };
+      const pap=$("#pAbrirProc",props); if(pap) pap.onclick=()=>{ const q=procPorId(n.proc); if(!q) return;
+        if(window.PQI_EMBED&&window.parent!==window){ try{ window.parent.postMessage({pqi:"mapeamento-ir",url:`/mapa?processo=${encodeURIComponent(q.id)}&sec=fluxo`},location.origin); }catch(_){} } else ir("processo",q.id,"fluxo"); };
       const ip=$("#pIrPar",props); if(ip) ip.onclick=()=>{ const par=paresDe(n); if(par.length) irPara(par[0].id); };
       const np=$("#pNovoPar",props); if(np) np.onclick=()=>{ const o=fxGeom(F).nos[n.id], m=conectorAoLado(o,"dir",tx(n.texto)); FX.sel={tipo:"no",id:m.id}; salvarFx(); redesenhar(); };
       $("#pDel",props).onclick=excluirSel; return; }
