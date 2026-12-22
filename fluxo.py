@@ -29,6 +29,8 @@ from __future__ import annotations
 
 import json
 import re
+import threading
+import time
 import unicodedata
 import uuid
 from typing import Callable, List, Optional
@@ -303,7 +305,7 @@ def ficha(pid: str, request: Request):
     vals.sort(key=lambda v: v.get("criado_em") or "", reverse=True)
     mont = d.get("montagem") or {}
     return {**resumo(reg, _setores(u)), "texto": texto, "texto_de": de_onde, "texto_passos": texto_dos_passos(reg) if de_onde == "fonte" else "",
-            "editado_a_mao": editado_a_mao(d),
+            "editado_a_mao": editado_a_mao(d), "montando": _job_pub(montando(pid)),
             "montagem": {k: mont.get(k) for k in ("em", "ia", "modelo", "formulario", "rodadas", "pendencias", "avisos")} if mont else None,
             "passos_real": [{k: x.get(k) for k in ("id", "descricao", "rotulo", "quem", "sistema", "decisao", "obs", "estoque", "registro")} for x in d.get("passos_real") or [] if tx(x.get("descricao"))],
             "levantamento": d.get("levantamento") or {},
@@ -363,10 +365,14 @@ def criar_processo(u: dict, request: Optional[Request], nome: str, dep: str, tex
 
 
 @router.post("/processos")
-def rota_criar(payload: NovoProcesso, request: Request):
+def rota_criar(payload: NovoProcesso, request: Request, esperar: int = 0):
+    """[v9.6] Com texto: o processo nasce na hora e a IA monta em segundo plano (a página acompanha pelo 'job')."""
     u = _eu(request)
-    reg = criar_processo(u, request, payload.nome, payload.dep, payload.texto, payload.subsetor, payload.atividade, payload.dono, payload.criticidade)
-    return resumo(reg, _setores(u))
+    tem_texto = len([l for l in _linhas(payload.texto) if tx(l)]) >= F.MIN_PASSOS
+    reg = criar_processo(u, request, payload.nome, payload.dep, "" if tem_texto else payload.texto, payload.subsetor, payload.atividade,
+                         payload.dono, payload.criticidade)
+    job = iniciar_montagem(u, reg, payload.texto, "processo criado com texto", sincrono=bool(esperar)) if tem_texto else None
+    return {**resumo(_proc(reg["id"]), _setores(u)), "job": _job_pub(job)}
 
 
 class DadosProcesso(BaseModel):
@@ -420,7 +426,7 @@ class Texto(BaseModel):
     motivo: Optional[str] = None
 
 
-def aplicar_texto(u: dict, reg: dict, texto: str, motivo: str = "") -> dict:
+def aplicar_texto(u: dict, reg: dict, texto: str, motivo: str = "", etapa=None) -> dict:
     """O texto do processo mudou: grava o texto de origem e a IA refaz passos, IT (nova revisão) e fluxograma."""
     linhas = [l for l in _linhas(texto) if tx(l)]
     if len(linhas) < 2:
@@ -442,22 +448,91 @@ def aplicar_texto(u: dict, reg: dict, texto: str, motivo: str = "") -> dict:
         d["origem_agente"] = {**(d.get("origem_agente") or {}), "artigo_id": aid, "por": {"nome": "Fluxo automático", "email": ""},
                               "em": A.agora(), "area_gerada": tx(d.get("area"))}
         reg = _salvar_proc(reg, d, _quem(u)["nome"])
-    r = F.refazer(A.P["ler"](A.COL_ART, fonte["id"]))
+    try:
+        r = F.refazer(A.P["ler"](A.COL_ART, fonte["id"]), etapa=etapa)
+    except F.IAFalhou as e:
+        raise HTTPException(status_code=503, detail=f"{e} O texto ficou salvo.")
     if r.get("acao") != "refez":
         raise HTTPException(status_code=502, detail=f"Não consegui refazer o processo ({r.get('acao')}). Tente de novo.")
     return _proc(reg["id"])
 
 
-@router.put("/processos/{pid}/texto")
-def rota_texto(pid: str, payload: Texto, request: Request):
-    u = _eu(request)
-    reg = aplicar_texto(u, _proc(pid), payload.texto, payload.motivo or "")
-    if payload.pendencia_id:
+# ══════════════════════════════════════════════════════════════════════════
+# [v9.6] MONTAGEM EM SEGUNDO PLANO: a IA pode levar minutos; a página acompanha pelo andamento e não dá para disparar duas
+# montagens do mesmo processo ao mesmo tempo (a segunda atropelava a primeira)
+# ══════════════════════════════════════════════════════════════════════════
+JOBS: dict = {}
+_JTRAVA = threading.Lock()
+
+
+def _job_pub(j: Optional[dict]) -> Optional[dict]:
+    if not j:
+        return None
+    return {k: j.get(k) for k in ("id", "processo_id", "status", "etapa", "inicio", "fim", "erro", "por", "codigo")} | {
+        "segundos": int((j.get("t_fim") or time.time()) - j["t0"])}
+
+
+def montando(pid: str) -> Optional[dict]:
+    return next((j for j in JOBS.values() if j["processo_id"] == pid and j["status"] == "rodando"), None)
+
+
+def iniciar_montagem(u: dict, reg: dict, texto: str, motivo: str = "", pendencia_id: Optional[str] = None, sincrono: bool = False) -> dict:
+    """Grava o texto e manda a IA montar em segundo plano. Recusa se o processo já está sendo montado."""
+    if len([l for l in _linhas(texto) if tx(l)]) < 2:
+        raise HTTPException(status_code=400, detail="Escreva o processo com pelo menos alguns passos.")
+    with _JTRAVA:
+        ja = montando(reg["id"])
+        if ja:
+            raise HTTPException(status_code=409, detail=f"Este processo já está sendo montado (desde {ja['inicio'][11:16]}, por {ja['por']}). "
+                                                        "Aguarde terminar — não precisa clicar de novo.")
+        for k in [k for k, j in JOBS.items() if j["status"] != "rodando" and time.time() - j["t0"] > 6 * 3600]:
+            JOBS.pop(k, None)   # limpa os antigos
+        job = {"id": uid(), "processo_id": reg["id"], "codigo": tx((reg.get("dados") or {}).get("codigo")), "status": "rodando",
+               "etapa": "Gravando o texto…", "inicio": A.agora(), "fim": None, "erro": "", "por": _quem(u)["nome"], "t0": time.time()}
+        JOBS[job["id"]] = job
+
+    def tarefa():
         try:
-            A._fechar_pendencia(payload.pendencia_id, _quem(u), A.PREFIXO_MAPA + pid)
-        except Exception:  # noqa: BLE001
-            pass
-    return resumo(reg, _setores(u))
+            aplicar_texto(u, _proc(reg["id"]), texto, motivo, etapa=lambda m: job.update(etapa=m))
+            if pendencia_id:
+                try:
+                    A._fechar_pendencia(pendencia_id, _quem(u), A.PREFIXO_MAPA + reg["id"])
+                except Exception:  # noqa: BLE001
+                    pass
+            job.update(status="ok", etapa="Pronto")
+        except HTTPException as e:
+            job.update(status="erro", erro=str(e.detail))
+        except Exception as e:  # noqa: BLE001
+            print(f"[fluxo] montagem {reg['id']} falhou: {type(e).__name__}: {e}")
+            job.update(status="erro", erro=f"Não consegui montar ({type(e).__name__}). Tente de novo.")
+        finally:
+            job.update(fim=A.agora(), t_fim=time.time())
+            A.esquecer_cache()
+
+    if sincrono:
+        tarefa()
+    else:
+        threading.Thread(target=tarefa, daemon=True, name=f"montagem-{reg['id']}").start()
+    return job
+
+
+@router.put("/processos/{pid}/texto")
+def rota_texto(pid: str, payload: Texto, request: Request, esperar: int = 0):
+    """Começa a montagem e devolve o andamento (a página acompanha em /montagem/{id}). esperar=1: só volta quando terminar."""
+    u = _eu(request)
+    job = iniciar_montagem(u, _proc(pid), payload.texto, payload.motivo or "", payload.pendencia_id, sincrono=bool(esperar))
+    if esperar and job["status"] == "erro":
+        raise HTTPException(status_code=503 if "IA" in job["erro"] else 502, detail=job["erro"])
+    return {"job": _job_pub(job), **(resumo(_proc(pid), _setores(u)) if esperar else {})}
+
+
+@router.get("/montagem/{jid}")
+def rota_montagem(jid: str, request: Request):
+    _eu(request)
+    j = JOBS.get(jid)
+    if not j:
+        raise HTTPException(status_code=404, detail="Montagem não encontrada (o servidor pode ter reiniciado). Recarregue a página.")
+    return _job_pub(j)
 
 
 class PassoEd(BaseModel):
@@ -854,14 +929,15 @@ def _val(vid: str) -> dict:
 def aplicar_validacao(u: dict, v: dict, request: Optional[Request]) -> dict:
     if v["tipo"] == "ajuste":
         reg = _proc(v["processo_id"])
-        aplicar_texto(u, reg, v["texto_novo"], f"alinhado em reunião: {v.get('reuniao_titulo')}")
-        return {"processo_id": reg["id"]}
+        job = iniciar_montagem(u, reg, v["texto_novo"], f"alinhado em reunião: {v.get('reuniao_titulo')}")
+        return {"processo_id": reg["id"], "job": _job_pub(job)}
     setores = _setores(u)
     st = next((s for s in setores if s["id"] == v.get("dep")), None) or next((s for s in setores if norm(s["nome"]) == norm(v.get("area"))), None)
     if not st:
         raise HTTPException(status_code=400, detail="Escolha o setor dono do processo novo.")
-    reg = criar_processo(u, request, v.get("nome"), st["id"], v["texto_novo"])
-    return {"processo_id": reg["id"]}
+    reg = criar_processo(u, request, v.get("nome"), st["id"], "")
+    job = iniciar_montagem(u, reg, v["texto_novo"], "processo novo alinhado em reunião")
+    return {"processo_id": reg["id"], "job": _job_pub(job)}
 
 
 @router.post("/validacoes/{vid}/dono")
@@ -893,6 +969,7 @@ def val_admin(vid: str, payload: Decisao, request: Request):
 
 def decidir_admin(u: dict, v: dict, payload: Decisao, request: Optional[Request]) -> dict:
     vid = v["id"]
+    job = None
     if v.get("status") not in ("admin", "dono"):
         raise HTTPException(status_code=409, detail="Esta validação já foi fechada.")
     if payload.texto_novo is not None and tx(payload.texto_novo):
@@ -907,11 +984,12 @@ def decidir_admin(u: dict, v: dict, payload: Decisao, request: Optional[Request]
         v["status"] = "dono" if v.get("dono") else "admin"
     else:
         r = aplicar_validacao(u, v, request)
+        job = r.pop("job", None)   # [v9.6] a remontagem segue em segundo plano
         v.update(status="aplicada", aplicada_em=A.agora(), aplicada_por=_quem(u), **r)
     v.setdefault("historico", []).append({"em": A.agora(), "por": _quem(u)["nome"], "acao": {"recusar": "recusou", "devolver": "devolveu ao dono"}.get(payload.acao, "aplicou"),
                                           "obs": tx(payload.obs)[:300]})
     A.P["gravar"](COL_VAL, vid, v)
-    return v
+    return {**v, "job": job} if payload.acao not in ("recusar", "devolver") else v
 
 
 # ───────────── [v9.0] timbrado da empresa nos PDFs ─────────────

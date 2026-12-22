@@ -914,7 +914,10 @@ def _ajustar_processo(art: dict, de: str, para: str, u: dict) -> dict:
     fonte = _fonte_do_processo(reg)
     if fonte and H.get("refazer_do_artigo"):   # corrige o texto de origem → IT, como é feito hoje e fluxograma se refazem
         r = _ajustar_artigo(fonte, de, para, u)
-        rr = H["refazer_do_artigo"](fonte["id"])
+        try:
+            rr = H["refazer_do_artigo"](fonte["id"])
+        except Exception as e:  # noqa: BLE001  [v9.6] IA indisponível: o texto foi corrigido, o processo é refeito depois
+            return {"modo": r["modo"], "onde": f"{r['onde']} · texto corrigido; o processo não foi refeito agora ({e})"}
         return {"modo": r["modo"], "onde": f"{r['onde']} · processo refeito ({rr.get('codigo') or ''} IT rev. {rr.get('versao_it') or ''})".strip()}
     d = json.loads(json.dumps(reg.get("dados") or {}))
     qual, passos, cod_it, *_ = it_vigente(d)

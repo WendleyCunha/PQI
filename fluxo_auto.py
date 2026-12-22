@@ -328,7 +328,7 @@ def _groq_fluxo(instrucao: str, texto: str) -> Optional[str]:
         if modo_json:
             corpo["response_format"] = {"type": "json_object"}
         try:
-            r = A._http_json("https://api.groq.com/openai/v1/chat/completions", corpo, {"Authorization": "Bearer " + chave}, timeout=180)
+            r = A._http_json("https://api.groq.com/openai/v1/chat/completions", corpo, {"Authorization": "Bearer " + chave}, timeout=150)
             txt = ((r.get("choices") or [{}])[0].get("message") or {}).get("content", "").strip()
             if txt:
                 ESTADO["modelo_ia"] = f"{modelo} ({esforco})"
@@ -789,7 +789,10 @@ def _contexto(org: list, area: str) -> str:
 RODADAS_CORRECAO = 2
 
 
-def montar_com_ia(texto: str, area: str, org: list, form: Optional[dict]) -> Optional[dict]:
+PRAZO_MONTAGEM = 420   # segundos: passou disso, não pede mais correção (fica com a melhor versão e as pendências)
+
+
+def montar_com_ia(texto: str, area: str, org: list, form: Optional[dict], etapa=None) -> Optional[dict]:
     """IA desenha o caminho → o PQI confere → se houver erro, devolve a lista para a IA corrigir (até 2 vezes) e fica com a
     melhor versão. O que não se resolver vira pendência da montagem (aparece no processo, nada é escondido)."""
     if form:
@@ -798,14 +801,19 @@ def montar_com_ia(texto: str, area: str, org: list, form: Optional[dict]) -> Opt
     else:
         instr = INSTRUCAO_IA
         entrada = _contexto(org, area) + texto
+    avisa = etapa or (lambda m: None)
+    t0 = time.time()
+    avisa("A IA está desenhando o caminho" + (" a partir do formulário" if form else "") + "…")
     e = estrutura_da_ia(chamar_ia(entrada, instr), area)
     if not e:
         return None
     lac_ia = list((e.get("levantamento") or {}).get("lacunas") or [])
+    avisa("O PQI está conferindo o fluxo montado…")
     v = validar_estrutura(e, form)
     rodadas = 0
-    while v["erros"] and rodadas < RODADAS_CORRECAO:
+    while v["erros"] and rodadas < RODADAS_CORRECAO and time.time() - t0 < PRAZO_MONTAGEM * 0.6:
         rodadas += 1
+        avisa(f"O PQI achou {len(v['erros'])} problema(s); a IA está corrigindo ({rodadas}/{RODADAS_CORRECAO})…")
         pedido = (entrada + "\n\nSUA RESPOSTA ANTERIOR:\n" + _esqueleto(e) + "\n\nPROBLEMAS A CORRIGIR:\n"
                   + "\n".join("- " + m for m in v["erros"]))
         e2 = estrutura_da_ia(chamar_ia(pedido, instr + INSTRUCAO_CORRECAO), area)
@@ -823,19 +831,22 @@ def montar_com_ia(texto: str, area: str, org: list, form: Optional[dict]) -> Opt
     return e
 
 
-def estruturar(texto: str, titulo: str = "", area: str = "", usar_ia: bool = True) -> dict:
+def estruturar(texto: str, titulo: str = "", area: str = "", usar_ia: bool = True, etapa=None) -> dict:
     """[v9.5] Formulário de levantamento → a IA desenha o caminho com as linhas do formulário (conteúdo literal), o PQI confere
     e pede correção. Texto livre → a IA organiza tudo, com a mesma conferência. Sem IA → colunas do formulário ou leitura por regras.
     Raias = setores do Organograma."""
     org = setores_da_empresa()
     form = FO.ler_estrutura(texto)
     if usar_ia and (gemini_ligado() or A.provedor()):
-        e = montar_com_ia(texto, area, org, form)
+        e = montar_com_ia(texto, area, org, form, etapa)
         if e:
             if titulo:
                 e["titulo"] = tx(titulo)
             e["origem"] = ESTADO.get("fonte_ia") or "ia"
             return ajustar_setores(e, org)
+        # [v9.6] a IA existe mas não respondeu: NÃO monta sem ela (isso apagaria um fluxo bom com um pior). Quem chamou decide.
+        raise IAFalhou("A IA não respondeu agora (limite de uso por minuto, tempo esgotado ou resposta inválida). "
+                       "O processo continua como estava — tente de novo em alguns minutos.")
     if form:
         e = do_formulario(form, texto, area)
         v = validar_estrutura(e, form)
@@ -853,6 +864,10 @@ def estruturar(texto: str, titulo: str = "", area: str = "", usar_ia: bool = Tru
 # ══════════════════════════════════════════════════════════════════════════
 # 3) ESTRUTURA → dados do processo (IT TO BE + fluxograma em raias, amarrados)
 # ══════════════════════════════════════════════════════════════════════════
+class IAFalhou(Exception):
+    """[v9.6] A IA está configurada mas não respondeu (limite, tempo, resposta inválida): o processo NÃO é refeito sem ela."""
+
+
 COL_W, ROW_H, LONGA = 210, 120, 7   # [v9.4] largura da coluna, altura da linha dentro da raia, linha "longa" (vira par de conectores)
 
 
@@ -1253,7 +1268,7 @@ def converter_artigo(art: dict, procs: Optional[list] = None, usar_ia: bool = Tr
             "passos": len(e["passos"]), "leitura": e.get("origem")}
 
 
-def refazer(art: dict, procs: Optional[list] = None, usar_ia: bool = True) -> dict:
+def refazer(art: dict, procs: Optional[list] = None, usar_ia: bool = True, etapa=None) -> dict:
     """O artigo que gerou o processo mudou (edição na ⚙️, ajuste de pendência, DE→PARA): refaz TUDO —
     IT atual (nova revisão), como é feito hoje e fluxograma AS IS. Área (setor dono), dono e nome continuam."""
     procs = procs if procs is not None else (A.H.get("processos", lambda: [])() or [])
@@ -1267,15 +1282,19 @@ def refazer(art: dict, procs: Optional[list] = None, usar_ia: bool = True) -> di
     if len(tx(texto)) < 10:
         return {"acao": "vazio"}
     area_orig = tx(art.get("setor")) or tx((d.get("origem_agente") or {}).get("area_gerada")) or tx(d.get("area"))
-    e = estruturar(texto, tx(d.get("nome")) or tx(art.get("titulo")), area_orig, usar_ia)
+    e = estruturar(texto, tx(d.get("nome")) or tx(art.get("titulo")), area_orig, usar_ia, etapa)
     if tx(art.get("setor")):
         e["area"] = tx(art.get("setor"))
     if len(e["passos"]) < 1:
         return {"acao": "sem_passos"}
+    if etapa:
+        etapa("Desenhando o fluxograma e gravando o processo…")
     try:
         ver = int(re.sub(r"\D", "", str((d.get("it") or {}).get("versao") or "1")) or 1) + 1
     except ValueError:
         ver = 2
+    if not _tem_conteudo(d):
+        ver = 1   # [v9.6] processo que acabou de nascer (vazio): a 1ª montagem é a revisão 1
     _aplicar_gerado(d, montar_dados(e, d.get("codigo") or _proximo_codigo(procs), art["id"]), ver)
     res, novo = A.H["salvar_processo"](reg["id"], d, None, "Fluxo automático (artigo atualizado)")
     if res != "ok":

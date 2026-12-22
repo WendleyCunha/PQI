@@ -53,7 +53,8 @@ def salvar(pid, dados, versao, usuario):
 
 
 def criar(dados, usuario, email=None):
-    reg = {"id": f"P{len(PROCS) + 1}", "versao": 1, "dados": json.loads(json.dumps(dados))}
+    n = max([int(r["id"][1:]) for r in PROCS if str(r["id"])[1:].isdigit()] + [len(PROCS)]) + 1   # id único mesmo depois de excluir
+    reg = {"id": f"P{n}", "versao": 1, "dados": json.loads(json.dumps(dados))}
     PROCS.append(reg)
     return reg
 
@@ -94,13 +95,25 @@ TEXTO = """1. Receber a solicitação de troca de empenho do cliente (CX)
 Regras: nunca trocar empenho de pedido já faturado."""
 
 
+def esperar_job(t, job, limite=5.0):
+    """[v9.6] a montagem roda em segundo plano: espera terminar."""
+    import time as _t
+    fim = _t.time() + limite
+    while job and _t.time() < fim:
+        st = t.get(f"/api/fluxo/montagem/{job['id']}").json()
+        if st.get("status") != "rodando":
+            return st
+        _t.sleep(0.05)
+    return None
+
+
 def teste_processos(t):
     print("Processos")
     INV["cx"] = [{"atividade": "Atender o cliente", "subsetor": "N1", "executores": "Ana Lima"}]
     b = t.get("/api/fluxo/base").json()
     ok([s["nome"] for s in b["setores"]] == ["CX", "Fiscal", "Marketplace"] and b["eu"]["admin"], "base: áreas, pessoas e eu")
     ok(b["atividades"]["cx"][0]["pessoas"] == ["Ana Lima"], "atividade com as pessoas ligadas")
-    r = t.post("/api/fluxo/processos", json={"nome": "Troca de empenho", "dep": "cx", "dono": "Beto Reis", "texto": TEXTO})
+    r = t.post("/api/fluxo/processos?esperar=1", json={"nome": "Troca de empenho", "dep": "cx", "dono": "Beto Reis", "texto": TEXTO})
     ok(r.status_code == 200, f"processo novo com texto ({r.status_code} {r.text[:120]})")
     p = r.json()
     ok(p["passos"] == 5 and p["fluxo_nos"] >= 7 and p["it"]["codigo"].startswith("IT-PROC-") and p["it"]["versao"] == "1",
@@ -137,7 +150,7 @@ def teste_processos(t):
     ok(r.status_code == 200 and reg["dados"].get("marca_fluxograma") == "ajuste feito no fluxograma" and reg["dados"].get("objetivo") == "teste do fluxograma",
        "ajuste do fluxograma não some quando outra parte do processo é gravada")
     # corrigir o texto → refaz
-    r = t.put(f"/api/fluxo/processos/{p['id']}/texto", json={"texto": TEXTO.replace("5. Trocar", "5. Registrar o motivo da troca (CX)\n6. Trocar"), "motivo": "teste"})
+    r = t.put(f"/api/fluxo/processos/{p['id']}/texto?esperar=1", json={"texto": TEXTO.replace("5. Trocar", "5. Registrar o motivo da troca (CX)\n6. Trocar"), "motivo": "teste"})
     ok(r.status_code == 200 and r.json()["passos"] == 6 and r.json()["it"]["versao"] == "2", "corrigiu o texto → 6 passos, IT rev. 2")
     # setor dono → Marketplace (raia acompanha)
     r = t.put(f"/api/fluxo/processos/{p['id']}", json={"dep": "mkt"})
@@ -151,7 +164,7 @@ def teste_processos(t):
     ok(r.status_code == 200 and r.json()["nome"] == "Antigo renomeado", "renomear processo antigo com origem vazia (era erro 500)")
     fi = t.get(f"/api/fluxo/processos/{man['id']}").json()
     ok(fi["texto_de"] == "passos" and "Fazer algo" in fi["texto"], "processo à mão: texto montado dos passos")
-    r = t.put(f"/api/fluxo/processos/{man['id']}/texto", json={"texto": "1. Abrir (CX)\n2. Conferir (Fiscal)\n3. Fechar (CX)"})
+    r = t.put(f"/api/fluxo/processos/{man['id']}/texto?esperar=1", json={"texto": "1. Abrir (CX)\n2. Conferir (Fiscal)\n3. Fechar (CX)"})
     ok(r.status_code == 200 and r.json()["auto"] and r.json()["passos"] == 3, "salvar texto num processo à mão: passa a ser gerado do texto")
     return p
 
@@ -201,13 +214,16 @@ def teste_reuniao(t, p):
     r = t.post(f"/api/fluxo/validacoes/{aj['id']}/dono", json={"acao": "aprovar", "obs": "ok"})
     ok(r.status_code == 200 and r.json()["status"] == "admin", "dono aprovou → vai ao administrador")
     r = t.post(f"/api/fluxo/validacoes/{aj['id']}/admin", json={"acao": "aplicar"})
+    esperar_job(t, r.json().get("job"))
     reg = next(x for x in PROCS if x["id"] == p["id"])
     ok(r.status_code == 200 and r.json()["status"] == "aplicada" and any("Fiscal confere" in x["descricao"] for x in reg["dados"]["passos_it"])
        and reg["dados"]["it"]["versao"] == "3", "administrador aplicou → IT rev. 3 com o alinhamento, fluxograma refeito")
     r = t.post(f"/api/fluxo/validacoes/{nv['id']}/admin", json={"acao": "aplicar", "dep": "fis"})
+    st = esperar_job(t, r.json().get("job"))
     novo = next((x for x in PROCS if x["dados"].get("nome") == "Devolução de pedido"), None)
     ok(r.status_code == 200 and novo and novo["dados"]["area"] == "Fiscal" and any(a["atividade"] == "Devolução de pedido" for a in INV.get("fis", [])),
        "processo novo criado no setor escolhido, com a atividade")
+    ok(st and st["status"] == "ok" and len(novo["dados"].get("passos_real") or []) >= 2, "[v9.6] e montado em segundo plano a partir do texto alinhado")
     ok(not [v for v in t.get("/api/fluxo/validacoes").json()["validacoes"]], "nada mais aberto")
     ok(t.get(f"/api/fluxo/processos/{p['id']}").json()["validacoes"], "a ficha mostra as validações do processo")
 
@@ -277,8 +293,58 @@ def teste_formulario(t):
     ok(t.post("/api/fluxo/formulario/ler", json={"base64": base64.b64encode(b"nao e docx").decode()}).status_code == 400, "arquivo que não é .docx é recusado")
 
 
+def teste_v96_fila(t):
+    print("[v9.6] Montagem em segundo plano (sem atropelar)")
+    import time as _t
+    r = t.post("/api/fluxo/processos", json={"nome": "Processo em fila", "dep": "cx", "texto": TEXTO})
+    j = r.json()
+    ok(r.status_code == 200 and j["job"] and j["job"]["status"] in ("rodando", "ok"), "criar com texto: o processo nasce na hora e a montagem segue em segundo plano")
+    for _ in range(100):
+        st = t.get(f"/api/fluxo/montagem/{j['job']['id']}").json()
+        if st["status"] != "rodando":
+            break
+        _t.sleep(0.05)
+    ok(st["status"] == "ok" and t.get(f"/api/fluxo/processos/{j['id']}").json()["passos"] == 5, "a página acompanha o andamento até ficar pronto")
+    # duas montagens do mesmo processo ao mesmo tempo: a segunda é recusada
+    orig = F.estruturar
+    def lenta(*a, **k):
+        _t.sleep(0.6)
+        return orig(*a, **k)
+    F.estruturar = lenta
+    try:
+        r1 = t.put(f"/api/fluxo/processos/{j['id']}/texto", json={"texto": TEXTO})
+        r2 = t.put(f"/api/fluxo/processos/{j['id']}/texto", json={"texto": TEXTO})
+        ok(r1.status_code == 200 and r2.status_code == 409 and "já está sendo montado" in r2.json()["detail"], "2º clique durante a montagem é recusado (não atropela a 1ª)")
+        fi = t.get(f"/api/fluxo/processos/{j['id']}").json()
+        ok(fi["montando"] and fi["montando"]["status"] == "rodando", "a ficha mostra a montagem em andamento (para quem recarregar a página)")
+        for _ in range(100):
+            if t.get(f"/api/fluxo/montagem/{r1.json()['job']['id']}").json()["status"] != "rodando":
+                break
+            _t.sleep(0.05)
+    finally:
+        F.estruturar = orig
+    # IA falhou: o processo continua como estava e o erro chega à página
+    antes = t.get(f"/api/fluxo/processos/{j['id']}").json()
+    def falha(*a, **k):
+        raise F.IAFalhou("A IA não respondeu agora.")
+    F.estruturar = falha
+    try:
+        r = t.put(f"/api/fluxo/processos/{j['id']}/texto", json={"texto": "1. Outra coisa (CX)\n2. Mais uma (CX)\n3. Fim (CX)"})
+        for _ in range(100):
+            st = t.get(f"/api/fluxo/montagem/{r.json()['job']['id']}").json()
+            if st["status"] != "rodando":
+                break
+            _t.sleep(0.05)
+    finally:
+        F.estruturar = orig
+    depois = t.get(f"/api/fluxo/processos/{j['id']}").json()
+    ok(st["status"] == "erro" and "não respondeu" in st["erro"] and "texto ficou salvo" in st["erro"], "IA falhou: a página recebe o motivo")
+    ok([x["id"] for x in depois["passos_real"]] == [x["id"] for x in antes["passos_real"]] and "Outra coisa" in depois["texto"],
+       "IA falhou: o fluxo continua como estava (o texto novo fica guardado para tentar de novo)")
+
+
 if __name__ == "__main__":
     t = montar()
-    p = teste_processos(t); teste_atividades(t, p); teste_reuniao(t, p); teste_excluir(t, p); teste_timbrado(t); teste_formulario(t)
+    p = teste_processos(t); teste_atividades(t, p); teste_reuniao(t, p); teste_excluir(t, p); teste_timbrado(t); teste_formulario(t); teste_v96_fila(t)
     print("\n" + ("TUDO OK ✅" if not FALHAS else f"{len(FALHAS)} FALHA(S) ❌"))
     sys.exit(1 if FALHAS else 0)
