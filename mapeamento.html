@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
 <script src="/pqi-acesso.js" data-modulo="mapeamento"></script>
+<script src="/pqi-timbrado.js"></script>
 <style>
 /* ═══════════════════════════════════════════════════════════════════
    mapeamento.html — FLUXO INTERNO v8 (um sistema só, amarrado)
@@ -186,6 +187,7 @@ table.t tr.clic:hover td{background:var(--steel-soft)}
 .ped input,.ped textarea{background:transparent;border:1px solid transparent;border-radius:6px;padding:6px 8px;font:inherit;color:inherit;width:100%}
 .ped input:hover,.ped textarea:hover{border-color:var(--rule)} .ped input:focus,.ped textarea:focus{border-color:var(--pri,#2B63B0);outline:none;background:var(--sheet)}
 .ped .quem{font-size:12px;color:var(--ink-3);white-space:nowrap}
+.tb-liga{display:flex;align-items:center;gap:8px;margin-bottom:10px;cursor:pointer} .tb-liga input{width:auto!important;margin:0} .tb-grade{display:grid;grid-template-columns:1fr 1fr;gap:14px} .tb-img .tb-prev{border:1px dashed var(--rule);border-radius:8px;min-height:60px;display:grid;place-items:center;margin:6px 0;padding:4px;background:#fff} .tb-img .tb-prev img{max-width:100%;max-height:110px;display:block} .tb-cores{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:12px} .tb-cores input[type=color]{width:42px;height:28px;padding:0;border:1px solid var(--rule);border-radius:6px;vertical-align:middle;margin-left:6px}
 .ped .linha2{display:flex;gap:8px;align-items:center;flex-wrap:wrap} .ped .linha2 select{width:auto;flex:none;font-size:12.5px;padding:5px 8px;border:1px solid var(--rule);border-radius:6px;background:transparent;color:inherit} .ped .linha2 input{flex:1;min-width:180px;width:auto}
 .estq{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:999px;white-space:nowrap}
 .estq.consome{background:#FDECEC;color:#9B1C1C} .estq.libera{background:#E4F5EC;color:#14653A} .estq.transfere{background:#FDF2DC;color:#8A5300}
@@ -774,12 +776,15 @@ function baixarPDF(P) {
   f.src = `/mapa?processo=${encodeURIComponent(P.id)}&embed=mapeamento&modo=peca&imprimir=1`; document.body.appendChild(f);
   setTimeout(() => f.remove(), 60000);
 }
-function imprimirRelatorio(titulo, html) {
+async function imprimirRelatorio(titulo, html) {
+  // [v9.0] timbrado da empresa (Ajustes › Timbrado dos PDFs): cabeçalho na 1ª página, rodapé em todas e as cores da empresa
+  const t = window.PQI_TIMBRADO ? await PQI_TIMBRADO.carregar() : { ativo: false };
   const f = document.createElement("iframe"); Object.assign(f.style, { position: "fixed", width: "0", height: "0", border: "0", right: "0", bottom: "0" }); document.body.appendChild(f);
   const d = f.contentDocument; d.open();
   d.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(titulo)}</title><style>@page{size:A4 landscape;margin:12mm} body{font:11px/1.45 Arial,sans-serif;color:#1a1c23}
     h1{font-size:18px;margin:0 0 4px} h2{font-size:14px;margin:16px 0 6px;border-bottom:1px solid #ccc;padding-bottom:3px} table{border-collapse:collapse;width:100%;margin:4px 0}
-    td,th{border:1px solid #bbb;padding:4px 6px;vertical-align:top;text-align:left} th{background:#2b2a27;color:#fff} .rg{white-space:pre-wrap} svg{max-width:100%;height:auto}</style></head><body>${html}</body></html>`); d.close();
+    td,th{border:1px solid #bbb;padding:4px 6px;vertical-align:top;text-align:left} th{background:#2b2a27;color:#fff} .rg{white-space:pre-wrap} svg{max-width:100%;height:auto}
+    ${t.ativo ? PQI_TIMBRADO.css(t, true) : ""}</style></head><body>${t.ativo ? PQI_TIMBRADO.corpo(t, html) : html}</body></html>`); d.close();
   setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { toast("Impressão indisponível: " + e.message); } setTimeout(() => f.remove(), 4000); }, 400);
 }
 function abaIT(corpo, P) {
@@ -952,7 +957,9 @@ async function ataPDF(r) {
     <h2>O que ficou alinhado</h2>${textoAtaHTML(r.texto) || "<p>—</p>"}
     ${props.length ? `<h2>Encaminhamentos</h2><table class="t"><tr><th>Processo</th><th>O que muda</th><th>Responsável</th><th>Situação</th></tr>${props.map((v) => `<tr><td><b>${v.tipo === "novo" ? "Novo: " + esc(v.nome) : esc((v.processo_codigo || "") + " · " + (v.processo_nome || ""))}</b></td><td>${esc(v.resumo || "")}</td><td>${esc((v.dono || {}).nome || "")}</td><td>${esc(ST[v.status] || v.status || "")}</td></tr>`).join("")}</table>` : ""}`;
   // cabeçalho e rodapé repetem em todas as páginas (thead/tfoot de uma tabela que envolve tudo)
-  const html = `<table class="pagina"><thead><tr><td><div class="cabeca">PQI &amp; Customer Experience • Governança Operacional</div></td></tr></thead>
+  const t = window.PQI_TIMBRADO ? await PQI_TIMBRADO.carregar() : { ativo: false };   // [v9.0] timbrado da empresa
+  const html = t.ativo ? PQI_TIMBRADO.corpo(t, corpo + `<div class="pe">${rod}</div>`)
+    : `<table class="pagina"><thead><tr><td><div class="cabeca">PQI &amp; Customer Experience • Governança Operacional</div></td></tr></thead>
     <tfoot><tr><td><div class="pe">${rod}</div></td></tr></tfoot><tbody><tr><td>${corpo}</td></tr></tbody></table>`;
   const f = document.createElement("iframe"); Object.assign(f.style, { position: "fixed", width: "0", height: "0", border: "0", right: "0", bottom: "0" }); document.body.appendChild(f);
   const d = f.contentDocument; d.open();
@@ -973,6 +980,7 @@ async function ataPDF(r) {
     .caixa b{color:#002366;display:block;margin-bottom:2px}
     table.t{border-collapse:collapse;width:100%;margin:6px 0;font-size:9.5pt} .t th{background:#002366;color:#fff;text-align:left;padding:6px 8px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     .t td{padding:6px 8px;border-bottom:1px solid #E5E7EB;vertical-align:top} .t tr:nth-child(odd) td{background:#F9FAFC;-webkit-print-color-adjust:exact;print-color-adjust:exact} .t td b{color:#002366}
+    ${t.ativo ? PQI_TIMBRADO.css(t, true) + " .tb-corpo{padding:0 18mm}" : ""}
   </style></head><body>${html}</body></html>`); d.close();
   setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { toast("Impressão indisponível: " + e.message); } setTimeout(() => f.remove(), 4000); }, 400);
 }
@@ -1092,6 +1100,7 @@ async function vAjustes(palco) {
       <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button type="button" id="ajTeste">Testar a IA</button><button type="button" id="ajConv">Transformar em processo os textos antigos da base</button></div>
       <p class="dica" style="margin:10px 0 0">Última conversão: ${esc(dataBR(st.ultima) || "—")} · ${st.convertidos || 0} criado(s) · ${(st.erros || []).length} erro(s)</p></div></div>
     <div class="card" style="margin-bottom:16px"><h3>🗑 Lixeira de processos</h3><ul class="lst">${lix.map((p) => `<li><span class="mono">${esc((p.dados || {}).codigo)}</span><span style="flex:1">${esc((p.dados || {}).nome)}</span><span class="dica">${esc(dataBR(p.excluido_em))}</span><button type="button" class="sm" data-rest="${esc(p.id)}">Restaurar</button><button type="button" class="sm bad" data-apaga="${esc(p.id)}" data-cod="${esc((p.dados || {}).codigo)}">Apagar de vez</button></li>`).join("") || '<li class="dica">Vazia.</li>'}</ul></div>
+    <div class="card" style="margin-bottom:16px" id="ajTimb"><h3>🖨 Timbrado dos PDFs ${ii("Ligado, os PDFs do <b>processo</b>, da <b>IT</b>, do <b>fluxograma</b> e da <b>ata de reunião</b> saem com o cabeçalho e o rodapé da empresa e com as cores abaixo. Desligado, saem no modelo genérico.")}</h3><div class="cp"><p class="dica" style="margin:0">Carregando…</p></div></div>
     <div class="card"><h3>🔐 Acesso e importação</h3><div class="cp"><p style="margin:0">Quem vê e edita cada parte (Pessoas, Atividades, Processos): <b>Painel › Segurança › Fluxo interno</b>.</p>
       <p>Importar pessoas de planilha: <button type="button" class="lnk" id="ajPes">Organograma</button> › escolha o setor › Importar.</p>
       <p style="margin-bottom:0">Exportar todos os processos para Excel: <button type="button" class="lnk" id="ajExp">abrir exportação</button>.</p></div></div></div>`;
@@ -1101,8 +1110,40 @@ async function vAjustes(palco) {
     if (!(await confirma("Apagar de vez", `Apagar o processo <b>${esc(b.dataset.cod)}</b> do banco, <b>sem volta</b>? O passo a passo, a IT e o fluxograma dele somem para sempre.`, "Apagar de vez", "bad"))) return;
     try { await api(`/api/mapa/excluidos/${encodeURIComponent(b.dataset.apaga)}/definitivo`, "DELETE"); toast("Processo apagado de vez"); render(); } catch (e) { toast(e.message); } }));
   $$("[data-rest]", palco).forEach((b) => (b.onclick = async () => { try { await api(`/api/mapa/excluidos/${encodeURIComponent(b.dataset.rest)}`, "DELETE"); toast("Processo restaurado"); await recarregarBase(); render(); } catch (e) { toast(e.message); } }));
+  ajustesTimbrado($("#ajTimb .cp", palco));
   $("#ajPes", palco).onclick = () => ir("organograma");
   $("#ajExp", palco).onclick = () => { const w = window.open("/mapa?embed=mapeamento&modo=completo", "_blank"); if (!w) toast("Libere as janelas."); };
+}
+
+// [v9.0] Ajustes › Timbrado dos PDFs: liga/desliga, imagens do cabeçalho e do rodapé e as cores da empresa
+async function ajustesTimbrado(cx) {
+  if (!cx) return;
+  let t; try { t = await api("/api/fluxo/timbrado"); } catch (e) { cx.innerHTML = `<p class="dica">Não consegui ler o timbrado: ${esc(e.message)}</p>`; return; }
+  const novo = { cabecalho: null, rodape: null };
+  const prev = (k, rot, dica) => `<div class="tb-img"><b>${rot}</b><div class="tb-prev" id="tbPrev_${k}">${t[k] ? `<img src="${t[k]}" alt="${rot}">` : '<span class="dica">sem imagem</span>'}</div>
+      <label class="lnk tb-up">Escolher imagem<input type="file" accept="image/png,image/jpeg,image/webp" data-img="${k}" hidden></label>${t[k] ? ` · <button type="button" class="lnk" data-tira="${k}">tirar</button>` : ""}<div class="dica">${dica}</div></div>`;
+  cx.innerHTML = `<label class="tb-liga"><input type="checkbox" id="tbAtivo" ${t.ativo ? "checked" : ""}> <b>Usar o timbrado da empresa nos PDFs</b></label>
+    <div class="tb-grade">${prev("cabecalho", "Cabeçalho", "Faixa larga (ex.: 2480 × 590 px). Vai no alto da 1ª página.")}${prev("rodape", "Rodapé", "Faixa larga (ex.: 2480 × 220 px). Vai no pé de todas as páginas.")}</div>
+    <div class="tb-cores"><label>Cor principal <input type="color" id="tbCor1" value="${esc(t.cor1 || "#1B2436")}"></label><label>Cor de destaque <input type="color" id="tbCor2" value="${esc(t.cor2 || "#C9A227")}"></label>
+      <span class="dica">Títulos, faixas e cabeçalhos das tabelas.</span></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button type="button" id="tbSalvar">Salvar timbrado</button><button type="button" class="sm" id="tbTeste">Ver PDF de teste</button></div>
+    <p class="dica" style="margin:8px 0 0">${t.atualizado_em ? `Atualizado em ${esc(dataBR(t.atualizado_em))}${t.atualizado_por && t.atualizado_por.nome ? " por " + esc(t.atualizado_por.nome) : ""}.` : "Ainda não configurado."}</p>`;
+  // a imagem é reduzida no navegador (até 2000 px de largura) para caber no banco
+  const reduzir = (arq) => new Promise((ok, erro) => { const fr = new FileReader(); fr.onerror = () => erro(new Error("não consegui ler o arquivo"));
+    fr.onload = () => { const im = new Image(); im.onerror = () => erro(new Error("imagem inválida")); im.onload = () => {
+      const k = Math.min(1, 2000 / im.width), cv = document.createElement("canvas"); cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k);
+      const g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(im, 0, 0, cv.width, cv.height);
+      let u = cv.toDataURL("image/jpeg", 0.88); if (u.length > 580000) u = cv.toDataURL("image/jpeg", 0.7); ok(u); }; im.src = fr.result; }; fr.readAsDataURL(arq); });
+  cx.querySelectorAll("[data-img]").forEach((inp) => (inp.onchange = async () => { const a = inp.files && inp.files[0]; if (!a) return;
+    try { const u = await reduzir(a); novo[inp.dataset.img] = u; $("#tbPrev_" + inp.dataset.img, cx).innerHTML = `<img src="${u}" alt="">`; toast("Imagem pronta — clique em Salvar timbrado"); } catch (e) { toast(e.message); } }));
+  cx.querySelectorAll("[data-tira]").forEach((b) => (b.onclick = () => { novo[b.dataset.tira] = ""; $("#tbPrev_" + b.dataset.tira, cx).innerHTML = '<span class="dica">sem imagem (salve para confirmar)</span>'; }));
+  const dados = () => { const o = { ativo: $("#tbAtivo", cx).checked, cor1: $("#tbCor1", cx).value, cor2: $("#tbCor2", cx).value };
+    if (novo.cabecalho !== null) o.cabecalho = novo.cabecalho; if (novo.rodape !== null) o.rodape = novo.rodape; return o; };
+  $("#tbSalvar", cx).onclick = async () => { try { await api("/api/fluxo/timbrado", "PUT", dados()); if (window.PQI_TIMBRADO) PQI_TIMBRADO.limpar(); toast("Timbrado salvo"); ajustesTimbrado(cx); } catch (e) { toast(e.message, 6000); } };
+  $("#tbTeste", cx).onclick = async () => {
+    try { await api("/api/fluxo/timbrado", "PUT", dados()); if (window.PQI_TIMBRADO) PQI_TIMBRADO.limpar(); } catch (e) { toast(e.message, 6000); return; }
+    imprimirRelatorio("Teste do timbrado", `<h1><span class="tb-cod">PROC-000</span> Teste do timbrado</h1><p>Assim saem os PDFs do processo, da IT, do fluxograma e da ata.</p>
+      <h2>Passo a passo</h2><table><tr><th>#</th><th>Passo</th><th>Quem faz</th></tr><tr><td>1</td><td>Exemplo de passo</td><td>CX</td></tr><tr><td>2</td><td>Outro passo</td><td>Logística</td></tr></table>`); };
 }
 
 // ───────────── início ─────────────

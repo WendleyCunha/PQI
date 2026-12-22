@@ -220,8 +220,30 @@ def teste_excluir(t, p):
     ok(fonte.get("ativo") and fonte.get("sem_fluxo"), "o texto volta a responder no agente e não vira fluxo de novo")
 
 
+def teste_timbrado(t):
+    print("[v9.0] Timbrado dos PDFs")
+    r = t.get("/api/fluxo/timbrado").json()
+    ok(r["ativo"] is False and r["cor1"] == "#1B2436", "padrão: desligado, cores da empresa")
+    img = "data:image/png;base64,iVBORw0KGgo="
+    r = t.put("/api/fluxo/timbrado", json={"ativo": True, "cabecalho": img, "rodape": img, "cor1": "#002366", "cor2": "#C9A84C"})
+    ok(r.status_code == 200 and r.json()["ativo"] and r.json()["cabecalho"] == img, "admin liga e salva as imagens")
+    ok(t.get("/api/fluxo/timbrado").json()["cor2"] == "#C9A84C", "lê o que foi salvo")
+    ok(t.put("/api/fluxo/timbrado", json={"cabecalho": "javascript:alert(1)"}).status_code == 400, "recusa imagem que não é data URL")
+    ok(t.put("/api/fluxo/timbrado", json={"cor1": "azul"}).status_code == 400, "recusa cor inválida")
+    ok(t.put("/api/fluxo/timbrado", json={"rodape": "data:image/png;base64," + "A" * 700000}).status_code == 400, "recusa imagem grande demais")
+    r = t.put("/api/fluxo/timbrado", json={"ativo": False}).json()
+    ok(r["ativo"] is False and r["cabecalho"] == img, "desligar mantém as imagens guardadas")
+    antes = dict(USUARIO); USUARIO.update(email="ze@ks", papel="usuario")
+    try:
+        FL_admin = FL._admin
+        FL._admin = lambda u: False
+        ok(t.put("/api/fluxo/timbrado", json={"ativo": True}).status_code == 403, "quem não é admin não muda o timbrado")
+    finally:
+        FL._admin = FL_admin; USUARIO.clear(); USUARIO.update(antes)
+
+
 if __name__ == "__main__":
     t = montar()
-    p = teste_processos(t); teste_atividades(t, p); teste_reuniao(t, p); teste_excluir(t, p)
+    p = teste_processos(t); teste_atividades(t, p); teste_reuniao(t, p); teste_excluir(t, p); teste_timbrado(t)
     print("\n" + ("TUDO OK ✅" if not FALHAS else f"{len(FALHAS)} FALHA(S) ❌"))
     sys.exit(1 if FALHAS else 0)

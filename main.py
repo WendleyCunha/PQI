@@ -156,6 +156,8 @@ _CART_GRAVA_LIVRE = ("/api/carteira/interacoes", "/api/carteira/reservas", "/api
 ROTAS_QUALQUER_LOGADO = {"/api/auth/senha", "/pqi-acesso.js", "/api/base/cadastros"}  # [v3.4] cadastro mestre
 # [v6.0] Agente IA do topo: qualquer pessoa logada pergunta; quem alimenta é conferido na rota (agente.py)
 ROTAS_QUALQUER_LOGADO |= {"/pqi-agente.js", "/pqi-ajuda.js"}
+# [v9.0] timbrado da empresa nos PDFs (processo, IT, fluxograma, ata): qualquer logado lê; só o admin grava (conferido na rota)
+ROTAS_QUALQUER_LOGADO |= {"/pqi-timbrado.js", "/api/fluxo/timbrado"}
 ROTAS_QUALQUER_LOGADO_PREFIXO = ("/api/agente/",)
 
 _cache_usuarios: dict = {}
@@ -3643,6 +3645,11 @@ for _rota, _arq, _tipo in (("/pqi-sw.js", "pqi-sw.js", "application/javascript")
 @app.get("/pqi-acesso.js", include_in_schema=False)
 def acesso_js():
     return FileResponse(os.path.join(BASE_DIR, "pqi-acesso.js"), media_type="application/javascript", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/pqi-timbrado.js", include_in_schema=False)
+def timbrado_js():
+    return FileResponse(os.path.join(BASE_DIR, "pqi-timbrado.js"), media_type="application/javascript", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/pqi-ajuda.js", include_in_schema=False)
