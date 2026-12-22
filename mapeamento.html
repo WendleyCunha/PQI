@@ -786,7 +786,8 @@ async function imprimirRelatorio(titulo, html, op = {}) {
     h1{font-size:18px;margin:0 0 4px} h2{font-size:14px;margin:16px 0 6px;border-bottom:1px solid #ccc;padding-bottom:3px} table{border-collapse:collapse;width:100%;margin:4px 0}
     td,th{border:1px solid #bbb;padding:4px 6px;vertical-align:top;text-align:left} th{background:#2b2a27;color:#fff} .rg{white-space:pre-wrap} svg{max-width:100%;height:auto}
     html,body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
-    ${t.ativo ? PQI_TIMBRADO.css(t, !op.paisagem) + (op.paisagem ? "svg{max-height:118mm!important}" : "") : ""}</style></head><body>${t.ativo ? PQI_TIMBRADO.corpo(t, html) : html}</body></html>`); d.close();
+    ${t.ativo ? PQI_TIMBRADO.css(t, !op.paisagem) + (op.paisagem ? "svg{max-height:118mm!important}" : "") : ""}
+    svg.fx-uma{display:block;width:100%;height:auto;max-height:${t.ativo ? 112 : 148}mm!important}</style></head><body>${t.ativo ? PQI_TIMBRADO.corpo(t, html) : html}</body></html>`); d.close();
   setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { toast("Impressão indisponível: " + e.message); } setTimeout(() => f.remove(), 4000); }, 400);
 }
 function abaIT(corpo, P) {
