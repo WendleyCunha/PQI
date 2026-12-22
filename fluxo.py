@@ -963,3 +963,56 @@ def rota_timbrado_gravar(payload: TimbradoEd, request: Request):
     A.P["gravar"](COL_CFG, "timbrado", t)
     return t
 
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# [v9.4] formulário de levantamento (.docx): baixar por setor e carregar o preenchido
+# ══════════════════════════════════════════════════════════════════════════
+@router.get("/formulario")
+def rota_formulario(dep: str, request: Request):
+    """O formulário do setor, pré-preenchido: setor, subsetores, pessoas e as atividades (com o código do processo, se já existe)."""
+    import formulario as FO
+    from fastapi.responses import Response
+    u = _eu(request)
+    st = _setor_por_id(u, dep)
+    procs = [resumo(p, [st]) for p in _procs()]
+    ativs = []
+    for i in _inv(st["id"]):
+        nome = tx(i.get("atividade"))
+        if nome:
+            p = next((x for x in procs if x["dep"] == st["id"] and norm(x["atividade"]) == norm(nome)), None)
+            ativs.append({"atividade": nome, "subsetor": tx(i.get("subsetor")), "codigo": p["codigo"] if p else ""})
+    hoje = A.agora()[:10]
+    dados = FO.gerar(st["nome"], [x for x in st.get("subsetores") or [] if tx(x)], [p["nome"] for p in st.get("pessoas") or []], ativs,
+                     "/".join(reversed(hoje.split("-"))))
+    nome = re.sub(r"[^A-Za-z0-9 _.-]", "", unicodedata.normalize("NFKD", st["nome"]).encode("ascii", "ignore").decode()).strip() or "setor"
+    return Response(dados, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    headers={"Content-Disposition": f'attachment; filename="Formulario de levantamento - {nome}.docx"'})
+
+
+class Arquivo(BaseModel):
+    nome: str = ""
+    base64: str
+
+
+@router.post("/formulario/ler")
+def rota_ler_formulario(payload: Arquivo, request: Request):
+    """O .docx preenchido → texto para montar o processo (+ nome e código do processo escritos no formulário)."""
+    import base64
+    import formulario as FO
+    _eu(request)
+    b64 = payload.base64.split(",", 1)[-1]
+    if len(b64) > 14_000_000:
+        raise HTTPException(status_code=413, detail="Arquivo grande demais (máx. 10 MB).")
+    try:
+        txt = FO.texto(base64.b64decode(b64))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception:  # noqa: BLE001
+        raise HTTPException(status_code=400, detail="Não consegui ler o arquivo. Envie o formulário em .docx (Word).")
+    if len(tx(txt)) < 20:
+        raise HTTPException(status_code=400, detail="O arquivo está vazio.")
+    m = re.search(r"PROC-\d{2,4}", FO.campo(txt, "Código do processo") or "", re.I)
+    cod = m.group(0).upper() if m else ""
+    ja = next((p for p in _procs() if tx((p.get("dados") or {}).get("codigo")).upper() == cod.upper()), None) if cod else None
+    return {"texto": txt, "nome": FO.campo(txt, "Nome do processo"), "codigo": cod, "processo_id": ja["id"] if ja else ""}

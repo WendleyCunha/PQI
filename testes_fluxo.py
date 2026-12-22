@@ -242,8 +242,40 @@ def teste_timbrado(t):
         FL._admin = FL_admin; USUARIO.clear(); USUARIO.update(antes)
 
 
+def teste_formulario(t):
+    print("[v9.4] Formulário de levantamento (.docx)")
+    import base64, io, zipfile
+    r = t.get("/api/fluxo/formulario?dep=cx")
+    ok(r.status_code == 200 and r.headers["content-type"].startswith("application/vnd.openxmlformats") and "Formulario de levantamento - CX.docx" in r.headers.get("content-disposition", ""),
+       "baixa o formulário do setor em .docx")
+    doc = zipfile.ZipFile(io.BytesIO(r.content)).read("word/document.xml").decode()
+    ok("Setor: CX" in doc and "Vai para (nº)" in doc and "Impacto em estoque e reserva" in doc and "Ana Lima" in doc, "pré-preenchido: setor, coluna 'Vai para', seção de estoque (CX) e pessoas")
+    ok("Sugestão" not in doc, "sem sugestão de melhoria (fica na Melhoria Contínua)")
+    ok(t.get("/api/fluxo/formulario?dep=xx").status_code == 404, "setor inexistente")
+    fis = zipfile.ZipFile(io.BytesIO(t.get("/api/fluxo/formulario?dep=fis").content)).read("word/document.xml").decode()
+    ok("Documentos, prazos e controles" in fis and "Impacto em estoque" not in fis, "setor sem estoque ganha a seção de documentos e prazos")
+    # preenche e lê de volta
+    cheio = r.content.replace(b"x", b"x")
+    z_in, buf = zipfile.ZipFile(io.BytesIO(cheio)), io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for it in z_in.infolist():
+            d = z_in.read(it.filename)
+            if it.filename == "word/document.xml":
+                d = d.decode()
+                k = d.index("Nome do processo (como o time chama)")
+                vazio = '<w:spacing w:before="20" w:after="20"/></w:pPr></w:p>'
+                m = d.index(vazio, k)
+                d = (d[:m] + '<w:spacing w:before="20" w:after="20"/></w:pPr><w:r><w:t>TROCA DE EMPENHO</w:t></w:r></w:p>' + d[m + len(vazio):]).encode()
+            z.writestr(it, d)
+    r = t.post("/api/fluxo/formulario/ler", json={"nome": "f.docx", "base64": "data:x;base64," + base64.b64encode(buf.getvalue()).decode()})
+    j = r.json()
+    ok(r.status_code == 200 and "5. Passo a passo" in j["texto"] and "Como preencher" not in j["texto"], "lê o .docx em texto (sem as instruções de preenchimento)")
+    ok(j["nome"] == "TROCA DE EMPENHO" and j["codigo"] == "", "pega o nome do processo escrito no formulário")
+    ok(t.post("/api/fluxo/formulario/ler", json={"base64": base64.b64encode(b"nao e docx").decode()}).status_code == 400, "arquivo que não é .docx é recusado")
+
+
 if __name__ == "__main__":
     t = montar()
-    p = teste_processos(t); teste_atividades(t, p); teste_reuniao(t, p); teste_excluir(t, p); teste_timbrado(t)
+    p = teste_processos(t); teste_atividades(t, p); teste_reuniao(t, p); teste_excluir(t, p); teste_timbrado(t); teste_formulario(t)
     print("\n" + ("TUDO OK ✅" if not FALHAS else f"{len(FALHAS)} FALHA(S) ❌"))
     sys.exit(1 if FALHAS else 0)

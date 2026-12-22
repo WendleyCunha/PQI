@@ -56,7 +56,7 @@ RAIA_PADRAO = "Executante"
 
 # mesmas medidas do mapa.html (SIMB / RAIA_W / RAIA_MIN) — o desenho abre igual a um feito à mão
 RAIA_W, RAIA_MIN, ESPACO = 150, 150, 56
-SIMB = {"inicio": (120, 46), "fim": (120, 46), "processo": (160, 66), "decisao": (150, 100), "subprocesso": (160, 66)}
+SIMB = {"inicio": (120, 46), "fim": (120, 46), "processo": (160, 66), "decisao": (150, 100), "subprocesso": (160, 66), "conector": (46, 46)}
 
 ESTADO: dict = {"rodando": False, "ultima": "", "convertidos": 0, "ligados": 0, "erros": [], "fonte_ia": ""}
 _trava = threading.Lock()
@@ -226,10 +226,12 @@ Leia o texto e devolva SOMENTE um JSON neste formato:
  "area": "setor dono do processo",
  "passos": [
    {"id": "P1", "texto": "verbo no infinitivo + objeto, até 60 caracteres",
-    "detalhe": "como fazer, regras e cuidados deste passo (pode ser longo)",
+    "detalhe": "como fazer, regras e cuidados deste passo, COM AS PALAVRAS de quem escreveu (não resuma nem reescreva)",
     "quem": "SETOR que executa este passo (ex.: CX, Fiscal, Logística) — vira a raia do fluxograma",
     "tipo": "atividade", "decisao" ou "predefinido" (predefinido = executar OUTRO processo já existente, sem repetir as etapas dele),
     "sim": "id do passo seguinte se a resposta for Sim, ou FIM (só em decisao)",
+    "proximo": "só em atividade/predefinido: id do passo que vem DEPOIS deste quando NÃO for o próximo da lista (ex.: a exceção volta para o caminho principal, ou volta a um passo anterior), ou FIM; vazio = o próximo da lista",
+    "num": "número do passo no formulário/texto (ex.: \"3\"); exceção que pertence a um passo usa o número dele; vazio se o texto não numera",
     "nao": "id do passo seguinte se a resposta for Não, ou FIM (só em decisao)",
     "estoque": "consome" | "libera" | "transfere" | "" ,
     "registro": "onde o passo fica registrado (tela do sistema, SSAC, observação do pedido, planilha, WhatsApp) — vazio se o texto não diz"}
@@ -244,7 +246,12 @@ Leia o texto e devolva SOMENTE um JSON neste formato:
    "problemas": ["problemas que o texto cita"],
    "lacunas": ["perguntas que o texto NÃO responde e que o levantamento precisa responder"]}}
 Regras (padrão de fluxograma da empresa):
-- Os passos ficam na ordem em que acontecem; atividade segue para o passo seguinte da lista.
+- Os passos ficam na ordem em que acontecem; atividade segue para o passo seguinte da lista, a não ser que "proximo" diga outro.
+- Caminhos: liste primeiro o caminho principal e logo depois de cada decisão o galho da exceção; a atividade do galho usa
+  "proximo" para voltar ao caminho principal (ex.: "Aguardar retorno do pedido" → proximo = a decisão seguinte). Quando
+  dois caminhos terminam no mesmo passo, os dois apontam para ele. Pode apontar para um passo anterior (laço).
+- Se o texto vem do formulário de levantamento (tabela com Nº, "Vai para", "Sim → nº / Não → nº", "Segue outro processo"),
+  use exatamente esses números: "num" = o Nº da linha, e "sim"/"nao"/"proximo" = o id do passo que tem o nº indicado.
 - Toda atividade começa com VERBO NO INFINITIVO + objeto ("Receber solicitação", "Analisar documentação", "Autorizar troca",
   "Comunicar cliente"); nunca substantivo ("Solicitação recebida", "Análise da documentação"). Texto curto, uma ação executável.
 - Uma atividade por passo: não junte duas ações independentes no mesmo passo. Não use nome de setor como atividade.
@@ -334,7 +341,7 @@ def estrutura_da_ia(resposta: Optional[str], area_padrao: str = "") -> Optional[
             continue
         passos.append({"id": tx(p.get("id")) or f"P{k + 1}", "texto": tx(p.get("texto")), "detalhe": tx(p.get("detalhe"))[:1500],
                        "quem": tx(p.get("quem")), "tipo": "decisao" if norm(p.get("tipo")).startswith("decis") else "predefinido" if norm(p.get("tipo")).startswith(("predef", "subproc", "pre-def", "pre def")) else "atividade",
-                       "sim": tx(p.get("sim")), "nao": tx(p.get("nao")),
+                       "sim": tx(p.get("sim")), "nao": tx(p.get("nao")), "proximo": tx(p.get("proximo")), "num": tx(p.get("num"))[:6],
                        "estoque": efeito_estoque(p.get("estoque")), "registro": tx(p.get("registro"))[:200]})
     if len(passos) < 2:
         return None
@@ -431,6 +438,9 @@ def normalizar(e: dict, area_padrao: str = "") -> dict:
                 p["nao"] = "FIM" if p["sim"] != "FIM" else prox
         else:
             p["sim"], p["nao"] = "", ""
+            pr = tx(p.get("proximo"))
+            pr = "FIM" if pr.upper() == "FIM" else pr
+            p["proximo"] = pr if (pr == "FIM" or (pr in vistos and pr != p["id"])) else prox
     out = {"titulo": tx(e.get("titulo")) or "Processo", "area": area, "passos": passos, "regras": str(e.get("regras") or "").strip()}
     if isinstance(e.get("levantamento"), dict):
         out["levantamento"] = e["levantamento"]
@@ -495,8 +505,14 @@ def estruturar(texto: str, titulo: str = "", area: str = "", usar_ia: bool = Tru
 # ══════════════════════════════════════════════════════════════════════════
 # 3) ESTRUTURA → dados do processo (IT TO BE + fluxograma em raias, amarrados)
 # ══════════════════════════════════════════════════════════════════════════
+COL_W, ROW_H, LONGA = 210, 120, 7   # [v9.4] largura da coluna, altura da linha dentro da raia, linha "longa" (vira par de conectores)
+
+
 def montar_fluxo(passos_it: List[dict], estrutura: dict) -> dict:
-    """passos_it (já com id) + estrutura (sim/nao por id da estrutura) → {raias, nos, ligacoes}."""
+    """[v9.4] passos_it (já com id) + estrutura → {raias, nos, ligacoes}, arrumado como um fluxograma feito à mão:
+    • o caminho principal corre reto, da esquerda para a direita; os galhos (exceções) ficam abaixo e voltam para ele;
+    • cada passo vai para onde a estrutura diz (atividade usa "proximo"; decisão usa "sim"/"nao");
+    • linha que volta para trás ou atravessa o desenho vira um par de conectores numerados (1, 2…)."""
     raias, nos, lig = [], [], []
 
     def raia_de(nome):
@@ -507,42 +523,143 @@ def montar_fluxo(passos_it: List[dict], estrutura: dict) -> dict:
             raias.append(r)
         return r["id"]
 
-    x = RAIA_W + 40
+    est = estrutura["passos"]
+    if not est:
+        r = raia_de(RAIA_PADRAO)
+        ini = {"id": uid(), "tipo": "inicio", "texto": "Início", "raia": r, "x": RAIA_W + 40, "ry": 52}
+        fim = {"id": uid(), "tipo": "fim", "texto": "Fim", "raia": r, "x": RAIA_W + 40 + COL_W, "ry": 52}
+        return {"raias": raias, "nos": [ini, fim], "ligacoes": [{"id": uid(), "de": ini["id"], "para": fim["id"], "rotulo": "", "via": None}]}
+    it_de = {p["id"]: x for p, x in zip(est, passos_it)}
+    ids = [p["id"] for p in est]
+    pos = {pid: k for k, pid in enumerate(ids)}
+    P = {p["id"]: p for p in est}
 
-    def add(tipo, texto, raia, passo=None):
-        nonlocal x
+    def saidas(pid):
+        k = pos[pid]
+        prox = ids[k + 1] if k + 1 < len(ids) else "FIM"
+        p = P[pid]
+        if p["tipo"] == "decisao":
+            return [(tx(p.get("sim")) or prox, "Sim"), (tx(p.get("nao")) or "FIM", "Não")]
+        return [(tx(p.get("proximo")) or prox, "")]
+
+    arestas = [("INI", ids[0], "")] + [(u, v, rot) for u in ids for v, rot in saidas(u)]
+    frente = lambda u, v: v == "FIM" or u == "INI" or pos.get(v, -1) > pos[u]   # noqa: E731
+
+    # colunas: caminho mais longo pelas ligações que vão para a frente (a ordem da lista já é a ordem do fluxo)
+    col = {"INI": 0}
+    for pid in ids:
+        ant = [col[u] + 1 for u, v, _ in arestas if v == pid and frente(u, v) and u in col]
+        col[pid] = max(ant) if ant else (col[ids[pos[pid] - 1]] + 1 if pos[pid] else 1)
+    col["FIM"] = max(col.values()) + 1
+
+    # caminho principal: na decisão, o galho curto que volta ao outro é a exceção; senão segue o caminho mais longo
+    seg = {u: [v for v, _ in saidas(u) if frente(u, v) and v != "FIM"] for u in ids}
+    resto = {}
+    for pid in reversed(ids):
+        resto[pid] = 1 + max([resto[v] for v in seg[pid]] or [0])
+
+    def alcanca(a, b, limite=4):
+        """a chega em b em até 'limite' passos e o que vem depois de b é bem maior que o desvio: a é só um galho."""
+        nivel, vistos = [a], {a}
+        for k in range(1, limite + 1):
+            prox_n = []
+            for u in nivel:
+                for v in seg.get(u, []):
+                    if v == b:
+                        return resto[b] >= 2 * k
+                    if v not in vistos:
+                        vistos.add(v); prox_n.append(v)
+            nivel = prox_n
+        return False
+
+    # galho que só termina voltando para trás (laço) não é o caminho principal: quem chega ao Fim tem preferência
+    fim_ok = {}
+    for pid in reversed(ids):
+        fim_ok[pid] = any(v == "FIM" or fim_ok.get(v, False) for v, _ in saidas(pid) if frente(pid, v))
+    principal, atual = [], ids[0]
+    while atual and atual != "FIM" and atual not in principal:
+        principal.append(atual)
+        op = seg[atual]
+        if len(op) == 2 and fim_ok[op[0]] != fim_ok[op[1]]:
+            op = [op[0] if fim_ok[op[0]] else op[1]]
+        elif len(op) == 1 and not fim_ok[op[0]] and any(v == "FIM" for v, _ in saidas(atual)):
+            break   # a decisão encerra aqui; o outro galho é um laço
+        if not op:
+            break
+        if len(op) == 1:
+            atual = op[0]
+            continue
+        a, b = op[0], op[1]
+        atual = b if alcanca(a, b) else a if alcanca(b, a) else (a if resto[a] >= resto[b] else b)
+    no_principal = set(principal)
+
+    # linhas dentro de cada raia: o principal na linha 0; o resto na primeira linha livre (sem cair em cima da linha principal)
+    raia_p = {pid: raia_de(it_de[pid]["quem"]) for pid in ids}
+    raia_ini = raia_p[ids[0]]
+    ocup = {(raia_ini, 0, 0)}
+    linha = {}
+    for pid in principal:
+        ocup.add((raia_p[pid], col[pid], 0)); linha[pid] = 0
+    for a_, b_ in zip(principal, principal[1:]):
+        if raia_p[a_] == raia_p[b_]:
+            for c in range(col[a_] + 1, col[b_]):
+                ocup.add((raia_p[a_], c, 0))
+
+    def livre(raia, c, de=0):
+        r = de
+        while (raia, c, r) in ocup:
+            r += 1
+        ocup.add((raia, c, r))
+        return r
+
+    for pid in ids:
+        if pid not in linha:
+            linha[pid] = livre(raia_p[pid], col[pid])
+
+    def xy(tipo, c, r):
         w, h = SIMB[tipo]
-        n = {"id": uid(), "tipo": tipo, "texto": texto, "raia": raia, "x": x, "ry": round((RAIA_MIN - h) / 2)}
+        return RAIA_W + 40 + c * COL_W + (160 - w) // 2, 25 + r * ROW_H + (100 - h) // 2
+
+    def novo(tipo, texto, raia, c, r, passo=None):
+        x, ry = xy(tipo, c, r)
+        n = {"id": uid(), "tipo": tipo, "texto": texto, "raia": raia, "x": x, "ry": ry}
         if passo:
             n["passo"] = passo
         nos.append(n)
-        x += w + ESPACO
         return n
 
-    est = estrutura["passos"]
-    inicio = add("inicio", "Início", raia_de(passos_it[0]["quem"] if passos_it else RAIA_PADRAO))
-    no_de = {}
-    for p_est, p_it in zip(est, passos_it):
-        tipo = "decisao" if p_est["tipo"] == "decisao" else "subprocesso" if p_est["tipo"] == "predefinido" else "processo"   # [v9.3] processo pré-definido
-        no_de[p_est["id"]] = add(tipo, p_it["rotulo"], raia_de(p_it["quem"]), p_it["id"])
-    fim = add("fim", "Fim", nos[-1]["raia"])
-    alvo = lambda a: fim if a == "FIM" else no_de.get(a)   # noqa: E731
+    no_de = {"INI": novo("inicio", "Início", raia_ini, 0, 0)}
+    for pid in ids:
+        p, x_ = P[pid], it_de[pid]
+        tipo = "decisao" if p["tipo"] == "decisao" else "subprocesso" if p["tipo"] == "predefinido" else "processo"   # [v9.3] processo pré-definido
+        no_de[pid] = novo(tipo, x_["rotulo"], raia_p[pid], col[pid], linha[pid], x_["id"])
+    raia_fim = raia_p[principal[-1]] if principal else raia_ini
+    no_de["FIM"] = novo("fim", "Fim", raia_fim, col["FIM"], livre(raia_fim, col["FIM"]))
 
-    def ligar(de, para, rot=""):
-        if de and para and not any(l["de"] == de["id"] and l["para"] == para["id"] for l in lig):
-            lig.append({"id": uid(), "de": de["id"], "para": para["id"], "rotulo": rot, "via": None})
+    def ligar(de, para, rot="", **lados):
+        if not any(l["de"] == de["id"] and l["para"] == para["id"] for l in lig):
+            lig.append({"id": uid(), "de": de["id"], "para": para["id"], "rotulo": rot, "via": None, **lados})
 
-    if est:
-        ligar(inicio, no_de[est[0]["id"]])
-    for k, p in enumerate(est):
-        n = no_de[p["id"]]
-        prox = no_de[est[k + 1]["id"]] if k + 1 < len(est) else fim
-        if p["tipo"] == "decisao":
-            ligar(n, alvo(p["sim"]) or prox, "Sim")
-            ligar(n, alvo(p["nao"]) or fim, "Não")
-        else:
-            ligar(n, prox)
-    return {"raias": raias, "nos": nos, "ligacoes": lig}
+    # pares de conectores: linha que volta para trás ou que atravessa muitas colunas fora do caminho principal
+    num = 0
+    consecutivos = set(zip(principal, principal[1:])) | {("INI", ids[0])}
+    for u, v, rot in arestas:
+        cu, cv = col[u], col[v]
+        longa = (not frente(u, v)) or (cv - cu >= LONGA and (u, v) not in consecutivos)
+        if not longa:
+            lados = {"ds": "bottom"} if (u in P and P[u]["tipo"] == "decisao" and u in no_principal and v not in no_principal and v != "FIM") else {}
+            ligar(no_de[u], no_de[v], rot, **lados)
+            continue
+        num += 1
+        ru, rv = no_de[u]["raia"], no_de[v]["raia"]
+        c1 = novo("conector", str(num), ru, cu, livre(ru, cu, 1))
+        c2 = novo("conector", str(num), rv, max(1, cv - 1), livre(rv, max(1, cv - 1), 1))
+        ligar(no_de[u], c1, rot, ds="bottom")
+        ligar(c2, no_de[v])
+    # da esquerda para a direita (início primeiro, fim por último)
+    ini, fim = no_de["INI"], no_de["FIM"]
+    meio = sorted((n for n in nos if n is not ini and n is not fim), key=lambda n: (n["x"], n["ry"]))
+    return {"raias": raias, "nos": [ini] + meio + [fim], "ligacoes": lig}
 
 
 def espelho(passos_it: List[dict], F: dict) -> dict:
@@ -568,8 +685,8 @@ def montar_dados(estrutura: dict, codigo: str, artigo_id: Optional[str] = None) 
         if dec:
             ramos = f"Sim → {_nome_alvo(p['sim'], estrutura)} · Não → {_nome_alvo(p['nao'], estrutura)}"
             regra = tx((regra + " · " if regra else "") + ramos)
-        it = {"id": uid(), "descricao": tx(desc)[:2000], "rotulo": p["texto"], "quem": p["quem"], "sistema": "", "regra": regra, "obs": ""}
-        real = {"id": uid(), "descricao": tx(desc)[:2000], "rotulo": p["texto"], "quem": p["quem"], "sistema": "", "dado": "",
+        it = {"id": uid(), "num": tx(p.get("num"))[:6], "descricao": tx(desc)[:2000], "rotulo": p["texto"], "quem": p["quem"], "sistema": "", "regra": regra, "obs": ""}
+        real = {"id": uid(), "num": tx(p.get("num"))[:6], "descricao": tx(desc)[:2000], "rotulo": p["texto"], "quem": p["quem"], "sistema": "", "dado": "",
                 "fonte": "Documento / IT", "tempo_min": "", "vezes_mes": "", "it_ref": it["id"], "aderencia": "Conforme",
                 "diferenca": "", "obs": regra, "autor": "Fluxo automático", "criado_em": quando, "data_obs": hoje,
                 "estoque": efeito_estoque(p.get("estoque")), "registro": tx(p.get("registro"))[:200]}
