@@ -136,8 +136,14 @@ def teste_ia():
     ok(F.estrutura_da_ia("não sei", "") is None and F.estrutura_da_ia('{"passos":[]}', "") is None, "resposta inválida é descartada")
     orig = F.chamar_ia
     F.chamar_ia = lambda t, *a, **k: "lixo"; os.environ["GEMINI_API_KEY"] = "x"
-    e2 = F.estruturar("1. Abra.\n2. Feche.", "T", "TI")
-    ok(e2["origem"] == "regras" and len(e2["passos"]) == 2, "IA falhou → cai para a leitura por regras")
+    try:
+        F.estruturar("1. Abra.\n2. Feche.", "T", "TI"); falhou = False
+    except F.IAFalhou:
+        falhou = True
+    ok(falhou, "[v9.6] IA configurada que falha: NÃO monta sem ela (não troca um fluxo bom por um pior) — avisa")
+    os.environ.pop("GEMINI_API_KEY", None)
+    ok(F.estruturar("1. Abra.\n2. Feche.", "T", "TI")["origem"] == "regras", "sem IA configurada: leitura por regras")
+    os.environ["GEMINI_API_KEY"] = "x"
     F.chamar_ia = lambda t, *a, **k: js
     ok(F.estruturar("qualquer texto livre", "", "TI")["origem"] in ("gemini", "ia"), "IA ok → usa a estrutura da IA")
     F.chamar_ia = orig; os.environ.pop("GEMINI_API_KEY", None)

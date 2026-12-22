@@ -271,6 +271,7 @@ dialog .mf{display:flex;gap:8px;justify-content:flex-end;padding:12px 18px;borde
 @keyframes gira{to{transform:rotate(360deg)}}
 .trabalhando{position:fixed;inset:0;background:rgba(15,20,30,.35);display:grid;place-items:center;z-index:98}
 .trabalhando div{background:var(--sheet);border-radius:12px;padding:20px 24px;display:flex;gap:12px;align-items:center;max-width:420px;box-shadow:0 20px 60px rgba(0,0,0,.25)}
+.trabalhando.montando{inset:auto 18px 18px auto;background:none;display:block;pointer-events:none} .trabalhando.montando div{border-left:4px solid #C9A227;max-width:380px;pointer-events:auto}
 @media (max-width:980px){
   .grade2,.duas,.reu,.diff{grid-template-columns:1fr}
 }
@@ -373,6 +374,27 @@ function ii(t) { return `<span class="pqi-i" tabindex="0" role="button" aria-lab
   addEventListener("scroll", esconder, true); })();
 function trabalhando(msg) { const d = document.createElement("div"); d.className = "trabalhando"; d.innerHTML = `<div><span class="spin"></span><span>${esc(msg)}</span></div>`; document.body.appendChild(d); return () => d.remove(); }
 async function comEspera(msg, fn) { const fim = trabalhando(msg); try { return await fn(); } finally { fim(); } }
+// [v9.6] a montagem com IA roda em segundo plano: acompanha o andamento (pode levar alguns minutos) sem prender a página
+const ACOMP = {};
+function acompanharMontagem(job, aoFim) {
+  if (!job || !job.id) return;
+  if (ACOMP[job.id]) return;
+  const d = document.createElement("div"); d.className = "trabalhando montando";
+  d.innerHTML = `<div><span class="spin"></span><span><b>${esc(job.codigo || "Processo")}</b> — <span class="mEt">${esc(job.etapa || "Montando…")}</span><br><small class="mT dica"></small></span></div>`;
+  document.body.appendChild(d); ACOMP[job.id] = d;
+  const fim = (st) => { d.remove(); delete ACOMP[job.id];
+    if (st && st.status === "ok") toast(`${st.codigo || "Processo"} montado — passo a passo, IT e fluxograma prontos (${st.segundos}s)`, 6000);
+    else if (st && st.status === "erro") toast(st.erro || "Não consegui montar.", 12000);
+    S.ficha = null; recarregarBase().then(() => { if (aoFim) aoFim(st); else render(); }); };
+  const passo = async () => {
+    let st = null;
+    try { st = await api(`/api/fluxo/montagem/${encodeURIComponent(job.id)}`); }
+    catch (e) { if (/não encontrada/i.test(e.message)) return fim({ status: "erro", erro: e.message }); setTimeout(passo, 5000); return; }
+    if (st.status === "rodando") { const et = d.querySelector(".mEt"), tt = d.querySelector(".mT");
+      if (et) et.textContent = st.etapa || "Montando…"; if (tt) tt.textContent = `${st.segundos}s · pode levar alguns minutos — não precisa clicar de novo`; setTimeout(passo, 3000); return; }
+    fim(st); };
+  setTimeout(passo, 1500);
+}
 
 // ───────────── modal ─────────────
 const DLG = $("#dlg");
@@ -701,8 +723,9 @@ function novoProcesso(pre) {
     [{ r: "Cancelar" }, { r: "Criar e montar com IA", c: "pri", f: async () => {
       const nome = $("#npNome").value.trim(); if (!nome) throw new Error("Dê um nome ao processo.");
       const corpo = { nome, dep: $("#npDep").value, subsetor: $("#npSub").value, atividade: $("#npAt").value.trim() || nome, dono: lerPick("npPk").join(", "), texto: $("#npTx").value };
-      const r = await comEspera(corpo.texto.trim() ? "A IA está montando o passo a passo, a IT e o fluxograma…" : "Criando o processo…", () => api("/api/fluxo/processos", "POST", corpo));
-      DLG.close(); toast(`${r.codigo} criado`); await recarregarBase(); ir("processo", r.id, corpo.texto.trim() ? "fluxograma" : "hoje"); } }], true);
+      const r = await comEspera("Criando o processo…", () => api("/api/fluxo/processos", "POST", corpo));
+      DLG.close(); toast(`${r.codigo} criado${r.job ? " — a IA está montando em segundo plano" : ""}`); await recarregarBase(); ir("processo", r.id, "hoje");
+      if (r.job) acompanharMontagem(r.job); } }], true);
   const subs = () => { const st = S.base.setores.find((s) => s.id === $("#npDep").value) || { subsetores: [] }; $("#npSub").innerHTML = `<option value="">— a área inteira —</option>` + st.subsetores.map((x) => `<option${pre.subsetor === x ? " selected" : ""}>${esc(x)}</option>`).join("");
     $("#npAtL").innerHTML = (S.base.atividades[st.id] || []).filter((a) => !a.processo_id).map((a) => `<option value="${esc(a.atividade)}">`).join(""); };
   $("#npDep").onchange = subs; subs(); ligarPick("npPk");
@@ -781,7 +804,9 @@ function abaHoje(corpo, P) {
       <div class="linha2"><select data-k="estoque" aria-label="Mexe no estoque?" title="O que este passo faz com o saldo do pedido">${[["", "Estoque: não mexe / não sei"], ["consome", ESTQ.consome], ["libera", ESTQ.libera], ["transfere", ESTQ.transfere]].map(([v, t]) => `<option value="${v}"${(x.estoque || "") === v ? " selected" : ""}>${t}</option>`).join("")}</select>
         <input data-k="registro" value="${esc(x.registro || "")}" placeholder="Onde fica registrado (SSAC, observação do pedido, planilha…)" aria-label="Onde fica registrado"></div>` : `<div>${esc(x.descricao || "")}</div>${x.sistema || x.registro ? `<small class="dica">${esc([x.sistema, x.registro ? "registro: " + x.registro : ""].filter(Boolean).join(" · "))}</small>` : ""}`}
     </div></div>`;
+  if (P.montando && P.montando.status === "rodando") acompanharMontagem(P.montando);
   corpo.innerHTML = `<div class="pg" style="max-width:1100px">
+    ${P.montando && P.montando.status === "rodando" ? `<div class="aviso">⏳ Este processo está sendo montado pela IA (começou às ${esc(String(P.montando.inicio || "").slice(11, 16))}, por ${esc(P.montando.por || "")}). Ele se atualiza sozinho quando terminar.</div>` : ""}
     ${pend ? `<div class="aviso">📥 Respondendo: “${esc(pend.pergunta)}”${pend.obs ? ` — ${esc(pend.obs)}` : ""}. Corrija o passo ou reescreva abaixo: a pergunta fica respondida.</div>` : ""}
     <div class="card"><h3>✍️ Como é feito hoje ${ii("Cada símbolo do <b>fluxograma</b> é um passo aqui. No fluxograma fica o resumo (o nome do símbolo); aqui ficam os <b>detalhes</b> de cada passo. Tudo é salvo sozinho.<br><br>Para <b>incluir, tirar, mudar de ordem ou de raia</b> um passo, mexa no fluxograma — ele aparece aqui na hora. Mudar o nome aqui muda o símbolo.")}
       <span class="ac"><span class="dica" id="hSt"></span><button type="button" class="sm" data-ab2="fluxograma">Ver fluxograma</button></span></h3>
@@ -794,7 +819,7 @@ function abaHoje(corpo, P) {
         ${P.editado_a_mao && P.texto_passos ? `<div class="aviso" style="margin:0 0 8px">✋ O passo a passo foi <b>ajustado à mão</b> depois da última montagem. Refazer a partir do texto original <b>desfaz esses ajustes</b>. Para manter, comece do passo a passo de hoje: <button type="button" class="sm" id="hUsarPassos">Usar o passo a passo de hoje como texto</button></div>` : ""}
         <textarea class="texto" id="hTx" placeholder="${esc(MODELO_TEXTO)}">${esc(P.texto)}</textarea>
         <label class="f">O que mudou? <span class="dica">(vai para o histórico)</span><input id="hMot" maxlength="200" placeholder="Ex.: incluí a conferência do Fiscal"></label>
-        <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="pri" id="hSalvar">${L.length ? "Refazer com IA" : "Montar com IA"}</button>
+        <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="pri" id="hSalvar"${P.montando && P.montando.status === "rodando" ? " disabled" : ""}>${L.length ? "Refazer com IA" : "Montar com IA"}</button>
           <button type="button" id="hDocx" title="Carrega o formulário de levantamento preenchido (Word) no texto acima">📎 Carregar formulário (.docx)</button>
           ${P.dep ? `<button type="button" id="hForm" title="Formulário em branco do setor">⬇ Formulário em branco</button>` : ""}</div></div></details>` : ""}
   </div>`;
@@ -823,10 +848,11 @@ function abaHoje(corpo, P) {
     const texto = $("#hTx", corpo).value;
     if (L.length && !(await confirma("Refazer com IA", "O passo a passo, a IT e o fluxograma deste processo serão refeitos a partir do texto. O que foi feito à mão é substituído. Continuar?", "Refazer"))) return;
     try {
-      await comEspera("A IA está montando o passo a passo, a IT e o fluxograma…", () => api(`/api/fluxo/processos/${encodeURIComponent(P.id)}/texto`, "PUT", { texto, motivo: $("#hMot", corpo).value, pendencia_id: pend ? pend.id : null }));
+      b.disabled = true;
+      const r = await api(`/api/fluxo/processos/${encodeURIComponent(P.id)}/texto`, "PUT", { texto, motivo: $("#hMot", corpo).value, pendencia_id: pend ? pend.id : null });
       if (pend) S.pendencia = null;
-      toast("Processo montado — nova revisão da IT"); S.ficha = null; await recarregarBase(); render();
-    } catch (e) { toast(e.message, 6000); }
+      acompanharMontagem(r.job);
+    } catch (e) { b.disabled = false; toast(e.message, 8000); }
   };
   $$("[data-ab2]", corpo).forEach((x) => (x.onclick = () => ir("processo", encodeURIComponent(P.id) + "/" + x.dataset.ab2)));
 }
@@ -1090,8 +1116,9 @@ async function vValidacoes(palco) {
     const c = b.closest("[data-v]"), v = L.find((x) => x.id === c.dataset.v), ac = b.dataset.ac;
     const corpo = { acao: ac, texto_novo: (c.querySelector(".vTx") || {}).value || null, obs: (c.querySelector(".vObs") || {}).value || "", dep: (c.querySelector(".vDep") || {}).value || null, nome: (c.querySelector(".vNome") || {}).value || null };
     const rota = v.status === "dono" ? "dono" : "admin";
-    try { await comEspera(ac === "aplicar" ? "Aplicando: a IA está refazendo o processo…" : "Gravando…", () => api(`/api/fluxo/validacoes/${encodeURIComponent(v.id)}/${rota}`, "POST", corpo));
-      toast({ aplicar: "Aplicado — processo atualizado", aprovar: "Aprovado — foi para o administrador", recusar: "Recusado", devolver: "Devolvido ao dono" }[ac]); await recarregarBase(); render(); } catch (e) { toast(e.message, 6000); }
+    try { const rr = await comEspera(ac === "aplicar" ? "Aplicando…" : "Gravando…", () => api(`/api/fluxo/validacoes/${encodeURIComponent(v.id)}/${rota}`, "POST", corpo));
+      if (rr && rr.job) acompanharMontagem(rr.job, () => {});
+      toast({ aplicar: "Aplicado — a IA está remontando o processo em segundo plano", aprovar: "Aprovado — foi para o administrador", recusar: "Recusado", devolver: "Devolvido ao dono" }[ac]); await recarregarBase(); render(); } catch (e) { toast(e.message, 6000); }
   }));
 }
 function listaPendAgente(box, pend) {
