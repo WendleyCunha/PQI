@@ -112,7 +112,9 @@ def teste_processos(t):
     ok(at and at["processo_id"] == p["id"], "o processo entrou na lista de atividades da área (amarrado)")
     ok(t.post("/api/fluxo/processos", json={"nome": "Troca de empenho", "dep": "cx", "texto": TEXTO}).status_code == 409, "nome repetido recusado")
     fi = t.get(f"/api/fluxo/processos/{p['id']}").json()
-    ok("Receber a solicitação" in fi["texto"] and fi["texto_de"] == "passos" and len(fi["passos_it"]) == 5 and "nunca trocar" in (fi["it_dados"]["regras"] + json.dumps(fi["passos_it"], ensure_ascii=False)),
+    ok([l for l in fi["texto"].splitlines() if l.strip()] == [l for l in TEXTO.splitlines() if l.strip()] and fi["texto_de"] == "fonte" and "Receber a solicitação" in fi["texto_passos"]
+       and not fi["editado_a_mao"] and fi["montagem"] is not None, "[v9.5] ficha mostra o texto ORIGINAL (refazer parte dele), não o resumo da IA")
+    ok(len(fi["passos_it"]) == 5 and "nunca trocar" in (fi["it_dados"]["regras"] + json.dumps(fi["passos_it"], ensure_ascii=False)),
        "ficha: texto, IT (as regras não se perdem)")
     # [v8.2] Como é hoje: detalhe de um passo salvo sozinho; o nome muda o símbolo do fluxograma junto
     x0 = fi["passos_real"][0]
@@ -122,7 +124,8 @@ def teste_processos(t):
     ok(r.status_code == 200 and r.json()["passo"]["rotulo"] == "Receber pedido" and no and no["texto"] == "Receber pedido",
        "passo editado: detalhe salvo e o símbolo amarrado mudou de nome junto")
     fi2 = t.get(f"/api/fluxo/processos/{p['id']}").json()
-    ok("pelo WhatsApp" in fi2["texto"] and fi2["texto_de"] == "passos", "o texto do processo sai dos passos (o fluxograma gera o processo)")
+    ok([l for l in fi2["texto"].splitlines() if l.strip()] == [l for l in TEXTO.splitlines() if l.strip()] and fi2["editado_a_mao"] and "pelo WhatsApp" in fi2["texto_passos"],
+       "[v9.5] passo ajustado à mão: o texto original continua, a ficha avisa e oferece o passo a passo de hoje")
     ok(t.put(f"/api/fluxo/processos/{p['id']}/passos/nao-existe", json={"descricao": "x"}).status_code == 404, "passo que não existe: 404")
     # [v8.35] o fluxograma grava por /api/mapa (fora daqui): a próxima gravação do Fluxo interno NÃO pode voltar a cópia velha
     t.get("/api/fluxo/base")   # deixa a cópia na memória

@@ -153,12 +153,18 @@ def _fonte(reg: dict) -> Optional[dict]:
 
 
 def texto_do_processo(reg: dict) -> tuple:
-    """(texto, de_onde): [v8.2] o processo é o que está no passo a passo (que o fluxograma também mexe): o texto sai
-    dos passos de hoje. O texto de origem só vale enquanto ainda não há passos (processo recém-criado)."""
+    """(texto, de_onde): [v9.5] o texto ORIGINAL (o formulário ou o texto que montou o processo) — refazer com IA sempre parte
+    dele, nunca do resumo que a própria IA gerou (senão o processo empobrece a cada refação). Sem texto de origem (processo
+    desenhado à mão), o texto sai do passo a passo de hoje."""
     f = _fonte(reg)
-    d = reg.get("dados") or {}
-    if f and not any(tx(x.get("descricao")) for x in d.get("passos_real") or []):
+    if f and any(tx(x) for x in f.get("passos") or []):
         return "\n".join(str(x) for x in f.get("passos") or []), "fonte"
+    return texto_dos_passos(reg), "passos"
+
+
+def texto_dos_passos(reg: dict) -> str:
+    """O passo a passo de hoje escrito como texto (para refazer a partir do que foi ajustado à mão)."""
+    d = reg.get("dados") or {}
     linhas = []
     for i, x in enumerate([x for x in d.get("passos_real") or [] if tx(x.get("descricao"))] or
                           [x for x in d.get("passos_it") or [] if tx(x.get("descricao"))], 1):
@@ -166,7 +172,13 @@ def texto_do_processo(reg: dict) -> tuple:
     regras = tx((d.get("it") or {}).get("regras"))
     if regras:
         linhas += ["", "Regras gerais:", (d.get("it") or {}).get("regras")]
-    return "\n".join(linhas), ("passos" if linhas else "vazio")
+    return "\n".join(linhas)
+
+
+def editado_a_mao(d: dict) -> bool:
+    """[v9.5] O passo a passo mudou depois da última montagem (ajuste no Como é hoje ou no fluxograma)?"""
+    ass = (d.get("montagem") or {}).get("assinatura")
+    return bool(ass) and F.assinatura(d.get("passos_real") or []) != ass
 
 
 def _setor_por_id(u: dict, dep: str) -> dict:
@@ -191,6 +203,8 @@ def resumo(reg: dict, setores: list) -> dict:
     oa = d.get("origem_agente") or {}
     auto = (oa.get("por") or {}).get("nome") == "Fluxo automático"
     situacao = ("Sem passos" if not real and not it else "Montado pela IA" if auto else "Em levantamento")
+    if auto and real and (d.get("montagem") or {}).get("pendencias") and not editado_a_mao(d):
+        situacao = "Montado com pendências"   # [v9.5] a conferência da montagem achou problema que a IA não resolveu
     if str((d.get("validacao") or {}).get("parecer", "")).startswith("Validado"):
         situacao = "Validado"
     return {"id": reg["id"], "codigo": tx(d.get("codigo")), "nome": tx(d.get("nome")), "area": tx(d.get("area")),
@@ -287,7 +301,10 @@ def ficha(pid: str, request: Request):
     hist.sort(key=lambda h: h.get("em") or "", reverse=True)
     vals = [v for v in _memo("vals", lambda: A.P["listar"](COL_VAL)) if v.get("processo_id") == pid]
     vals.sort(key=lambda v: v.get("criado_em") or "", reverse=True)
-    return {**resumo(reg, _setores(u)), "texto": texto, "texto_de": de_onde,
+    mont = d.get("montagem") or {}
+    return {**resumo(reg, _setores(u)), "texto": texto, "texto_de": de_onde, "texto_passos": texto_dos_passos(reg) if de_onde == "fonte" else "",
+            "editado_a_mao": editado_a_mao(d),
+            "montagem": {k: mont.get(k) for k in ("em", "ia", "modelo", "formulario", "rodadas", "pendencias", "avisos")} if mont else None,
             "passos_real": [{k: x.get(k) for k in ("id", "descricao", "rotulo", "quem", "sistema", "decisao", "obs", "estoque", "registro")} for x in d.get("passos_real") or [] if tx(x.get("descricao"))],
             "levantamento": d.get("levantamento") or {},
             "passos_it": [{k: x.get(k) for k in ("id", "descricao", "rotulo", "quem", "sistema", "regra", "decisao")} for x in d.get("passos_it") or [] if tx(x.get("descricao"))],
@@ -695,7 +712,7 @@ def analisar_reuniao(u: dict, reu: dict) -> list:
     lista = []
     for p in procs:
         d = p.get("dados") or {}
-        t, _ = texto_do_processo(p)
+        t = texto_dos_passos(p)
         lista.append(f"- {tx(d.get('codigo'))} · {tx(d.get('nome'))} · setor {tx(d.get('area'))}: {tx(t)[:300]}")
     pedido = "PROCESSOS QUE EXISTEM:\n" + "\n".join(lista) + "\n\nANOTAÇÕES DA REUNIÃO (" + tx(reu.get("titulo")) + ", " + tx(reu.get("data")) + "):\n" + str(reu.get("texto") or "")
     j = _json(ia(INSTR_REUNIAO, pedido))

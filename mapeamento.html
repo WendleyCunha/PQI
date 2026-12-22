@@ -627,7 +627,7 @@ function respDe(p) {
   const at = ats.find((a) => a.processo_id === p.id) || ats.find((a) => nrm(a.atividade) === nrm(p.atividade));
   return at && (at.pessoas || []).length ? at.pessoas.join(", ") : (p.dono || "");
 }
-const SIT = { "Sem passos": "am", "Montado pela IA": "ia", "Em levantamento": "p", Validado: "ok" };
+const SIT = { "Sem passos": "am", "Montado pela IA": "ia", "Montado com pendências": "am", "Em levantamento": "p", Validado: "ok" };
 async function vProcessos(palco) {
   migalha([["Processos"]]);
   const f = S.filtro.pr || (S.filtro.pr = { busca: "", area: "", sit: "" });
@@ -655,6 +655,19 @@ const MODELO_TEXTO = "Escreva como o processo é feito HOJE, do começo ao fim �
 // [v8.9] cada passo diz o que faz com o saldo do pedido — é o foco dos levantamentos de estoque
 const ESTQ = { consome: "▼ Consome saldo", libera: "▲ Libera saldo", transfere: "⇄ Passa a peça" };
 const estqBadge = (v) => (ESTQ[v] ? `<span class="estq ${v}">${ESTQ[v]}</span>` : "");
+// [v9.5] o que a conferência da montagem achou (e que a IA não conseguiu resolver) — nada fica escondido
+function montagemHTML(P) {
+  const M = P.montagem;
+  if (!M || (!(M.pendencias || []).length && !(M.avisos || []).length)) return "";
+  const pend = M.pendencias || [], av = M.avisos || [];
+  const quem = M.ia ? `IA (${esc(M.modelo || M.ia)})${M.rodadas ? ` · ${M.rodadas} correção(ões) pedida(s) pelo PQI` : ""}` : M.formulario ? "colunas do formulário (sem IA)" : "leitura por regras (sem IA)";
+  return `<div class="card" style="margin-top:16px;border-left:4px solid ${pend.length ? "#B45309" : "#C9A227"}"><h3>${pend.length ? `⚠️ Montagem com ${pend.length} pendência(s)` : "🔎 Conferência da montagem"}
+    ${ii("Depois que a IA desenha o caminho, o PQI confere: todo passo é alcançado a partir do início, todo caminho chega ao fim, todo passo e toda exceção do formulário aparecem, nada foi inventado e o “Vai para” foi respeitado. Se achar problema, devolve a lista para a IA corrigir (até 2 vezes). O que sobrar aparece aqui.")}</h3><div class="cp">
+    <p class="dica" style="margin:0 0 6px">Montado por ${quem}${M.em ? ` em ${esc(diaBR(M.em.slice(0, 10)))}` : ""}.${P.editado_a_mao ? " O passo a passo foi ajustado à mão depois — confira com <b>✔ Validar fluxograma</b>." : ""}</p>
+    ${pend.length ? `<b>Precisa resolver</b><ul>${pend.map((x) => `<li>${esc(x)}</li>`).join("")}</ul><p class="dica">Resolva no fluxograma, ou complete o formulário (ex.: coluna “Vai para”) e refaça com IA.</p>` : ""}
+    ${av.length ? `<details${pend.length ? "" : " open"}><summary class="dica">${av.length} observação(ões)</summary><ul>${av.map((x) => `<li class="dica">${esc(x)}</li>`).join("")}</ul></details>` : ""}
+  </div></div>`;
+}
 function levHTML(P) {
   const L = P.levantamento || {}, ps = P.passos_real || [], cont = (k) => ps.filter((x) => x.estoque === k).length;
   const temAlgo = L.gatilho || L.entrega || (L.excecoes || []).length || (L.estoque || []).length || L.volume || (L.problemas || []).length || (L.lacunas || []).length || ps.some((x) => x.estoque);
@@ -774,8 +787,11 @@ function abaHoje(corpo, P) {
       <span class="ac"><span class="dica" id="hSt"></span><button type="button" class="sm" data-ab2="fluxograma">Ver fluxograma</button></span></h3>
       <div class="cp" id="hLista">${L.length ? L.map(linha).join("") : soIT ? `<div class="aviso">Ainda não há passo de como é feito hoje. Abaixo, os passos da IT.</div>${passosHTML(P.passos_it)}`
         : '<div class="vazio"><b>Sem passos ainda</b>Desenhe no <b>Fluxograma</b> (cada símbolo vira um passo aqui) ou escreva o processo abaixo e a IA monta tudo.</div>'}</div></div>
+    ${montagemHTML(P)}
     ${levHTML(P)}
-    ${ed ? `<details class="card" style="margin-top:16px"${L.length ? "" : " open"}><summary>🤖 Escrever o processo inteiro e montar com IA ${ii("A IA lê o texto e monta o passo a passo, a IT (nova revisão) e o fluxograma. <b>O que foi desenhado à mão é substituído.</b> O texto já vem com os passos de hoje.")}</summary><div class="cp">
+    ${ed ? `<details class="card" style="margin-top:16px"${L.length ? "" : " open"}><summary>🤖 Escrever o processo inteiro e montar com IA ${ii("A IA lê o texto e monta o passo a passo, a IT (nova revisão) e o fluxograma, e o PQI confere o resultado (pede correção à IA se achar problema). <b>O que foi desenhado à mão é substituído.</b> O texto abaixo é o <b>original</b> (o formulário ou o texto que montou o processo): refazer sempre parte dele.")}</summary><div class="cp">
+        ${P.texto_de === "fonte" ? `<div class="dica" style="margin:0 0 6px">📄 Texto original que montou este processo${P.montagem && P.montagem.em ? ` (montado em ${esc(diaBR(P.montagem.em.slice(0, 10)))})` : ""}.</div>` : ""}
+        ${P.editado_a_mao && P.texto_passos ? `<div class="aviso" style="margin:0 0 8px">✋ O passo a passo foi <b>ajustado à mão</b> depois da última montagem. Refazer a partir do texto original <b>desfaz esses ajustes</b>. Para manter, comece do passo a passo de hoje: <button type="button" class="sm" id="hUsarPassos">Usar o passo a passo de hoje como texto</button></div>` : ""}
         <textarea class="texto" id="hTx" placeholder="${esc(MODELO_TEXTO)}">${esc(P.texto)}</textarea>
         <label class="f">O que mudou? <span class="dica">(vai para o histórico)</span><input id="hMot" maxlength="200" placeholder="Ex.: incluí a conferência do Fiscal"></label>
         <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="pri" id="hSalvar">${L.length ? "Refazer com IA" : "Montar com IA"}</button>
@@ -795,6 +811,7 @@ function abaHoje(corpo, P) {
     c.addEventListener("input", () => { clearTimeout(timers[chave]); st.textContent = "…"; timers[chave] = setTimeout(() => gravar(pid, k, c.value, c), 700); });
     c.addEventListener("blur", () => { if (timers[chave]) { clearTimeout(timers[chave]); timers[chave] = null; gravar(pid, k, c.value, c); } });
   });
+  const up = $("#hUsarPassos", corpo); if (up) up.onclick = () => { $("#hTx", corpo).value = P.texto_passos; toast("Texto trocado pelo passo a passo de hoje"); };
   const hd = $("#hDocx", corpo); if (hd) hd.onclick = async () => {
     try { const r = await lerFormulario(); if (!r) return;
       if (r.codigo && r.processo_id && r.processo_id !== P.id && !(await confirma("Formulário de outro processo", `O formulário diz <b>${esc(r.codigo)}</b>, mas este é o <b>${esc(P.codigo)}</b>. Carregar mesmo assim?`, "Carregar"))) return;

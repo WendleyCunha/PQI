@@ -48,10 +48,11 @@ from typing import List, Optional
 from fastapi import APIRouter, HTTPException, Request
 
 import agente as A
+import formulario as FO
 
 router = APIRouter(prefix="/api/agente/fluxo", tags=["agente-fluxo"])
 
-MAX_PASSOS = 40
+MAX_PASSOS = 60
 RAIA_PADRAO = "Executante"
 
 # mesmas medidas do mapa.html (SIMB / RAIA_W / RAIA_MIN) — o desenho abre igual a um feito à mão
@@ -286,20 +287,20 @@ def gemini_ligado() -> bool:
     return bool(os.environ.get("GEMINI_API_KEY", "").strip())
 
 
-def _gemini(texto: str) -> Optional[str]:
+def _gemini(texto: str, instrucao: str = "") -> Optional[str]:
     chave = os.environ.get("GEMINI_API_KEY", "").strip()
     if not chave:
         return None
     modelo = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash").strip()
-    corpo = {"systemInstruction": {"parts": [{"text": INSTRUCAO_IA}]},
-             "contents": [{"role": "user", "parts": [{"text": texto[:30000]}]}],
-             "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json"}}
+    corpo = {"systemInstruction": {"parts": [{"text": instrucao or INSTRUCAO_IA}]},
+             "contents": [{"role": "user", "parts": [{"text": texto[:60000]}]}],
+             "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json", "maxOutputTokens": 32768}}
     req = urllib.request.Request(
         f"https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent",
         data=json.dumps(corpo).encode("utf-8"),
         headers={"Content-Type": "application/json", "x-goog-api-key": chave}, method="POST")
     try:
-        with urllib.request.urlopen(req, timeout=90) as r:
+        with urllib.request.urlopen(req, timeout=180) as r:
             dados = json.loads(r.read().decode("utf-8"))
         partes = (((dados.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [])
         return "".join(p.get("text", "") for p in partes).strip() or None
@@ -308,16 +309,82 @@ def _gemini(texto: str) -> Optional[str]:
         return None
 
 
-def chamar_ia(texto: str) -> Optional[str]:
-    """Gemini (grátis) primeiro; senão a IA que o Agente já usa (AGENTE_IA); None = sem IA."""
-    r = _gemini(texto)
+def _groq_fluxo(instrucao: str, texto: str) -> Optional[str]:
+    """[v9.5] Groq só para montar o fluxo: mais raciocínio e mais espaço de resposta que o Agente (que precisa ser rápido).
+    Tenta com raciocínio alto e modo JSON; se o plano recusar (tamanho/limite), cai para médio e depois para o pedido normal."""
+    chave = os.environ.get("GROQ_API_KEY", "").strip()
+    if A.provedor() != "groq" or not chave:
+        return None
+    modelo = os.environ.get("GROQ_MODEL_FLUXO") or os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b")
+    modo_json, esperas = True, 0
+    tentativas = [("high", 20000), ("medium", 12000), ("low", 8000)]
+    k = 0
+    while k < len(tentativas):
+        esforco, maximo = tentativas[k]
+        corpo = {"model": modelo, "temperature": 0.2, "max_tokens": maximo,
+                 "messages": [{"role": "system", "content": instrucao}, {"role": "user", "content": texto[:60000]}]}
+        if "gpt-oss" in modelo:
+            corpo.update(reasoning_effort=esforco, include_reasoning=False)
+        if modo_json:
+            corpo["response_format"] = {"type": "json_object"}
+        try:
+            r = A._http_json("https://api.groq.com/openai/v1/chat/completions", corpo, {"Authorization": "Bearer " + chave}, timeout=180)
+            txt = ((r.get("choices") or [{}])[0].get("message") or {}).get("content", "").strip()
+            if txt:
+                ESTADO["modelo_ia"] = f"{modelo} ({esforco})"
+                return txt
+        except urllib.error.HTTPError as e:
+            try:
+                msg = e.read().decode("utf-8", "ignore")[:300]
+            except Exception:  # noqa: BLE001
+                msg = ""
+            print(f"[fluxo_auto] Groq recusou ({e.code}, {esforco}): {msg}")
+            if e.code == 400 and modo_json and "json" in msg.lower():
+                modo_json = False   # o modelo não aceita o modo JSON: tenta de novo igual, sem ele
+                continue
+            lim = re.search(r"Limit\s+(\d+),\s*Requested\s+(\d+)", msg)
+            if e.code in (413, 429) and lim and int(lim.group(2)) > int(lim.group(1)):
+                # pedido maior que o limite do plano: diminui o espaço de resposta para caber e tenta de novo
+                cabe = maximo - (int(lim.group(2)) - int(lim.group(1))) - 300
+                if cabe >= 3000 and (k + 1 >= len(tentativas) or tentativas[k + 1][1] > cabe):
+                    tentativas.insert(k + 1, (esforco if esforco != "high" else "medium", cabe))
+            elif e.code == 429 and esperas < 2:
+                esperas += 1   # limite por minuto (duas chamadas seguidas): espera e repete a mesma
+                espera = e.headers.get("retry-after") if e.headers else None
+                try:
+                    time.sleep(min(30.0, float(espera or 12)))
+                except ValueError:
+                    time.sleep(12)
+                continue
+        except (urllib.error.URLError, TimeoutError, ValueError, KeyError) as e:
+            print(f"[fluxo_auto] Groq falhou ({esforco}): {type(e).__name__}: {e}")
+        k += 1
+    return None
+
+
+def chamar_ia(texto: str, instrucao: str = "") -> Optional[str]:
+    """Gemini (grátis) primeiro; senão a IA que o Agente já usa (AGENTE_IA), com mais raciocínio para o fluxo; None = sem IA."""
+    instrucao = instrucao or INSTRUCAO_IA
+    r = _gemini(texto, instrucao)
     if r:
         ESTADO["fonte_ia"] = "gemini"
         return r
-    r = A.ia_texto(INSTRUCAO_IA, texto[:30000], max_tokens=4000) if A.provedor() else None
+    r = _groq_fluxo(instrucao, texto)
+    if not r and A.provedor():
+        r = A.ia_texto(instrucao, texto[:30000], max_tokens=8000)
     if r:
         ESTADO["fonte_ia"] = A.provedor()
     return r
+
+
+def _refs(v) -> List[str]:
+    """Referências ao formulário citadas pela IA ("L3", "E1"…), na ordem, sem repetir."""
+    txt = " ".join(map(str, v)) if isinstance(v, list) else str(v or "")
+    out = []
+    for r in re.findall(r"\b(?:[LE]\d{1,3}|I1)\b", txt.upper()):
+        if r not in out:
+            out.append(r)
+    return out
 
 
 def estrutura_da_ia(resposta: Optional[str], area_padrao: str = "") -> Optional[dict]:
@@ -342,6 +409,7 @@ def estrutura_da_ia(resposta: Optional[str], area_padrao: str = "") -> Optional[
         passos.append({"id": tx(p.get("id")) or f"P{k + 1}", "texto": tx(p.get("texto")), "detalhe": tx(p.get("detalhe"))[:1500],
                        "quem": tx(p.get("quem")), "tipo": "decisao" if norm(p.get("tipo")).startswith("decis") else "predefinido" if norm(p.get("tipo")).startswith(("predef", "subproc", "pre-def", "pre def")) else "atividade",
                        "sim": tx(p.get("sim")), "nao": tx(p.get("nao")), "proximo": tx(p.get("proximo")), "num": tx(p.get("num"))[:6],
+                       "refs": _refs(p.get("refs") if p.get("refs") is not None else p.get("ref")),
                        "estoque": efeito_estoque(p.get("estoque")), "registro": tx(p.get("registro"))[:200]})
     if len(passos) < 2:
         return None
@@ -388,7 +456,7 @@ def levantamento_valido(L) -> dict:
             "lacunas": lista(L.get("lacunas"), 10)}
 
 
-_PAL_CONSOME = re.compile(r"\b(empenh\w*|reserv\w*|consom\w*|gera(?:r)? (?:um )?(?:novo )?pedido|liberar o pedido)\b", re.I)
+_PAL_CONSOME = re.compile(r"\b(empenh\w*|reserv\w*|consom\w*|gera(?:r)? (?:um )?(?:novo )?pedido|liberar o pedido|usa(?:r)? (?:o )?saldo|sai do armaz\w*|baixa(?:r)? (?:o )?estoque)\b", re.I)
 _PAL_LIBERA = re.compile(r"\b(estorn\w*|cancel\w*|remov\w* o documento de sa[ií]da|volta(?:r)? (?:para|ao) (?:o )?estoque|sobe para o (?:sld|saldo)|retorn\w* (?:para|ao) cd)\b", re.I)
 _PAL_TRANSF = re.compile(r"\b(doador|transfer\w*|troca de empenho)\b", re.I)
 
@@ -416,6 +484,19 @@ def normalizar(e: dict, area_padrao: str = "") -> dict:
     area = tx(e.get("area")) or tx(area_padrao)
     ultimo_quem = ""
     textos = {}
+    ajustes = []   # [v9.5] o que a normalização precisou consertar (a validação devolve para a IA corrigir)
+
+    def alvo_ok(p, campo, padrao):
+        v = tx(p.get(campo))
+        if v.upper() == "FIM":
+            return "FIM"
+        if v and v in vistos and v != p["id"]:
+            return v
+        if v:
+            ajustes.append({"g": "erro", "m": f'O passo "{tx(p.get("texto"))}" ({p["id"]}) aponta "{campo}" para "{v}", que não existe na lista.'})
+        elif campo == "nao":
+            ajustes.append({"g": "aviso", "m": f'A decisão "{tx(p.get("texto"))}" ({p["id"]}) não diz para onde vai no Não (foi para o Fim).'})
+        return padrao
     for k, p in enumerate(passos):
         p["quem"] = tx(p.get("quem")) or ultimo_quem or area or RAIA_PADRAO
         ultimo_quem = p["quem"]
@@ -430,18 +511,17 @@ def normalizar(e: dict, area_padrao: str = "") -> dict:
         textos[norm(t)] = True
         p["texto"] = t
         prox = ids[k + 1] if k + 1 < len(ids) else "FIM"
-        valido = lambda a: a if (a == "FIM" or a in vistos) else ""   # noqa: E731
         if p["tipo"] == "decisao":
-            p["sim"] = valido(tx(p.get("sim")).upper() if tx(p.get("sim")).upper() == "FIM" else tx(p.get("sim"))) or prox
-            p["nao"] = valido(tx(p.get("nao")).upper() if tx(p.get("nao")).upper() == "FIM" else tx(p.get("nao"))) or "FIM"
+            p["sim"] = alvo_ok(p, "sim", prox)
+            p["nao"] = alvo_ok(p, "nao", "FIM")
             if p["nao"] == p["sim"]:
+                ajustes.append({"g": "erro", "m": f'A decisão "{tx(p.get("texto"))}" ({p["id"]}) vai para o mesmo lugar no Sim e no Não.'})
                 p["nao"] = "FIM" if p["sim"] != "FIM" else prox
         else:
             p["sim"], p["nao"] = "", ""
-            pr = tx(p.get("proximo"))
-            pr = "FIM" if pr.upper() == "FIM" else pr
-            p["proximo"] = pr if (pr == "FIM" or (pr in vistos and pr != p["id"])) else prox
-    out = {"titulo": tx(e.get("titulo")) or "Processo", "area": area, "passos": passos, "regras": str(e.get("regras") or "").strip()}
+            p["proximo"] = alvo_ok(p, "proximo", prox) if tx(p.get("proximo")) else prox
+    out = {"titulo": tx(e.get("titulo")) or "Processo", "area": area, "passos": passos, "regras": str(e.get("regras") or "").strip(),
+           "_ajustes": ajustes}
     if isinstance(e.get("levantamento"), dict):
         out["levantamento"] = e["levantamento"]
     return out
@@ -485,19 +565,287 @@ def ajustar_setores(e: dict, org: Optional[list] = None) -> dict:
     return e
 
 
+# ══════════════════════════════════════════════════════════════════════════
+# [v9.5] MONTAGEM ROBUSTA: o formulário dá o conteúdo, a IA só desenha o caminho; o PQI confere e pede correção
+# ══════════════════════════════════════════════════════════════════════════
+INSTRUCAO_GRAFO = """Você desenha o FLUXOGRAMA (swimlane, COMO É HOJE) de um processo a partir do FORMULÁRIO DE LEVANTAMENTO preenchido.
+O conteúdo de cada passo já está no formulário: você NÃO reescreve detalhes — você decide o CAMINHO (ordem, decisões, galhos e
+para onde cada um vai) e diz de que linha do formulário cada símbolo vem. Pense com calma antes de responder.
+
+Devolva SOMENTE um JSON:
+{"passos": [
+   {"id": "P1", "texto": "verbo no infinitivo + objeto (até 60 caracteres) ou, na decisão, uma pergunta de sim/não",
+    "tipo": "atividade" | "decisao" | "predefinido",
+    "quem": "quem executa (como está no formulário: setor, cargo ou área — nunca o sistema)",
+    "sim": "id (só decisão)", "nao": "id ou FIM (só decisão)",
+    "proximo": "id ou FIM (só atividade): para onde vai depois; vazio = o próximo da lista",
+    "refs": ["L3", "E2"]   (L# = linha do passo a passo, E# = exceção, I1 = o pedido chegando de quem origina — seção 4),
+    "num": "nº do passo do formulário (L) a que este símbolo pertence; exceção usa o nº do passo em que acontece",
+    "estoque": "consome" | "libera" | "transfere" | ""}
+ ],
+ "lacunas": ["pergunta que o formulário não responde e que impede desenhar um caminho com certeza"]}
+
+COMO DESENHAR
+1. TODA linha L do índice vira pelo menos um símbolo (cite-a em refs). Linha com "Tem decisão? Sim: …" vira a atividade E,
+   logo depois, a decisão com a pergunta do critério (ex.: "Pedido confere com o chamado?"); cite a mesma L nas duas.
+2. TODA exceção E do índice tem de aparecer: em geral uma DECISÃO no ponto em que ela acontece ("Produto de medida especial?")
+   e o GALHO com o que é feito ("Negar a troca", "Solicitar autorização ao supervisor"). Cite a E na decisão e no galho.
+   Se a exceção é só um caso que já segue o caminho normal (ex.: "troca por liberalidade: lança a troca autorizada"), cite a E
+   na decisão/atividade que já trata esse caso — não crie passo repetido.
+3. Prefixos nos passos ("Adaptação: …", "7 dias: …") significam GALHOS: crie a decisão que separa os casos
+   ("Troca por adaptação?") e coloque cada passo no galho dele.
+4. Caminhos: liste o caminho principal na ordem e, logo depois de cada decisão, o galho da exceção. A atividade do galho usa
+   "proximo" para dizer para onde segue (voltar ao caminho principal, ir para um passo anterior — laço — ou FIM).
+   Duas saídas que terminam no mesmo passo apontam as duas para ele. Nenhum passo pode ficar sem ninguém que leve até ele.
+5. Use EXATAMENTE as colunas "Vai para", "Sim → nº / Não → nº" e "Volta para o passo nº" quando existirem.
+6. Não invente passo, responsável ou aprovação: todo símbolo tem refs. Nada de "Finalizar processo" / "Encerrar" — o fim é FIM.
+   Quando o formulário não diz para onde vai uma saída, use FIM e escreva a pergunta em "lacunas".
+7. Raia ("quem") é quem executa. Sistema/ferramenta (Protheus, ERP, BI, portal, WhatsApp, e-mail) NUNCA é raia.
+   "Time CX", "Atendente responsável", "Backoffice" → o setor/área escrito; aprovação de liderança/supervisor = raia de quem aprova.
+8. Texto da atividade: verbo no infinitivo + objeto, uma ação por símbolo. Decisão: pergunta que termina com "?".
+9. Outro processo inteiro (coluna "Segue outro processo") = tipo "predefinido" com texto "Executar processo de <nome>".
+10. O primeiro símbolo pode ser quem origina enviando o pedido (raia do solicitante, refs ["I1"]) quando a seção 4 diz quem pede.
+11. Coluna de estoque/armazém que muda conforme o caso (ex.: "adaptação: armazém 01; avaria: AS") vira uma decisão com os galhos.
+
+EXEMPLO (curto): L2 = "Conferir a solicitação | decisão: Sim: só segue se o pedido confere com o chamado"; E1 = "Pedido faturado
+ou em rota → aguarda o retorno ao CD"; L3 = "Estornar o pedido"; L7 = "Responder ao emissor".
+{"passos":[{"id":"P2","texto":"Conferir a solicitação e o pedido","tipo":"atividade","quem":"Backoffice CX","refs":["L2"],"num":"2"},
+ {"id":"D1","texto":"Pedido confere com o chamado?","tipo":"decisao","quem":"Backoffice CX","sim":"D2","nao":"P7","refs":["L2"],"num":""},
+ {"id":"D2","texto":"Pedido faturado ou em rota?","tipo":"decisao","quem":"Backoffice CX","sim":"X1","nao":"P3","refs":["E1"],"num":""},
+ {"id":"X1","texto":"Aguardar o retorno do pedido ao CD","tipo":"atividade","quem":"Backoffice CX","proximo":"P3","refs":["E1"],"num":"3"},
+ {"id":"P3","texto":"Estornar o pedido","tipo":"atividade","quem":"Backoffice CX","refs":["L3"],"num":"3","estoque":"libera"},
+ {"id":"P7","texto":"Responder ao emissor","tipo":"atividade","quem":"Backoffice CX","proximo":"FIM","refs":["L7"],"num":"7"}],"lacunas":[]}"""
+
+INSTRUCAO_CORRECAO = """
+
+CORREÇÃO: abaixo estão a SUA RESPOSTA ANTERIOR e os PROBLEMAS que o PQI encontrou nela. Devolva o JSON COMPLETO corrigido
+(no mesmo formato), resolvendo TODOS os problemas, sem perder os passos que já estavam certos e sem criar passo sem refs."""
+
+_RE_SISTEMA = re.compile(r"\b(sistema|protheus|proteus|erp|bi|portal|whats ?app|e-?mail|planilha)\b", re.I)
+
+
+def _verbo_inf(t: str) -> bool:
+    p = (re.match(r"^[^\W\d_]+", tx(t)) or [""])[0].lower()
+    return bool(re.search(r"(ar|er|ir|or|ôr)$", p))
+
+
+def validar_estrutura(e: dict, form: Optional[dict] = None) -> dict:
+    """Confere o caminho montado antes de virar fluxograma: tudo alcançável a partir do início, tudo chega ao fim,
+    alvos válidos e — vindo do formulário — todo passo e toda exceção presentes, nada inventado e o "Vai para" respeitado.
+    {"erros": [...], "avisos": [...]} (erros voltam para a IA corrigir; o que sobrar vira pendência da montagem)."""
+    erros, avisos = [], []
+    for a in e.get("_ajustes") or []:
+        (erros if a["g"] == "erro" else avisos).append(a["m"])
+    ps = e.get("passos") or []
+    if not ps:
+        return {"erros": ["Nenhum passo montado."], "avisos": []}
+    ids = [p["id"] for p in ps]
+    P = {p["id"]: p for p in ps}
+    nome = lambda p: f'"{tx(p.get("texto"))}" ({p["id"]})'   # noqa: E731
+
+    def saidas(pid):
+        p = P[pid]
+        return [p["sim"], p["nao"]] if p["tipo"] == "decisao" else [p.get("proximo") or "FIM"]
+    alc, fila = {ids[0]}, [ids[0]]
+    while fila:
+        for v in saidas(fila.pop()):
+            if v in P and v not in alc:
+                alc.add(v); fila.append(v)
+    for pid in ids:
+        if pid not in alc:
+            erros.append(f"O passo {nome(P[pid])} não é alcançado a partir do início: nenhuma decisão ou passo leva até ele.")
+    chega = set()
+    mudou = True
+    while mudou:
+        mudou = False
+        for pid in ids:
+            if pid not in chega and any(v == "FIM" or v in chega for v in saidas(pid)):
+                chega.add(pid); mudou = True
+    for pid in ids:
+        if pid in alc and pid not in chega:
+            erros.append(f"O caminho a partir de {nome(P[pid])} nunca chega ao fim (fica em laço sem saída).")
+    for p in ps:
+        if p["tipo"] != "decisao" and not _verbo_inf(p["texto"]):
+            avisos.append(f"{nome(p)} não começa com verbo no infinitivo.")
+        if _RE_SISTEMA.search(tx(p.get("quem"))):
+            avisos.append(f'A raia "{p.get("quem")}" de {nome(p)} parece um sistema — raia é quem executa.')
+    if form:
+        por_ref = {x["ref"]: x for x in form["passos"] + form["excecoes"]}
+        por_ref["I1"] = {"ref": "I1"}
+        usados = {r for p in ps for r in p.get("refs") or []}
+        for x in form["passos"]:
+            if x["ref"] not in usados:
+                erros.append(f'O passo {x["num"]} do formulário ("{x["o_que"]}", {x["ref"]}) ficou de fora do fluxo.')
+        for x in form["excecoes"]:
+            if x["ref"] not in usados:
+                erros.append(f'A exceção "{x["situacao"]}" ({x["ref"]}) não aparece no fluxo: represente-a com a decisão e o galho dela, '
+                             f'ou cite {x["ref"]} no passo que já trata esse caso.')
+        for p in ps:
+            inval = [r for r in p.get("refs") or [] if r not in por_ref]
+            if inval:
+                erros.append(f'{nome(p)} cita {", ".join(inval)}, que não existe no índice do formulário.')
+            if not p.get("refs"):
+                (avisos if p["tipo"] == "decisao" else erros).append(
+                    f"{nome(p)} não está no formulário (sem refs) — se não existe no formulário, retire; se existe, cite a linha.")
+        # "Vai para" do formulário respeitado
+        alvo_num = {x["num"]: x["ref"] for x in form["passos"]}
+        def chega_em(pid, ref, minha):
+            """De pid se chega à linha 'ref' passando só por decisões/galhos de exceção (sem cruzar outra linha do formulário)?"""
+            vistos, fila = set(), [(pid, 0)]
+            while fila:
+                q, prof = fila.pop(0)
+                if q == "FIM" or q not in P or q in vistos or prof > 6:
+                    continue
+                vistos.add(q)
+                rq = P[q].get("refs") or []
+                if ref in rq:
+                    return True
+                if any(r.startswith("L") and r not in (ref, minha) for r in rq):
+                    continue
+                fila += [(v, prof + 1) for v in saidas(q)]
+            return False
+        for x in form["passos"]:
+            vai = tx(x.get("vai"))
+            if not vai or norm(vai) in ("-", "nao", "—"):
+                continue
+            meus = {p["id"] for p in ps if x["ref"] in (p.get("refs") or [])}
+            destinos = {v for pid in meus for v in saidas(pid) if v not in meus}
+            for n in re.findall(r"\d{1,3}", vai):
+                r = alvo_num.get(n)
+                if r and r != x["ref"] and not any(chega_em(v, r, x["ref"]) for v in destinos):
+                    erros.append(f'O passo {x["num"]} do formulário diz "vai para {vai}", mas o fluxo não segue dele para o passo {n} ({r}).')
+            if re.search(r"\bfim\b", norm(vai)) and "FIM" not in destinos:
+                erros.append(f'O passo {x["num"]} do formulário diz "vai para {vai}", mas o fluxo não termina ali.')
+    return {"erros": list(dict.fromkeys(erros)), "avisos": list(dict.fromkeys(avisos))}
+
+
+def _esqueleto(e: dict) -> str:
+    """A estrutura atual em JSON enxuto (sem detalhes) para a IA corrigir."""
+    out = []
+    for p in e.get("passos") or []:
+        x = {"id": p["id"], "texto": p["texto"], "tipo": p["tipo"], "quem": p.get("quem", "")}
+        if p["tipo"] == "decisao":
+            x.update(sim=p["sim"], nao=p["nao"])
+        else:
+            x["proximo"] = p.get("proximo") or ""
+        x.update(refs=p.get("refs") or [], num=p.get("num") or "", estoque=p.get("estoque") or "")
+        out.append(x)
+    return json.dumps({"passos": out}, ensure_ascii=False)
+
+
+def _com_formulario(e: dict, form: dict, texto: str) -> dict:
+    """As palavras do formulário entram nos passos (detalhe, sistema, registro, nº) e no levantamento e nas regras da IT."""
+    for p in e.get("passos") or []:
+        refs = p.get("refs") or []
+        if refs:
+            dd = FO.detalhe_de(form, refs)
+            p["detalhe"] = dd["detalhe"][:3000]
+            p["sistema"] = dd["sistema"][:300]
+            p["registro"] = p.get("registro") or dd["registro"][:200]
+            if dd["num"] and p["tipo"] != "decisao":
+                p["num"] = dd["num"]
+            if not p.get("estoque") and dd["estoque_txt"] and p["tipo"] != "decisao":
+                p["estoque"] = estoque_por_palavras(dd["estoque_txt"])
+        if p["tipo"] == "decisao":
+            p["num"] = ""
+    lev = FO.levantamento_de(form)
+    lac = list(dict.fromkeys(lev["lacunas"] + list(((e.get("levantamento") or {}).get("lacunas")) or [])))
+    e["levantamento"] = levantamento_valido({**lev, "lacunas": lac})
+    e["regras"] = FO.regras_de(texto)
+    return e
+
+
+def do_formulario(form: dict, texto: str, area: str = "") -> dict:
+    """Sem IA: o formulário vira o fluxo pelas colunas dele (passo a passo, decisão e "Vai para").
+    As exceções sem lugar no caminho ficam como pendência (a IA é quem sabe encaixá-las)."""
+    num_id = {x["num"]: f'L{x["num"]}' for x in form["passos"]}
+    passos = []
+    for x in form["passos"]:
+        pid = f'L{x["num"]}'
+        dec = re.match(r"^\s*sim\b", norm(x.get("decisao")))
+        vai = tx(x.get("vai"))
+        ramos = re.search(r"sim\s*(?:→|->|=|:)?\s*(\d{1,3}|fim).*?n[aã]o\s*(?:→|->|=|:)?\s*(\d{1,3}|fim)", vai, re.I)
+        alvo = lambda v: "FIM" if norm(v) == "fim" else num_id.get(v, "")   # noqa: E731
+        txt = re.sub(r"^[^:]{2,30}:\s*", "", x["o_que"]) if re.match(r"^[^:]{2,30}:\s", x["o_que"]) else x["o_que"]
+        p = {"id": pid, "texto": txt.rstrip("."), "tipo": "atividade", "quem": x["quem"], "detalhe": "", "refs": [x["ref"]], "num": x["num"],
+             "sim": "", "nao": "", "proximo": "", "estoque": "", "registro": ""}
+        if not dec and re.fullmatch(r"\d{1,3}|fim", norm(vai)):
+            p["proximo"] = alvo(vai)
+        passos.append(p)
+        if dec and ramos:
+            crit = re.sub(r"^\s*sim\s*[:.,-]?\s*", "", x["decisao"], flags=re.I)
+            perg = crit if crit.rstrip().endswith("?") else (re.split(r"[.;]", crit)[0].strip() + "?")
+            passos.append({"id": f'D{x["num"]}', "texto": perg, "tipo": "decisao", "quem": x["quem"], "detalhe": "", "refs": [x["ref"]],
+                           "num": "", "sim": alvo(ramos.group(1)), "nao": alvo(ramos.group(2)), "proximo": "", "estoque": "", "registro": ""})
+    e = normalizar({"titulo": "", "area": area, "passos": passos, "regras": ""}, area)
+    return _com_formulario(e, form, texto)
+
+
+def _contexto(org: list, area: str) -> str:
+    return (("Setores da empresa: " + "; ".join(n + (f" ({', '.join(sb)})" if sb else "") for n, sb in org) + "\n"
+             + (f"Setor dono do processo: {area}\n" if area else "") + "\n") if org or area else "")
+
+
+RODADAS_CORRECAO = 2
+
+
+def montar_com_ia(texto: str, area: str, org: list, form: Optional[dict]) -> Optional[dict]:
+    """IA desenha o caminho → o PQI confere → se houver erro, devolve a lista para a IA corrigir (até 2 vezes) e fica com a
+    melhor versão. O que não se resolver vira pendência da montagem (aparece no processo, nada é escondido)."""
+    if form:
+        instr = INSTRUCAO_GRAFO
+        entrada = _contexto(org, area) + FO.indice(form) + "\n\nFORMULÁRIO COMPLETO (para entender o processo):\n" + texto
+    else:
+        instr = INSTRUCAO_IA
+        entrada = _contexto(org, area) + texto
+    e = estrutura_da_ia(chamar_ia(entrada, instr), area)
+    if not e:
+        return None
+    lac_ia = list((e.get("levantamento") or {}).get("lacunas") or [])
+    v = validar_estrutura(e, form)
+    rodadas = 0
+    while v["erros"] and rodadas < RODADAS_CORRECAO:
+        rodadas += 1
+        pedido = (entrada + "\n\nSUA RESPOSTA ANTERIOR:\n" + _esqueleto(e) + "\n\nPROBLEMAS A CORRIGIR:\n"
+                  + "\n".join("- " + m for m in v["erros"]))
+        e2 = estrutura_da_ia(chamar_ia(pedido, instr + INSTRUCAO_CORRECAO), area)
+        if not e2:
+            break
+        v2 = validar_estrutura(e2, form)
+        if (len(v2["erros"]), len(v2["avisos"])) <= (len(v["erros"]), len(v["avisos"])):
+            e, v = e2, v2
+            lac_ia += list((e2.get("levantamento") or {}).get("lacunas") or [])
+    if form:
+        e.setdefault("levantamento", {})["lacunas"] = lac_ia
+        e = _com_formulario(e, form, texto)
+    e["montagem"] = {"em": A.agora(), "ia": ESTADO.get("fonte_ia") or "ia", "modelo": ESTADO.get("modelo_ia", ""), "formulario": bool(form),
+                     "rodadas": rodadas, "pendencias": v["erros"][:30], "avisos": v["avisos"][:30]}
+    return e
+
+
 def estruturar(texto: str, titulo: str = "", area: str = "", usar_ia: bool = True) -> dict:
-    """IA gratuita quando houver; sempre cai para a leitura por regras. Raias = setores do Organograma."""
+    """[v9.5] Formulário de levantamento → a IA desenha o caminho com as linhas do formulário (conteúdo literal), o PQI confere
+    e pede correção. Texto livre → a IA organiza tudo, com a mesma conferência. Sem IA → colunas do formulário ou leitura por regras.
+    Raias = setores do Organograma."""
     org = setores_da_empresa()
+    form = FO.ler_estrutura(texto)
     if usar_ia and (gemini_ligado() or A.provedor()):
-        contexto = ("Setores da empresa: " + "; ".join(n + (f" ({', '.join(sb)})" if sb else "") for n, sb in org) + "\n"
-                    + (f"Setor dono do processo: {area}\n" if area else "") + "\n") if org or area else ""
-        e = estrutura_da_ia(chamar_ia(contexto + texto), area)
+        e = montar_com_ia(texto, area, org, form)
         if e:
             if titulo:
                 e["titulo"] = tx(titulo)
             e["origem"] = ESTADO.get("fonte_ia") or "ia"
             return ajustar_setores(e, org)
+    if form:
+        e = do_formulario(form, texto, area)
+        v = validar_estrutura(e, form)
+        e["montagem"] = {"em": A.agora(), "ia": "", "formulario": True, "rodadas": 0, "pendencias": v["erros"][:30], "avisos": v["avisos"][:30]}
+        e["titulo"] = tx(titulo) or tx(FO.campo(texto, "Nome do processo")) or "Processo"
+        e["origem"] = "formulario"
+        return ajustar_setores(e, org)
     e = interpretar(texto, titulo, area)
+    v = validar_estrutura(e)
+    e["montagem"] = {"em": A.agora(), "ia": "", "formulario": False, "rodadas": 0, "pendencias": v["erros"][:30], "avisos": v["avisos"][:30]}
     e["origem"] = "regras"
     return ajustar_setores(e, org)
 
@@ -612,9 +960,15 @@ def montar_fluxo(passos_it: List[dict], estrutura: dict) -> dict:
         ocup.add((raia, c, r))
         return r
 
+    # [v9.5] exceção que cai no "corredor" do caminho principal (entre dois passos principais da mesma raia) vai para baixo dele
+    cols_princ = {}
+    for pid in principal:
+        cols_princ.setdefault(raia_p[pid], []).append(col[pid])
     for pid in ids:
         if pid not in linha:
-            linha[pid] = livre(raia_p[pid], col[pid])
+            cp = cols_princ.get(raia_p[pid]) or []
+            corredor = bool(cp) and min(cp) < col[pid] < max(cp)
+            linha[pid] = livre(raia_p[pid], col[pid], 1 if corredor else 0)
 
     def xy(tipo, c, r):
         w, h = SIMB[tipo]
@@ -641,21 +995,35 @@ def montar_fluxo(passos_it: List[dict], estrutura: dict) -> dict:
             lig.append({"id": uid(), "de": de["id"], "para": para["id"], "rotulo": rot, "via": None, **lados})
 
     # pares de conectores: linha que volta para trás ou que atravessa muitas colunas fora do caminho principal
+    # [v9.5] um número de conector por DESTINO (como no fluxograma feito à mão: todas as saídas para o Fim usam o mesmo nº);
+    # cada origem ganha o seu círculo, o destino ganha um só
     num = 0
+    alvo_con = {}
     consecutivos = set(zip(principal, principal[1:])) | {("INI", ids[0])}
     for u, v, rot in arestas:
         cu, cv = col[u], col[v]
-        longa = (not frente(u, v)) or (cv - cu >= LONGA and (u, v) not in consecutivos)
+        fora = u not in no_principal
+        longa = ((not frente(u, v)) or (cv - cu >= LONGA and (u, v) not in consecutivos)
+                 or (fora and v == "FIM" and cv - cu > 2) or (fora and v in no_principal and cv - cu >= LONGA - 2))
         if not longa:
             lados = {"ds": "bottom"} if (u in P and P[u]["tipo"] == "decisao" and u in no_principal and v not in no_principal and v != "FIM") else {}
             ligar(no_de[u], no_de[v], rot, **lados)
             continue
-        num += 1
         ru, rv = no_de[u]["raia"], no_de[v]["raia"]
-        c1 = novo("conector", str(num), ru, cu, livre(ru, cu, 1))
-        c2 = novo("conector", str(num), rv, max(1, cv - 1), livre(rv, max(1, cv - 1), 1))
-        ligar(no_de[u], c1, rot, ds="bottom")
-        ligar(c2, no_de[v])
+        if v not in alvo_con:
+            num += 1
+            c2 = novo("conector", str(num), rv, max(1, cv - 1), livre(rv, max(1, cv - 1), 1))
+            alvo_con[v] = (str(num), c2)
+            ligar(c2, no_de[v])
+        n_txt, _ = alvo_con[v]
+        lu = (no_de[u]["ry"] - 25) // ROW_H if no_de[u]["ry"] >= 25 else 0
+        if u not in no_principal and (ru, cu + 1, lu) not in ocup and P.get(u, {}).get("tipo") != "decisao":
+            ocup.add((ru, cu + 1, lu))   # galho que termina: o círculo fica logo à direita, na mesma linha (como à mão)
+            c1 = novo("conector", n_txt, ru, cu + 1, lu)
+            ligar(no_de[u], c1, rot)
+        else:
+            c1 = novo("conector", n_txt, ru, cu, livre(ru, cu, 1))
+            ligar(no_de[u], c1, rot, ds="bottom")
     # da esquerda para a direita (início primeiro, fim por último)
     ini, fim = no_de["INI"], no_de["FIM"]
     meio = sorted((n for n in nos if n is not ini and n is not fim), key=lambda n: (n["x"], n["ry"]))
@@ -685,8 +1053,8 @@ def montar_dados(estrutura: dict, codigo: str, artigo_id: Optional[str] = None) 
         if dec:
             ramos = f"Sim → {_nome_alvo(p['sim'], estrutura)} · Não → {_nome_alvo(p['nao'], estrutura)}"
             regra = tx((regra + " · " if regra else "") + ramos)
-        it = {"id": uid(), "num": tx(p.get("num"))[:6], "descricao": tx(desc)[:2000], "rotulo": p["texto"], "quem": p["quem"], "sistema": "", "regra": regra, "obs": ""}
-        real = {"id": uid(), "num": tx(p.get("num"))[:6], "descricao": tx(desc)[:2000], "rotulo": p["texto"], "quem": p["quem"], "sistema": "", "dado": "",
+        it = {"id": uid(), "num": tx(p.get("num"))[:6], "descricao": tx(desc)[:2000], "rotulo": p["texto"], "quem": p["quem"], "sistema": tx(p.get("sistema"))[:300], "regra": regra, "obs": ""}
+        real = {"id": uid(), "num": tx(p.get("num"))[:6], "descricao": tx(desc)[:2000], "rotulo": p["texto"], "quem": p["quem"], "sistema": tx(p.get("sistema"))[:300], "dado": "",
                 "fonte": "Documento / IT", "tempo_min": "", "vezes_mes": "", "it_ref": it["id"], "aderencia": "Conforme",
                 "diferenca": "", "obs": regra, "autor": "Fluxo automático", "criado_em": quando, "data_obs": hoje,
                 "estoque": efeito_estoque(p.get("estoque")), "registro": tx(p.get("registro"))[:200]}
@@ -695,7 +1063,8 @@ def montar_dados(estrutura: dict, codigo: str, artigo_id: Optional[str] = None) 
         passos_it.append(it); passos_real.append(real)
     F = montar_fluxo(passos_real, estrutura)
     nome = tx(estrutura["titulo"])[:120]
-    return {"codigo": codigo, "nome": nome, "area": tx(estrutura["area"]),
+    montagem = {**(estrutura.get("montagem") or {}), "assinatura": assinatura(passos_real)}   # [v9.5] para saber se mexeram à mão depois
+    return {"codigo": codigo, "montagem": montagem, "nome": nome, "area": tx(estrutura["area"]),
             "criticidade": "Média", "status": "Em levantamento",
             "it": {"codigo": f"IT-{codigo}", "titulo": nome, "versao": "1", "data": hoje, "link": "", "obs": "",
                    "regras": estrutura.get("regras", "")[:20000]},
@@ -708,7 +1077,14 @@ def montar_dados(estrutura: dict, codigo: str, artigo_id: Optional[str] = None) 
                               "em": quando, "leitura": estrutura.get("origem", "regras"), "area_gerada": tx(estrutura["area"])}}
 
 
-CAMPOS_GERADOS = ("passos_it", "passos_real")
+CAMPOS_GERADOS = ("passos_it", "passos_real", "montagem")
+
+
+def assinatura(passos_real: list) -> str:
+    """[v9.5] Impressão digital do passo a passo montado: se mudar depois, alguém ajustou à mão (no Como é hoje ou no fluxograma)."""
+    import hashlib
+    base = [[tx(x.get(k)) for k in ("id", "descricao", "rotulo", "quem")] + [bool(x.get("decisao"))] for x in passos_real or [] if tx(x.get("descricao"))]
+    return hashlib.sha1(json.dumps(base, ensure_ascii=False).encode("utf-8")).hexdigest()[:16]
 
 
 def _aplicar_gerado(d: dict, novo: dict, versao_it: Optional[int] = None) -> dict:
