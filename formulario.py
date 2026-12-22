@@ -287,3 +287,198 @@ def campo(txt: str, rotulo: str) -> str:
             if c.lower().startswith(rotulo.lower()) and cels[i + 1] and not cels[i + 1].startswith("PROC-____"):
                 return cels[i + 1]
     return ""
+
+
+# ── [v9.5] o formulário preenchido, lido em partes (para a montagem não depender da IA para o conteúdo) ─────
+_RE_SECAO = re.compile(r"^\s*(\d{1,2})\.\s+(\S.*)$")
+
+
+def _celulas(linha: str) -> List[str]:
+    if "\t" in linha and " | " not in linha:
+        return [c.strip() for c in linha.split("\t")]
+    return [c.strip() for c in linha.split("|")]
+
+
+def _col(cab: List[str], *chaves: str) -> int:
+    for i, c in enumerate(cab):
+        n = _sem_acento(c)
+        if any(k in n for k in chaves):
+            return i
+    return -1
+
+
+def _sem_acento(s: str) -> str:
+    import unicodedata
+    return "".join(ch for ch in unicodedata.normalize("NFD", str(s or "").lower()) if unicodedata.category(ch) != "Mn")
+
+
+def _pega(cels: List[str], i: int) -> str:
+    return cels[i].strip() if 0 <= i < len(cels) else ""
+
+
+def ler_estrutura(txt: str) -> Optional[dict]:
+    """Texto do formulário de levantamento (lido do .docx ou colado do Word) → partes. None se não parece o formulário.
+    {"passos": [{"ref": "L1", "num", "o_que", "quem", "sistema", "decisao", "vai", "outro", "registro", "estoque", "linha"}],
+     "excecoes": [{"ref": "E1", "situacao", "o_que", "quem", "criterio", "aprovacao", "volta", "linha"}],
+     "secoes": {nº: {"titulo", "linhas": [...]}} , "qa": {pergunta: resposta}}"""
+    linhas = [l.rstrip() for l in str(txt or "").replace("\r", "").split("\n")]
+    passos, excecoes, secoes, qa = [], [], {}, {}
+    sec = None
+    cab_p = cab_e = None
+    for l in linhas:
+        s = l.strip()
+        m = _RE_SECAO.match(s)
+        if m and "|" not in s and "\t" not in s and len(s) < 90:
+            sec = int(m.group(1))
+            secoes[sec] = {"titulo": m.group(2).strip(), "linhas": []}
+            cab_p = cab_e = None
+            continue
+        if not s:
+            continue
+        if sec is not None:
+            secoes[sec]["linhas"].append(s)
+        cels = _celulas(s) if ("|" in s or "\t" in s) else []
+        if len(cels) < 2:
+            continue
+        n0 = _sem_acento(cels[0])
+        # cabeçalhos
+        if n0 in ("no", "nº", "n", "n°", "numero", "#") and _col(cels, "o que e feito", "passo", "atividade") >= 0:
+            cab_p = cels
+            cab_e = None
+            continue
+        if n0.startswith("situacao") or (n0.startswith("excecao")):
+            cab_e = cels
+            cab_p = None
+            continue
+        if n0 in ("pergunta", "campo") or (len(cels) >= 4 and _sem_acento(cels[2]) == "campo"):
+            cab_p = cab_e = None
+            continue
+        if cab_p is not None:
+            if not re.fullmatch(r"\d{1,3}", cels[0]):
+                continue
+            ref = {k: _col(cab_p, *v) for k, v in {
+                "o_que": ("o que e feito", "atividade", "passo"), "quem": ("quem faz", "quem"), "sistema": ("sistema", "ferramenta"),
+                "decisao": ("decisao", "criterio"), "vai": ("vai para", "proximo"), "outro": ("outro processo", "segue outro"),
+                "registro": ("registrad", "registro"), "estoque": ("estoque", "reserva")}.items()}
+            o_que = _pega(cels, ref["o_que"])
+            if not o_que:
+                continue
+            passos.append({"ref": f"L{len(passos) + 1}", "num": cels[0], **{k: _pega(cels, i) for k, i in ref.items()}, "linha": s})
+            continue
+        if cab_e is not None:
+            ref = {k: _col(cab_e, *v) for k, v in {
+                "o_que": ("o que e feito",), "quem": ("quem decide",), "criterio": ("criterio",), "aprovacao": ("aprovacao",),
+                "volta": ("volta",)}.items()}
+            if not cels[0]:
+                continue
+            excecoes.append({"ref": f"E{len(excecoes) + 1}", "situacao": cels[0], **{k: _pega(cels, i) for k, i in ref.items()}, "linha": s})
+            continue
+        if len(cels) == 2 and cels[0] and cels[1]:
+            qa[cels[0]] = cels[1]
+        elif len(cels) == 4:   # tabela de identificação em duas colunas (Campo | Informação | Campo | Informação)
+            if cels[0] and cels[1]:
+                qa[cels[0]] = cels[1]
+            if cels[2] and cels[3]:
+                qa[cels[2]] = cels[3]
+    if len(passos) < 2:
+        return None
+    return {"passos": passos, "excecoes": excecoes, "secoes": secoes, "qa": qa}
+
+
+def _resposta(f: dict, *chaves: str) -> str:
+    for p, r in f["qa"].items():
+        if any(k in _sem_acento(p) for k in chaves):
+            return r
+    return ""
+
+
+def detalhe_de(f: dict, refs: List[str]) -> dict:
+    """As palavras do formulário para um passo montado (pelas referências L#/E# que a IA indicou)."""
+    por = {x["ref"]: x for x in f["passos"] + f["excecoes"]}
+    partes, sistema, registro, estoque, num = [], "", "", "", ""
+    for r in refs:
+        if r == "I1":
+            ini = inicio(f)
+            if ini:
+                partes.append("Início do formulário: " + ini)
+            continue
+        x = por.get(r)
+        if not x:
+            continue
+        if r.startswith("L"):
+            num = num or x["num"]
+            linha = f'Passo {x["num"]} do formulário: {x["o_que"]}'
+            extras = [("Quem faz", x["quem"]), ("Decisão", x["decisao"]), ("Vai para", x["vai"]), ("Segue outro processo", x["outro"]),
+                      ("Registro", x["registro"]), ("Estoque/reserva", x["estoque"])]
+            partes.append(linha + "".join(f" · {k}: {v}" for k, v in extras if v and _sem_acento(v) not in ("nao", "nao.", "-", "—")) )
+            sistema = sistema or x["sistema"]
+            registro = registro or x["registro"]
+            estoque = estoque or x["estoque"]
+        else:
+            extras = [("O que é feito", x["o_que"]), ("Quem decide", x["quem"]), ("Critério", x["criterio"]),
+                      ("Aprovação", x["aprovacao"]), ("Volta para", x["volta"])]
+            partes.append(f'Exceção do formulário: {x["situacao"]}' + "".join(f" · {k}: {v}" for k, v in extras if v))
+    return {"detalhe": "\n".join(partes), "sistema": sistema, "registro": registro, "estoque_txt": estoque, "num": num}
+
+
+def levantamento_de(f: dict) -> dict:
+    """O resumo do levantamento direto do formulário (sem IA): começo, fim, exceções, estoque, volume, dificuldades, dúvidas."""
+    j = lambda *xs: " ".join(x.rstrip(".") + "." for x in xs if x)   # noqa: E731
+    gat = j(_resposta(f, "o que faz o processo comecar"), ("Quem pede: " + _resposta(f, "quem pede")) if _resposta(f, "quem pede") else "",
+            ("Recebe para começar: " + _resposta(f, "o que e recebido")) if _resposta(f, "o que e recebido") else "")
+    ent = j(_resposta(f, "quando o processo termina"), ("Entrega: " + _resposta(f, "o que e entregue")) if _resposta(f, "o que e entregue") else "",
+            ("Quem recebe: " + _resposta(f, "quem recebe")) if _resposta(f, "quem recebe") else "")
+    exc = [{"situacao": x["situacao"], "o_que_faz": x["o_que"], "quem_decide": x["quem"]} for x in f["excecoes"]]
+    sete = next((v for k, v in f["secoes"].items() if k == 7), None)
+    estq = []
+    if sete:
+        for l in sete["linhas"]:
+            c = _celulas(l)
+            if len(c) == 2 and c[0] and c[1] and _sem_acento(c[0]) != "pergunta":
+                estq.append(f"{c[0]} — {c[1]}")
+    vol = " ".join(f"{p} {r}" for p, r in f["qa"].items() if any(k in _sem_acento(p) for k in ("quantas vezes", "quanto tempo", "quais produtos", "epocas")))
+    nove = next((v for k, v in f["secoes"].items() if k == 9), None)
+    probl = []
+    if nove:
+        for l in nove["linhas"]:
+            c = _celulas(l)
+            if len(c) >= 2 and c[0] and not _sem_acento(c[0]).startswith(("problema", "dificuldade", "so o que")):
+                probl.append(c[0] + (f" (passo {c[1]})" if len(c) > 1 and c[1] else "") + (f": {c[2]}" if len(c) > 2 and c[2] else ""))
+    lac = [f"{p} (respondido: {r})" for p, r in f["qa"].items() if re.search(r"\bnao sei\b|\bacredito\b|\btalvez\b", _sem_acento(r))]
+    return {"gatilho": gat, "entrega": ent, "excecoes": exc, "estoque": estq, "volume": vol, "problemas": probl, "lacunas": lac}
+
+
+def regras_de(txt: str) -> str:
+    """O formulário inteiro como regras da IT, menos a tabela do passo a passo (que já virou os passos): nada se perde."""
+    out, na_tabela = [], False
+    for l in str(txt or "").replace("\r", "").split("\n"):
+        s = l.strip()
+        m = _RE_SECAO.match(s)
+        if m and "|" not in s:
+            na_tabela = m.group(1) == "5"
+        if not na_tabela:
+            out.append(l)
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip()
+
+
+def inicio(f: dict) -> str:
+    """O começo do processo como o formulário conta (gatilho, quem pede e o que recebe)."""
+    return " · ".join(f"{k}: {v}" for k, v in (("O que faz começar", _resposta(f, "o que faz o processo comecar")),
+                                                 ("Quem pede", _resposta(f, "quem pede")), ("Recebe", _resposta(f, "o que e recebido"))) if v)
+
+
+def indice(f: dict) -> str:
+    """Índice numerado do formulário para a IA citar a origem de cada passo (L# = linha do passo a passo, E# = exceção,
+    I1 = o início: quem pede e como o pedido chega)."""
+    ls = ["ÍNDICE DO FORMULÁRIO — cite em \"refs\" de onde vem cada passo:"]
+    if inicio(f):
+        ls.append("I1 = início do processo (seção 4): " + inicio(f))
+    for x in f["passos"]:
+        extra = "".join(f" | {k}: {v}" for k, v in (("quem faz", x["quem"]), ("decisão", x["decisao"]), ("vai para", x["vai"]),
+                                                      ("segue outro processo", x["outro"])) if v)
+        ls.append(f'{x["ref"]} = passo nº {x["num"]}: {x["o_que"]}{extra}')
+    for x in f["excecoes"]:
+        extra = "".join(f" | {k}: {v}" for k, v in (("o que é feito", x["o_que"]), ("quem decide", x["quem"]), ("critério", x["criterio"]),
+                                                      ("aprovação", x["aprovacao"]), ("volta para", x["volta"])) if v)
+        ls.append(f'{x["ref"]} = exceção: {x["situacao"]}{extra}')
+    return "\n".join(ls)

@@ -8,6 +8,7 @@ regras gerais preservadas, IA (simulada) com JSON válido/inválido, montagem do
 ligações Sim/Não, espelho da amarração), artigo novo vira processo sozinho, artigo antigo convertido no lote,
 processo de mesmo nome é ligado sem sobrescrever, e idempotência.
 """
+import json
 import os
 import sys
 
@@ -134,10 +135,10 @@ def teste_ia():
     ok(e and e["passos"][1]["texto"] == "Senha confere?" and e["passos"][1]["nao"] == "P1", "decisão ganha '?' e volta ao passo 1")
     ok(F.estrutura_da_ia("não sei", "") is None and F.estrutura_da_ia('{"passos":[]}', "") is None, "resposta inválida é descartada")
     orig = F.chamar_ia
-    F.chamar_ia = lambda t: "lixo"; os.environ["GEMINI_API_KEY"] = "x"
+    F.chamar_ia = lambda t, *a, **k: "lixo"; os.environ["GEMINI_API_KEY"] = "x"
     e2 = F.estruturar("1. Abra.\n2. Feche.", "T", "TI")
     ok(e2["origem"] == "regras" and len(e2["passos"]) == 2, "IA falhou → cai para a leitura por regras")
-    F.chamar_ia = lambda t: js
+    F.chamar_ia = lambda t, *a, **k: js
     ok(F.estruturar("qualquer texto livre", "", "TI")["origem"] in ("gemini", "ia"), "IA ok → usa a estrutura da IA")
     F.chamar_ia = orig; os.environ.pop("GEMINI_API_KEY", None)
 
@@ -358,7 +359,133 @@ def teste_v89_estoque():
     ok(alvo["levantamento"]["lacunas"] == ["a?"] and alvo["gatilho"] == "retorno", "refazer leva o levantamento e preenche o gatilho vazio")
 
 
+FORM = """3. Identificação do processo
+Campo | Resposta
+Nome do processo (como o time chama) | TROCA SIMPLES
+4. Início, fim e escopo
+Pergunta | Resposta
+O que faz o processo começar? (gatilho) | Pedido de troca do cliente.
+Quem pede ou origina? (cliente, loja, outra área) | Cliente, pelo WhatsApp.
+5. Passo a passo
+Nº | O que é feito (verbo + objeto) | Quem faz | Sistema / ferramenta | Tem decisão? Pergunta e critério | Vai para (nº) | Segue outro processo? Qual? | Onde fica registrado | Mexe em estoque ou reserva? Como?
+1 | Receber a solicitação | Time CX | Portal | Não. |  |  | Chamado | Não.
+2 | Conferir o pedido | Time CX | ERP | Sim: o pedido confere? | Sim → 3 / Não → 4 |  | Chamado | Não.
+3 | Lançar a troca | Time CX | ERP | Não. | Fim |  | ERP | Sim: usa saldo do armazém 01.
+4 | Avisar o cliente | Time CX | WhatsApp | Não. | Fim |  | WhatsApp | Não.
+6. Decisões e exceções
+Situação ou exceção | O que é feito | Quem decide | Critério usado | Precisa de aprovação? De quem? | Volta para o passo nº
+Produto de medida especial. | Não há troca. | Atendente | Contrato | Não. | Fim
+7. Impacto em estoque e reserva
+Pergunta | Resposta
+O sistema é atualizado ao mesmo tempo que o movimento físico? | Não sei.
+8. Volume e frequência
+Pergunta | Resposta
+Quantas vezes o processo acontece por semana ou por mês? | 40 por mês."""
+
+
+def teste_v95_montagem():
+    print("[v9.5] montagem robusta: formulário lido, IA só desenha o caminho, PQI confere e pede correção")
+    import formulario as FO
+    f = FO.ler_estrutura(FORM)
+    ok(f and [x["num"] for x in f["passos"]] == ["1", "2", "3", "4"] and f["passos"][1]["vai"] == "Sim → 3 / Não → 4"
+       and len(f["excecoes"]) == 1 and f["excecoes"][0]["volta"] == "Fim", "formulário lido em partes (passos, 'Vai para', exceções)")
+    ok(FO.ler_estrutura("1. Abra a tela\n2. Feche") is None, "texto livre não é tratado como formulário")
+    ok("I1 = início" in FO.indice(f) and "L2 = passo nº 2: Conferir o pedido" in FO.indice(f) and "E1 = exceção: Produto de medida especial." in FO.indice(f),
+       "índice L#/E#/I1 para a IA citar a origem de cada símbolo")
+    # sem IA: as colunas do formulário já viram o caminho
+    e = F.do_formulario(f, FORM, "CX")
+    tx_ = {p["id"]: p for p in e["passos"]}
+    ok(tx_["D2"]["texto"] == "o pedido confere?" and tx_["D2"]["sim"] == "L3" and tx_["D2"]["nao"] == "L4" and tx_["L3"]["proximo"] == "FIM",
+       "sem IA: decisão e 'Vai para' do formulário montam o caminho")
+    v = F.validar_estrutura(e, f)
+    ok(any("Produto de medida especial" in m for m in v["erros"]), "sem IA: exceção sem lugar no caminho vira pendência (não some)")
+    ok("Passo 3 do formulário: Lançar a troca" in tx_["L3"]["detalhe"] and tx_["L3"]["estoque"] == "consome" and tx_["L3"]["sistema"] == "ERP",
+       "as palavras do formulário entram no passo (detalhe literal, sistema, estoque)")
+    ok("Pedido de troca do cliente" in e["levantamento"]["gatilho"] and any("não sei" in x.lower() for x in e["levantamento"]["lacunas"])
+       and "40 por mês" in e["levantamento"]["volume"], "levantamento sai do formulário (início, volume, 'não sei' vira dúvida)")
+    ok("5. Passo a passo" not in e["regras"] and "TROCA SIMPLES" in e["regras"] and "40 por mês" in e["regras"], "regras da IT = o formulário inteiro (menos a tabela de passos)")
+    # IA: 1ª resposta ruim (passo solto, passo inventado, exceção esquecida) → PQI pede correção → 2ª resposta boa
+    ruim = {"passos": [{"id": "P1", "texto": "Receber a solicitação", "tipo": "atividade", "quem": "CX", "refs": ["L1"]},
+                       {"id": "P2", "texto": "Conferir o pedido", "tipo": "atividade", "quem": "CX", "refs": ["L2"]},
+                       {"id": "P3", "texto": "Lançar a troca", "tipo": "atividade", "quem": "CX", "refs": ["L3"], "proximo": "P9"},
+                       {"id": "P4", "texto": "Avisar o cliente", "tipo": "atividade", "quem": "CX", "refs": ["L4"], "proximo": "P9"},
+                       {"id": "P9", "texto": "Finalizar processo", "tipo": "atividade", "quem": "CX", "proximo": "FIM"}]}
+    bom = {"passos": [{"id": "P0", "texto": "Enviar o pedido de troca", "tipo": "atividade", "quem": "Cliente", "refs": ["I1"]},
+                      {"id": "P1", "texto": "Receber a solicitação", "tipo": "atividade", "quem": "CX", "refs": ["L1"]},
+                      {"id": "M1", "texto": "Produto de medida especial?", "tipo": "decisao", "quem": "CX", "sim": "X1", "nao": "P2", "refs": ["E1"]},
+                      {"id": "X1", "texto": "Informar que não há troca", "tipo": "atividade", "quem": "CX", "proximo": "FIM", "refs": ["E1"]},
+                      {"id": "P2", "texto": "Conferir o pedido", "tipo": "atividade", "quem": "CX", "refs": ["L2"]},
+                      {"id": "D2", "texto": "O pedido confere?", "tipo": "decisao", "quem": "CX", "sim": "P3", "nao": "P4", "refs": ["L2"]},
+                      {"id": "P3", "texto": "Lançar a troca", "tipo": "atividade", "quem": "CX", "refs": ["L3"], "proximo": "FIM"},
+                      {"id": "P4", "texto": "Avisar o cliente", "tipo": "atividade", "quem": "CX", "refs": ["L4"], "proximo": "FIM"}]}
+    pedidos = []
+    def falsa(texto, instrucao=""):
+        pedidos.append((texto, instrucao))
+        return json.dumps(ruim if len(pedidos) == 1 else bom)
+    orig = (F.chamar_ia, F.gemini_ligado, F.setores_da_empresa)
+    F.chamar_ia, F.gemini_ligado, F.setores_da_empresa = falsa, (lambda: True), (lambda: [])
+    try:
+        e = F.estruturar(FORM, "Troca simples", "CX")
+    finally:
+        F.chamar_ia, F.gemini_ligado, F.setores_da_empresa = orig
+    ok(len(pedidos) == 2 and "ÍNDICE DO FORMULÁRIO" in pedidos[0][0] and "Pense com calma" in pedidos[0][1], "1º pedido: índice + formulário, com a instrução de desenhar o caminho")
+    probs = pedidos[1][0].split("PROBLEMAS A CORRIGIR:")[1]
+    ok("CORREÇÃO" in pedidos[1][1] and "Finalizar processo" in probs and "(E1) não aparece" in probs and "vai para Sim → 3 / Não → 4" in probs,
+       "a conferência achou: passo inventado, exceção esquecida e 'Vai para' desrespeitado — e pediu correção")
+    ok(e["montagem"]["rodadas"] == 1 and e["montagem"]["pendencias"] == [] and len(e["passos"]) == 8, "a versão corrigida foi a usada (sem pendência)")
+    d = F.montar_dados(e, "PROC-090")
+    ok(d["montagem"]["assinatura"] == F.assinatura(d["passos_real"]) and d["montagem"]["formulario"], "montagem guardada no processo, com a assinatura do passo a passo")
+    ok([x["num"] for x in d["passos_real"] if x["rotulo"] == "Lançar a troca"] == ["3"], "nº do formulário vem da linha citada")
+    # IA que não corrige: o que sobrar vira pendência (nada é escondido)
+    pedidos.clear()
+    F.chamar_ia, F.gemini_ligado, F.setores_da_empresa = (lambda t, i="": (pedidos.append(1), json.dumps(ruim))[1]), (lambda: True), (lambda: [])
+    try:
+        e = F.estruturar(FORM, "Troca simples", "CX")
+    finally:
+        F.chamar_ia, F.gemini_ligado, F.setores_da_empresa = orig
+    ok(len(pedidos) == 1 + F.RODADAS_CORRECAO and e["montagem"]["pendencias"] and any("Finalizar" in m for m in e["montagem"]["pendencias"]),
+       "IA não corrigiu em 2 tentativas: os problemas ficam como pendência da montagem")
+    # texto livre: mesma conferência
+    livre = {"passos": [{"id": "A", "texto": "Abrir a tela", "tipo": "atividade"}, {"id": "B", "texto": "Fechar a tela", "tipo": "atividade", "proximo": "FIM"},
+                        {"id": "C", "texto": "Conferir sobra", "tipo": "atividade", "proximo": "FIM"}]}
+    e = F.estrutura_da_ia(json.dumps(livre))
+    ok(any("Conferir sobra" in m and "não é alcançado" in m for m in F.validar_estrutura(e)["erros"]), "texto livre: passo solto também é apontado")
+    e = F.estrutura_da_ia(json.dumps({"passos": [{"id": "A", "texto": "Abrir", "tipo": "atividade", "proximo": "ZZ"}, {"id": "B", "texto": "Fechar", "tipo": "atividade"}]}))
+    ok(any("ZZ" in m for m in F.validar_estrutura(e)["erros"]), "alvo que não existe é apontado (não some calado)")
+    # Groq: modo JSON recusado → tenta de novo sem ele; nada de IA → None
+    import urllib.error, io as _io
+    chamadas = []
+    def http(url, corpo, cab, timeout=40):
+        chamadas.append(corpo)
+        if "response_format" in corpo:
+            raise urllib.error.HTTPError(url, 400, "json", {}, _io.BytesIO(b"json mode"))
+        return {"choices": [{"message": {"content": "{\"passos\": []}"}}]}
+    orig2 = (A._http_json, A.provedor, os.environ.get("GROQ_API_KEY"))
+    A._http_json, A.provedor = http, (lambda: "groq"); os.environ["GROQ_API_KEY"] = "x"
+    try:
+        r = F._groq_fluxo("instr", "texto")
+    finally:
+        A._http_json, A.provedor = orig2[0], orig2[1]
+        os.environ.pop("GROQ_API_KEY", None)
+    ok(r == '{"passos": []}' and len(chamadas) == 2 and chamadas[1]["reasoning_effort"] == "high" and chamadas[0]["max_tokens"] >= 16000 and "response_format" not in chamadas[-1],
+       "Groq na montagem: raciocínio alto e resposta longa; se o modo JSON é recusado, tenta sem ele")
+    chamadas.clear()
+    def http2(url, corpo, cab, timeout=40):
+        chamadas.append(corpo)
+        if corpo["max_tokens"] > 9000:
+            raise urllib.error.HTTPError(url, 413, "grande", {}, _io.BytesIO(f"Request too large: Limit 14000, Requested {corpo['max_tokens'] + 5000}".encode()))
+        return {"choices": [{"message": {"content": "ok"}}]}
+    A._http_json, A.provedor = http2, (lambda: "groq"); os.environ["GROQ_API_KEY"] = "x"
+    try:
+        r = F._groq_fluxo("instr", "texto")
+    finally:
+        A._http_json, A.provedor = orig2[0], orig2[1]
+        os.environ.pop("GROQ_API_KEY", None)
+    ok(r == "ok" and chamadas[1]["max_tokens"] == 8700 and chamadas[1]["reasoning_effort"] == "medium",
+       "pedido maior que o limite do plano: ajusta o tamanho da resposta pelo limite informado e tenta de novo")
+
+
 if __name__ == "__main__":
-    teste_regras(); teste_ia(); teste_montagem(); teste_automatico(); teste_v77(); teste_v89_estoque(); teste_v94_caminhos()
+    teste_regras(); teste_ia(); teste_montagem(); teste_automatico(); teste_v77(); teste_v89_estoque(); teste_v94_caminhos(); teste_v95_montagem()
     print("\n" + ("TUDO OK ✅" if not FALHAS else f"{len(FALHAS)} FALHA(S) ❌"))
     sys.exit(1 if FALHAS else 0)
