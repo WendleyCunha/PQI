@@ -1151,6 +1151,9 @@ def ler_cargas_html(pagina: str, data_iso: str) -> list:
 
 
 def _concierge_sessao():
+    import raspagem as rsp   # [v8.40] código antigo (desativado desde a v8.7), mas também obedece à chave geral
+    if not rsp.concierge_liberado():
+        raise RuntimeError(rsp.DESLIGADA)
     jar = http.cookiejar.CookieJar()
     op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
     op.addheaders = [("User-Agent", "PQI-RouterKing/coleta")]
