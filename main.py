@@ -3726,6 +3726,11 @@ oco.ligar(app)
 import raspagem as rsp
 rsp.ligar(app)
 
+# [v10.0] FLUXO INTERNO › CONFORMIDADE — os processos estão sendo seguidos? (tickets do Concierge × etapas do processo)
+# Hoje lê por raspagem (mesmo usuário de serviço da Carteira); rotas em conformidade.py, dentro de /api/fluxo
+import conformidade as cnf
+cnf.ligar(app, procs=flx._procs, proc=flx._proc, eu=flx._eu, admin=flx._admin, quem=flx._quem, rsp_mod=rsp)
+
 # [v5.1] PONTO — rotas em ponto.py (mesmo login e permissão por aba)
 import ponto as pto
 pto.ligar(app, usuario_atual=usuario_atual, exigir_aba=_exigir_aba, nivel_aba=_nivel_aba)

@@ -320,6 +320,7 @@ const IC = {
   reunioes: '<path d="M4 5h16v11H8l-4 4z"/><path d="M8 9h8M8 12h5"/>',
   validacoes: '<path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
   melhorias: '<path d="M4 16l5-5 4 4 7-8"/><path d="M15 7h5v5"/>',
+  conformidade: '<path d="M4 20a8 8 0 1 1 16 0"/><path d="M12 20l4-6"/><path d="M7 4h10M9 8h6"/>',
   base: '<path d="M12 3a7 7 0 0 0-4 12.7V19h8v-3.3A7 7 0 0 0 12 3z"/><path d="M9 22h6"/>',
   ajustes: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3h0a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8v0a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/>',
 };
@@ -431,16 +432,17 @@ const MENU = [
   ["Visão", [["painel", "Painel", "painel"]]],
   ["Estrutura", [["organograma", "Organograma", "pessoas"], ["atividades", "Atividades", "atividades"], ["processos", "Processos", "processos"]]],
   ["Alinhamentos", [["reunioes", "Reuniões", "reunioes"], ["validacoes", "Validações", "validacoes"]]],
+  ["Controle", [["conformidade", "Conformidade", "conformidade"]]],
   ["Evolução", [["melhorias", "Melhorias", "melhorias"]]],
   ["Inteligência", [["base", "Base da IA", "base"], ["ajustes", "Ajustes", "ajustes"]]],
 ];
-const NOMES = { painel: "Painel", organograma: "Organograma", atividades: "Atividades", processos: "Processos", processo: "Processos", reunioes: "Reuniões", validacoes: "Validações", melhorias: "Melhorias", base: "Base da IA", ajustes: "Ajustes" };
+const NOMES = { painel: "Painel", organograma: "Organograma", atividades: "Atividades", processos: "Processos", processo: "Processos", reunioes: "Reuniões", validacoes: "Validações", melhorias: "Melhorias", conformidade: "Conformidade", base: "Base da IA", ajustes: "Ajustes" };
 function liberado(v) {
   if (!S.base) return true;
   if (v === "organograma") return lvl("organograma") >= 1;
   if (v === "atividades") return lvl("atividades") >= 1;
   if (v === "base" || v === "ajustes") return admin();
-  if (["processos", "reunioes", "validacoes"].includes(v)) return podeProc(1);
+  if (["processos", "reunioes", "validacoes", "conformidade"].includes(v)) return podeProc(1);
   return true;
 }
 function desenharMenu() {
@@ -466,7 +468,7 @@ async function render() {
   if (antes === "organograma" && S.rota.v !== "organograma") recarregarBase().catch(() => {});   // pessoas mudaram lá dentro
   const palco = $("#palco"); palco.classList.remove("frame"); palco.style.overflow = ""; palco.scrollTop = 0;
   if (!liberado(S.rota.v)) { migalha([[NOMES[S.rota.v]]]); palco.innerHTML = `<div class="pg"><div class="vazio"><b>Sem acesso</b>Peça liberação ao administrador em Segurança.</div></div>`; return; }
-  try { await ({ painel: vPainel, organograma: vOrganograma, atividades: vAtividades, processos: vProcessos, processo: vProcesso, reunioes: vReunioes, validacoes: vValidacoes, melhorias: vMelhorias, base: vBase, ajustes: vAjustes })[S.rota.v](palco); }
+  try { await ({ painel: vPainel, organograma: vOrganograma, atividades: vAtividades, processos: vProcessos, processo: vProcesso, reunioes: vReunioes, validacoes: vValidacoes, melhorias: vMelhorias, conformidade: vConformidade, base: vBase, ajustes: vAjustes })[S.rota.v](palco); }
   catch (e) { if (e.message !== "sessão expirada") palco.innerHTML = `<div class="pg"><div class="aviso">Não consegui abrir: ${esc(e.message)} <button type="button" class="sm" onclick="location.reload()">Tentar de novo</button></div></div>`; }
 }
 async function recarregarBase() { S.base = await api("/api/fluxo/base"); $("#euNome").textContent = S.base.eu.nome || ""; desenharMenu(); }
@@ -1136,6 +1138,142 @@ async function vMelhorias(palco) {
   migalha([["Melhorias"]]);
   topoAcoes(`<span class="dica">PDCA sobre os processos: indicador antes × depois, TO BE e plano de ação</span>`);
   quadro(palco, "/melhoria?embed=mapeamento", "Melhoria Contínua");
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// [v10.0] CONFORMIDADE — os processos estão sendo seguidos? (tickets do Concierge × etapas do processo)
+// ═══════════════════════════════════════════════════════════════════
+const CF_ST = { concluido: ["Concluído", "ok"], desistencia: ["Desistência", "p"], encerrado_fora: ["Encerrado fora do fluxo", "bad"], andamento: ["Em andamento", "ia"], parado: ["Parado", "am"] };
+const CF_TIPOS = { andamento: "em andamento", concluida: "final · concluída", desistencia: "final · desistência" };
+function cfPeriodo() {
+  const f = S.filtro.conf || (S.filtro.conf = { dias: "90", st: "", desvio: false, busca: "" });
+  if (f.dias === "tudo") return { f, de: "", ate: "" };
+  const d = new Date(Date.now() - (+f.dias) * 864e5), z = (n) => String(n).padStart(2, "0");
+  return { f, de: `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`, ate: "" };
+}
+const cfSelPeriodo = (f) => `<select id="cfDias" style="width:auto">${[["30", "Últimos 30 dias"], ["60", "Últimos 60 dias"], ["90", "Últimos 90 dias"], ["180", "Últimos 180 dias"], ["tudo", "Tudo o que foi lido"]].map(([v, r]) => `<option value="${v}"${f.dias === v ? " selected" : ""}>${r}</option>`).join("")}</select>`;
+const cfPct = (n) => (n === null || n === undefined ? "—" : n + "%");
+function cfResumo(casos, cfg, de) {   // mesma conta do servidor (conformidade.resumo)
+  const sel = (casos || []).filter((c) => !de || String(c.aberto || "") >= de);
+  const n = { concluido: 0, desistencia: 0, encerrado_fora: 0, andamento: 0, parado: 0 };
+  sel.forEach((c) => { n[c.status] = (n[c.status] || 0) + 1; });
+  const enc = sel.filter((c) => c.conforme !== null && c.conforme !== undefined), ok = enc.filter((c) => c.conforme).length;
+  const funil = ((cfg && cfg.etapas) || []).map((e) => ({ ...e, passaram: sel.filter((c) => (c.caminho || []).some((x) => nrm(x.etapa) === nrm(e.nome))).length,
+    agora: sel.filter((c) => ["andamento", "parado"].includes(c.status) && nrm(c.etapa_atual) === nrm(e.nome)).length }));
+  return { sel, total: sel.length, ...n, feitos: n.concluido + n.desistencia + n.encerrado_fora, encerrados: enc.length, conformes: ok, aderencia: enc.length ? Math.round(100 * ok / enc.length) : null, funil };
+}
+const cfP = (a, b) => (b ? Math.round(100 * a / b) : 0);
+async function vConformidade(palco) {
+  if (S.rota.id) return vConformidadeProc(palco);
+  migalha([["Conformidade"]]);
+  const { f, de } = cfPeriodo();
+  const L = (await api(`/api/fluxo/conformidade?de=${de}`)).processos || [];
+  const lig = L.filter((p) => p.ligado), tot = lig.reduce((a, p) => { const r = p.resumo; if (r) { a.t += r.total; a.e += r.encerrados; a.c += r.conformes; a.p += r.parado; } return a; }, { t: 0, e: 0, c: 0, p: 0 });
+  palco.innerHTML = `<div class="pg">
+    <div class="pg-cab"><div><h1>Conformidade</h1><p>Os processos estão sendo seguidos? Cada caso aberto no Concierge comparado com as etapas do processo.</p></div>
+      <div class="acoes">${cfSelPeriodo(f)}</div></div>
+    <div class="aviso">Piloto: os dados vêm por <b>raspagem</b> do Concierge (só leitura, mesmo usuário da Carteira). Confira alguns casos na mão antes de usar os números.</div>
+    <div class="kpis">
+      <div class="kpi"><b>${lig.length}</b><span>processo(s) medidos · ${L.length - lig.length} sem medição</span></div>
+      <div class="kpi"><b>${tot.t}</b><span>casos abertos no período</span></div>
+      <div class="kpi ${tot.p ? "alerta" : ""}"><b>${tot.p}</b><span>parados (passaram do prazo)</span></div>
+      <div class="kpi"><b>${tot.e ? cfP(tot.c, tot.e) + "%" : "—"}</b><span>aderência geral · ${tot.c} de ${tot.e} encerrados seguiram o fluxo</span></div>
+    </div>
+    <div class="card tbl-wrap"><table class="t"><thead><tr><th>Processo</th><th>Área</th><th>Abertos</th><th>Feitos</th><th>Em andamento</th><th>Parados</th><th>Aderência</th><th>Lido em</th></tr></thead><tbody>
+    ${L.map((p, i) => { const r = p.resumo;
+      if (!p.ligado) return `<tr class="clic" data-cf="${i}"><td><span class="mono">${esc(p.codigo)}</span> ${esc(p.nome)}</td><td>${esc(p.area || "—")}</td><td colspan="6"><span class="chip">sem medição</span> <span class="dica">ligue a um submotivo do Concierge</span></td></tr>`;
+      return `<tr class="clic" data-cf="${i}"><td><span class="mono">${esc(p.codigo)}</span> <b>${esc(p.nome)}</b><div class="dica">Concierge · ${esc(p.submotivo)}</div></td><td>${esc(p.area || "—")}</td>
+        <td>${r ? r.total : "—"}</td><td>${r ? cfPct(r.pct_feitos) : "—"}</td><td>${r ? cfPct(r.pct_andamento) : "—"}</td><td>${r ? `<span class="chip ${r.parado ? "am" : "ok"}">${r.parado} · ${r.pct_parados}%</span>` : "—"}</td>
+        <td>${r && r.aderencia !== null ? `<div style="display:flex;gap:8px;align-items:center"><div class="bar-p" style="flex:1"><i style="width:${r.aderencia}%"></i></div><b>${r.aderencia}%</b></div>` : "—"}</td>
+        <td class="dica">${p.estado && p.estado.rodando ? "lendo agora…" : p.lido_em ? esc(diaBR(p.lido_em)) + " " + esc(String(p.lido_em).slice(11, 16)) : "ainda não lido"}</td></tr>`; }).join("") || '<tr><td colspan="8"><div class="vazio">Nenhum processo cadastrado.</div></td></tr>'}
+    </tbody></table></div></div>`;
+  $("#cfDias", palco).onchange = (e) => { f.dias = e.target.value; render(); };
+  $$("[data-cf]", palco).forEach((t) => (t.onclick = () => ir("conformidade", L[+t.dataset.cf].id)));
+}
+async function vConformidadeProc(palco) {
+  const F = await api(`/api/fluxo/conformidade/${encodeURIComponent(S.rota.id)}`);
+  migalha([["Conformidade", "conformidade"], [`${F.codigo} · ${F.nome}`]]);
+  const { f, de } = cfPeriodo(), res = F.resultado, cfg = F.cfg || {}, st = F.estado;
+  const R = cfResumo(res ? res.casos : [], cfg, de);
+  let L = R.sel.slice();
+  if (f.st) L = L.filter((c) => c.status === f.st);
+  if (f.desvio) L = L.filter((c) => (c.desvios || []).length);
+  if (f.busca) L = L.filter((c) => nrm([c.ticket, c.pedido, c.unidade, c.atribuido, c.quem_abriu, c.etapa_atual, (c.desvios || []).join(" ")].join(" ")).includes(nrm(f.busca)));
+  const lendo = st && st.rodando;
+  const base = F.concierge_url || "";
+  const kpi = (k, rot, n, cls) => `<button type="button" class="kpi ${cls || ""} ${f.st === k ? "on" : ""}" data-st="${k}" style="${f.st === k ? "outline:2px solid var(--prog)" : ""}"><b>${n}</b><span>${rot} · ${cfP(n, R.total)}%</span></button>`;
+  palco.innerHTML = `<div class="pg">
+    <div class="pg-cab"><div><h1>${esc(F.codigo)} · ${esc(F.nome)}</h1><p>${cfg.submotivo ? `Concierge · submotivo <b>${esc(cfg.submotivo)}</b> · prazo por etapa: ${cfg.sla_dias || "—"} dia(s)` : "Ainda não ligado ao Concierge."}</p></div>
+      <div class="acoes">${cfSelPeriodo(f)}${F.pode_configurar ? '<button type="button" id="cfCfg">⚙ Ligar ao Concierge</button>' : ""}${cfg.submotivo ? `<button type="button" class="pri" id="cfLer" ${lendo ? "disabled" : ""}>${lendo ? "Lendo…" : "↻ Ler o Concierge agora"}</button>` : ""}</div></div>
+    ${lendo ? `<div class="aviso">Lendo o Concierge: ${esc(st.etapa || "")}${st.total ? ` — ${st.lidos} de ${st.total} tickets` : ""}… a tela se atualiza sozinha.</div>` : ""}
+    ${st && st.erro && !lendo ? `<div class="aviso" style="background:var(--bad-soft)">A última leitura falhou: ${esc(st.erro)}</div>` : ""}
+    ${!cfg.submotivo ? `<div class="card" style="padding:18px"><div class="vazio"><b>Processo sem medição</b>${F.pode_configurar ? "Use “Ligar ao Concierge” para dizer qual submotivo e quais etapas representam este processo." : "Peça ao administrador para ligar este processo a um submotivo do Concierge."}</div></div></div>` : !res ? `<div class="card" style="padding:18px"><div class="vazio"><b>Ainda não lido</b>Clique em “Ler o Concierge agora”.</div></div></div>` : `
+    <div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr))">
+      <button type="button" class="kpi" data-st="" style="${!f.st ? "outline:2px solid var(--prog)" : ""}"><b>${R.total}</b><span>abertos no período · 100%</span></button>
+      ${kpi("concluido", "concluídos", R.concluido)}${kpi("desistencia", "desistência", R.desistencia)}${kpi("encerrado_fora", "encerrados fora do fluxo", R.encerrado_fora, R.encerrado_fora ? "alerta" : "")}
+      ${kpi("andamento", "em andamento", R.andamento)}${kpi("parado", "parados", R.parado, R.parado ? "alerta" : "")}
+      <div class="kpi"><b>${cfPct(R.aderencia)}</b><span>aderência · ${R.conformes} de ${R.encerrados} encerrados seguiram o fluxo ${ii("Um caso segue o fluxo quando foi encerrado numa etapa final (concluída ou desistência), sem voltar etapa, sem etapa fora do processo e sem pular etapa obrigatória. Casos ainda abertos não entram na conta.")}</span></div>
+    </div>
+    <div class="grade2">
+      <div class="card"><h3>Etapas ${ii("Passaram = quantos casos do período estiveram nesta etapa. Agora = casos abertos parados nela hoje.")}</h3><div class="tbl-wrap"><table class="t"><thead><tr><th>Etapa no Concierge</th><th>Passo do fluxo</th><th>Passaram</th><th>Agora</th></tr></thead><tbody>
+        ${R.funil.map((e) => `<tr><td><b>${esc(e.nome)}</b><div class="dica">${esc(CF_TIPOS[e.tipo] || e.tipo)}${e.obrigatoria ? " · obrigatória" : ""}</div></td><td class="dica">${esc(e.passo || "—")}</td>
+          <td style="min-width:110px"><div style="display:flex;gap:8px;align-items:center"><div class="bar-p" style="flex:1"><i style="width:${cfP(e.passaram, R.total)}%"></i></div><span>${e.passaram}</span></div></td><td>${e.agora ? `<span class="chip am">${e.agora}</span>` : "0"}</td></tr>`).join("")}
+        ${R.sel.filter((c) => !(c.caminho || []).length).length ? `<tr><td colspan="4" class="dica">${R.sel.filter((c) => !(c.caminho || []).length).length} caso(s) sem nenhuma etapa marcada</td></tr>` : ""}
+      </tbody></table></div></div>
+      <div class="card"><h3>Leitura</h3><ul class="lst">
+        <li><span>Lido em <b>${esc(diaBR(res.em))} ${esc(String(res.em || "").slice(11, 16))}</b> por ${esc(res.por || "—")}</span></li>
+        <li class="dica">${esc(res.fonte || "")} · busca: ${esc((res.buscas || []).join(", "))}</li>
+        ${res.nao_lidos ? `<li><span class="chip am">${res.nao_lidos}</span><span>ticket(s) não abriram — sem o caminho de etapas</span></li>` : ""}
+        ${res.fora_do_limite ? `<li><span class="chip am">${res.fora_do_limite}</span><span>caso(s) mais antigos ficaram de fora (limite por leitura)</span></li>` : ""}
+        <li><span class="chip ${res.total_nao_classificados ? "am" : "ok"}">${res.total_nao_classificados || 0}</span><span>ticket(s) com o mesmo assunto <b>sem classificação</b> — não entram na conta</span>${res.total_nao_classificados ? '<button type="button" class="lnk" id="cfNc" style="margin-left:auto">ver</button>' : ""}</li>
+      </ul></div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <div class="filtros" style="padding:12px 12px 0"><input type="search" id="cfBusca" placeholder="Ticket, pedido, loja, pessoa…" value="${esc(f.busca)}" style="max-width:280px">
+        <button type="button" id="cfDesv" class="sm ${f.desvio ? "pri" : ""}">${f.desvio ? "✓ " : ""}só com desvio</button>
+        <span class="dica">${L.length} caso(s)${f.st ? " · " + esc(CF_ST[f.st][0]) : ""}</span></div>
+      <div class="tbl-wrap"><table class="t"><thead><tr><th>Ticket</th><th>Aberto</th><th>Loja / quem abriu</th><th>Com quem</th><th>Pedido</th><th>Caminho</th><th>Situação</th><th>Desvio</th></tr></thead><tbody>
+      ${L.map((c) => `<tr><td><a class="mono" href="${esc(base)}/operacao/caixa/${esc(c.ticket)}" target="_blank" rel="noopener">#${esc(c.ticket)}</a></td><td class="dica">${esc(diaBR(c.aberto))}</td>
+        <td>${esc(c.unidade || "—")}<div class="dica">${esc(c.quem_abriu || "")}</div></td><td>${esc(c.atribuido || "—")}</td><td class="mono">${esc(c.pedido || "—")}</td>
+        <td style="max-width:300px">${(c.caminho || []).map((x) => `<span class="chip" title="${esc(x.desde ? diaBR(x.desde) + " " + String(x.desde).slice(11, 16) : "")}">${esc(x.etapa)}</span>`).join(" → ") || '<span class="dica">sem etapa</span>'}</td>
+        <td><span class="chip ${CF_ST[c.status][1]}">${esc(CF_ST[c.status][0])}</span><div class="dica">${esc(c.situacao)}${["andamento", "parado"].includes(c.status) ? " · " + c.parado_dias + " dia(s) sem mexer" : ""}</div></td>
+        <td style="max-width:320px">${(c.desvios || []).map((d) => `<div>• ${esc(d)}</div>`).join("") || (c.conforme ? '<span class="chip ok">seguiu o fluxo</span>' : '<span class="dica">—</span>')}</td></tr>`).join("") || '<tr><td colspan="8"><div class="vazio">Nenhum caso com esses filtros.</div></td></tr>'}
+      </tbody></table></div></div></div>`}`;
+  const sel = $("#cfDias", palco); if (sel) sel.onchange = (e) => { f.dias = e.target.value; render(); };
+  $$("[data-st]", palco).forEach((b) => (b.onclick = () => { f.st = b.dataset.st === f.st ? "" : b.dataset.st; render(); }));
+  const dv = $("#cfDesv", palco); if (dv) dv.onclick = () => { f.desvio = !f.desvio; render(); };
+  const bb = $("#cfBusca", palco); if (bb) bb.oninput = () => { f.busca = bb.value; clearTimeout(S._tb); S._tb = setTimeout(() => render().then(() => { const x = $("#cfBusca"); if (x) { x.focus(); x.setSelectionRange(x.value.length, x.value.length); } }), 250); };
+  const bl = $("#cfLer", palco); if (bl) bl.onclick = async () => { try { await api(`/api/fluxo/conformidade/${encodeURIComponent(F.id)}/atualizar`, "POST", {}); toast("Lendo o Concierge…"); render(); } catch (e) { toast(e.message, 6000); } };
+  const bc = $("#cfCfg", palco); if (bc) bc.onclick = () => cfConfigurar(F);
+  const nc = $("#cfNc", palco); if (nc) nc.onclick = () => modal(`Sem classificação · ${F.codigo}`, `<p class="dica">Tickets que a busca achou, mas sem motivo/submotivo no Concierge. Não dá para dizer se são deste processo.</p>
+    <div class="tbl-wrap"><table class="t"><thead><tr><th>Ticket</th><th>Aberto</th><th>Assunto</th><th>Situação</th><th>Com quem</th></tr></thead><tbody>${(res.nao_classificados || []).map((c) => `<tr><td><a class="mono" href="${esc(base)}/operacao/caixa/${esc(c.ticket)}" target="_blank" rel="noopener">#${esc(c.ticket)}</a></td><td class="dica">${esc(diaBR(c.aberto))}</td><td>${esc(c.assunto)}</td><td>${esc(c.situacao)}</td><td>${esc(c.atribuido || "—")}</td></tr>`).join("")}</tbody></table></div>`, null, true);
+  clearTimeout(S._cfPoll);
+  if (lendo) S._cfPoll = setTimeout(() => { if (S.rota.v === "conformidade" && S.rota.id === F.id) render(); }, 3000);
+}
+function cfConfigurar(F) {
+  const c = F.cfg || {}, et = (c.etapas && c.etapas.length ? c.etapas : [{ nome: "", tipo: "andamento" }]).map((e) => ({ ...e }));
+  const linha = (e, i) => `<tr data-et="${i}"><td><input data-k="nome" value="${esc(e.nome || "")}" placeholder="Nome igual ao do Concierge"></td>
+    <td><select data-k="tipo">${Object.entries(CF_TIPOS).map(([v, r]) => `<option value="${v}"${e.tipo === v ? " selected" : ""}>${r}</option>`).join("")}</select></td>
+    <td><select data-k="passo"><option value="">—</option>${(F.passos || []).map((p) => `<option${nrm(p) === nrm(e.passo) ? " selected" : ""}>${esc(p)}</option>`).join("")}</select></td>
+    <td style="text-align:center"><input type="checkbox" data-k="obrigatoria" style="width:auto" ${e.obrigatoria ? "checked" : ""}></td><td><button type="button" class="sm" data-rm="${i}">✕</button></td></tr>`;
+  const ler = () => $$("#cfEt tr[data-et]").map((tr) => ({ nome: $("[data-k=nome]", tr).value, tipo: $("[data-k=tipo]", tr).value, passo: $("[data-k=passo]", tr).value, obrigatoria: $("[data-k=obrigatoria]", tr).checked }));
+  const desenhar = (lista) => { $("#cfEt").innerHTML = lista.map(linha).join(""); $$("#cfEt [data-rm]").forEach((b) => (b.onclick = () => { const l = ler(); l.splice(+b.dataset.rm, 1); desenhar(l); })); };
+  modal(`Ligar ao Concierge · ${F.codigo}`, `
+    <p class="dica">Diga quais tickets do Concierge são deste processo e quais etapas ele percorre. A ordem das etapas é a ordem do fluxo (voltar para uma etapa anterior conta como desvio).</p>
+    <label class="f">Termos de busca no Concierge (separados por vírgula) *<input id="cfB" value="${esc((c.buscas || []).join(", "))}" placeholder="Alterar Pedido, Altera P.V"></label>
+    <div class="duas" style="display:grid;grid-template-columns:1fr 1fr 120px;gap:10px">
+      <label class="f">Motivo<input id="cfM" value="${esc(c.motivo || "")}" placeholder="Pedido"></label>
+      <label class="f">Submotivo *<input id="cfS" value="${esc(c.submotivo || "")}" placeholder="Alterar Pedido"></label>
+      <label class="f">Prazo (dias) ${ii("Caso aberto sem mudar de etapa por mais dias que isto conta como PARADO.")}<input id="cfSla" type="number" min="0" max="90" value="${esc(c.sla_dias || 0)}"></label></div>
+    <div class="tbl-wrap" style="margin-top:10px"><table class="t"><thead><tr><th>Etapa (ordem do fluxo)</th><th>Tipo</th><th>Passo do fluxo</th><th>Obrigatória</th><th></th></tr></thead><tbody id="cfEt"></tbody></table></div>
+    <button type="button" class="sm" id="cfMais" style="margin-top:8px">＋ Etapa</button>
+    <div class="erro" id="dlgErro"></div>`,
+    [{ r: "Cancelar" }, { r: "Salvar", c: "pri", f: async () => {
+      await api(`/api/fluxo/conformidade/${encodeURIComponent(F.id)}/cfg`, "PUT", { buscas: $("#cfB").value.split(",").map((x) => x.trim()).filter(Boolean), motivo: $("#cfM").value,
+        submotivo: $("#cfS").value, sla_dias: +$("#cfSla").value || 0, etapas: ler().filter((e) => e.nome.trim()) });
+      toast("Salvo — os casos já lidos foram recalculados"); render(); } }], true);
+  desenhar(et);
+  $("#cfMais").onclick = () => { const l = ler(); l.push({ nome: "", tipo: "andamento" }); desenhar(l); };
 }
 
 // ═══════════════════════════════════════════════════════════════════
