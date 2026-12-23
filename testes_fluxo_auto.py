@@ -491,7 +491,50 @@ def teste_v95_montagem():
        "pedido maior que o limite do plano: ajusta o tamanho da resposta pelo limite informado e tenta de novo")
 
 
+def teste_v97_ordem():
+    print("[v9.7] condição antes da ação, etiqueta só com número, processo do catálogo")
+    import formulario as FO
+    form_txt = """5. Passo a passo
+Nº | O que é feito (verbo + objeto) | Quem faz | Sistema / ferramenta | Tem decisão? Qual critério? | Onde fica registrado
+1 | Gerar o novo pedido | CX | ERP | Não. | ERP
+2 | Fazer a troca de empenho | CX | ERP | Sim: só quando o pedido perde o empenho. | ERP
+3 | Agendar a entrega | CX | ERP | Não. | ERP"""
+    f = FO.ler_estrutura(form_txt)
+    errado = F.normalizar({"passos": [
+        {"id": "P1", "texto": "Gerar o novo pedido", "tipo": "atividade", "quem": "CX", "refs": ["L1"], "num": "I1"},
+        {"id": "P2", "texto": "Fazer a troca de empenho", "tipo": "atividade", "quem": "CX", "refs": ["L2"], "num": "E3"},
+        {"id": "D1", "texto": "Pedido perdeu o empenho?", "tipo": "decisao", "quem": "CX", "sim": "P3", "nao": "P3", "refs": ["L2"]},
+        {"id": "P3", "texto": "Agendar a entrega", "tipo": "atividade", "quem": "CX", "refs": ["L3"], "proximo": "FIM"}]}, "CX")
+    v = F.validar_estrutura(errado, f)
+    ok(any("só acontece às vezes" in m and "passo 2" in m for m in v["erros"]), "ação feita ANTES da decisão que a condiciona é apontada (como no PROC-028)")
+    certo = F.normalizar({"passos": [
+        {"id": "P1", "texto": "Gerar o novo pedido", "tipo": "atividade", "quem": "CX", "refs": ["L1"]},
+        {"id": "D1", "texto": "Pedido perdeu o empenho?", "tipo": "decisao", "quem": "CX", "sim": "P2", "nao": "P3", "refs": ["L2"]},
+        {"id": "P2", "texto": "Fazer a troca de empenho", "tipo": "atividade", "quem": "CX", "refs": ["L2"]},
+        {"id": "P3", "texto": "Agendar a entrega", "tipo": "atividade", "quem": "CX", "refs": ["L3"], "proximo": "FIM"}]}, "CX")
+    ok(not F.validar_estrutura(certo, f)["erros"], "decisão antes da ação: sem erro")
+    e = F._com_formulario(errado, f, form_txt)
+    ok([p["num"] for p in e["passos"]] == ["1", "2", "", "3"], "etiqueta só com o nº do passo (nada de I1/E3)")
+    orig = A.H.get("processos")
+    A.H["processos"] = lambda: [{"id": "X20", "dados": {"codigo": "PROC-020", "nome": "Alteração de Pedido"}}]
+    try:
+        cat = F.catalogo()
+        ctx = F._contexto([], "CX", cat)
+        e = F.normalizar({"passos": [{"id": "P1", "texto": "Receber o chamado", "tipo": "atividade", "quem": "CX", "detalhe": ""},
+                                     {"id": "P2", "texto": "Executar processo de Alteração de Pedido (PROC-020)", "tipo": "predefinido", "quem": "CX", "proximo": "FIM", "detalhe": ""}]}, "CX")
+        e["catalogo"] = {c: i for i, c, _ in cat}
+        d = F.montar_dados(e, "PROC-099")
+    finally:
+        if orig:
+            A.H["processos"] = orig
+        else:
+            A.H.pop("processos", None)
+    ok("CATÁLOGO" in ctx and "PROC-020 · Alteração de Pedido" in ctx, "a IA recebe o catálogo dos processos que já existem")
+    sub = [n for n in d["fluxo"]["asis"]["nos"] if n["tipo"] == "subprocesso"]
+    ok(sub and sub[0].get("proc") == "X20", "processo pré-definido já ligado ao PROC-020 (botão Abrir este processo)")
+
+
 if __name__ == "__main__":
-    teste_regras(); teste_ia(); teste_montagem(); teste_automatico(); teste_v77(); teste_v89_estoque(); teste_v94_caminhos(); teste_v95_montagem()
+    teste_regras(); teste_ia(); teste_montagem(); teste_automatico(); teste_v77(); teste_v89_estoque(); teste_v94_caminhos(); teste_v95_montagem(); teste_v97_ordem()
     print("\n" + ("TUDO OK ✅" if not FALHAS else f"{len(FALHAS)} FALHA(S) ❌"))
     sys.exit(1 if FALHAS else 0)
