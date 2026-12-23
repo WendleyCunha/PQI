@@ -613,7 +613,8 @@ def _laco() -> None:
                 continue
             agora = datetime.now(TZ)
             hh, mm = (ca.get("hora") or "08:00").split(":")[:2]
-            if (ca.get("ligado") and agora.weekday() < 6 and ca.get("ultima_dia") != hoje()
+            import raspagem as rsp
+            if (ca.get("ligado") and rsp.concierge_liberado() and agora.weekday() < 6 and ca.get("ultima_dia") != hoje()
                     and agora.strftime("%H:%M") >= f"{int(hh):02d}:{int(mm):02d}" and not ESTADO["rodando"]):
                 try:
                     rodar(True, "Rodada diária")

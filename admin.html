@@ -660,16 +660,66 @@ async function renderConfiguracoes(c){
     const j=await api("/api/admin/configuracoes"), L=$("#cfgCorpo"); if(!L) return; const cfg={...j.config};
     L.innerHTML=`${j.segredo_temporario?'<p class="erro-box">⚠️ <b>SESSION_SECRET</b> não está configurado no Render: todo mundo é deslogado a cada reinício do servidor.</p>':""}
       <div class="box"><b>🛟 Administrador de fábrica</b><p class="cap" style="margin:6px 0 0">${j.fabrica?`Ligado (${esc(j.fabrica_email)}). Ele entra mesmo se o banco falhar ou se todos os admins perderem a senha. Para desligar, apague as variáveis do Render.`:`Desligado. Para ter uma “chave reserva” que nunca fica trancada de fora, crie no Render → Environment as variáveis <code>ADMIN_FABRICA_EMAIL</code> e <code>ADMIN_FABRICA_SENHA</code>. Ela não fica gravada no banco.`}</p></div>
+      <div class="box" id="autoChave"><p class="cap" style="margin:0">Carregando as automações…</p></div>
+      <div class="box" id="autoCXSeg"></div>
       ${CFG_CAMPOS.map(([tit,campos])=>`<div class="box"><b>${esc(tit)}</b><div class="cfg-grade" style="margin-top:12px">${campos.map(([k,tipo,rot,dica])=>{ const lim=j.limites[k];
         return tipo==="chave"?`<label class="chave"><input type="checkbox" data-cfg="${k}" ${cfg[k]?"checked":""}><span>${esc(rot)}${dica?`<br><small class="cap" style="margin:0">${esc(dica)}</small>`:""}</span></label>`
           :`<label class="cfg-item">${esc(rot)}<input class="inp" type="number" data-cfg="${k}" value="${esc(cfg[k])}" min="${lim[0]}" max="${lim[1]}"><small>${dica?esc(dica)+" · ":""}de ${lim[0]} a ${lim[1]} · padrão ${esc(j.padrao[k])}</small></label>`; }).join("")}</div></div>`).join("")}
       <div class="acoes"><button type="button" class="btn primary" id="cfgSalvar">Salvar configurações</button><button type="button" class="btn" id="cfgPadrao">Voltar ao padrão</button><span class="msg" id="cfgMsg"></span></div>`;
+    montarChaveConcierge(); montarAutoCXSeg();
     const ler=()=>{ const o={}; L.querySelectorAll("[data-cfg]").forEach(i=>o[i.dataset.cfg]=i.type==="checkbox"?i.checked:Number(i.value)); return o; };
     $("#cfgSalvar",L).onclick=async()=>{ const m=$("#cfgMsg"),b=$("#cfgSalvar"); b.disabled=true; m.className="msg"; m.textContent="Salvando…";
       try{ await api("/api/admin/configuracoes",{method:"PUT",body:JSON.stringify(ler())}); m.className="msg ok"; m.textContent="✓ Salvo — já vale para todos os sistemas"; status("Configurações salvas"); }
       catch(e){ m.className="msg erro"; m.textContent=e.message; } finally{ b.disabled=false; } };
     $("#cfgPadrao",L).onclick=()=>{ L.querySelectorAll("[data-cfg]").forEach(i=>{ const v=j.padrao[i.dataset.cfg]; if(i.type==="checkbox") i.checked=!!v; else i.value=v; }); $("#cfgMsg").className="msg"; $("#cfgMsg").textContent="Valores padrão na tela — clique em Salvar para gravar."; };
   }catch(e){ const L=$("#cfgCorpo"); if(L) L.innerHTML=`<p class="erro-box">${esc(e.message)}</p>`; }
+}
+// ═══ [v8.40] CHAVE GERAL das automações no Concierge — começa DESLIGADA ═══
+async function montarChaveConcierge(){
+  const box=$("#autoChave"); if(!box) return;
+  let v; try{ v=await api("/api/admin/automacoes-concierge"); }catch(e){ box.innerHTML=`<p class="erro-box" style="margin:0">${esc(e.message)}</p>`; return; }
+  const quando=v.em?` · ${esc(new Date(v.em).toLocaleString("pt-BR"))}${v.por?` por ${esc(v.por)}`:""}`:"";
+  box.innerHTML=`<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
+      <div style="flex:1;min-width:260px"><b>🔌 Automações no Concierge</b>
+        <p class="cap" style="margin:6px 0 0">Chave geral: <b>desligada</b>, nada do Painel entra no Concierge (portal /operacao) — nem a leitura das Cargas do dia, nem a baixa automática do CX, nem as Ocorrências, nem a Conformidade do Fluxo interno. Ligue só com um <b>usuário de serviço próprio</b> configurado.</p>
+        <p class="cap" style="margin:4px 0 0">Situação: <b style="color:${v.ligado?"var(--ok)":"var(--bad)"}">${v.ligado?"LIGADO":"DESLIGADO"}</b>${quando}</p></div>
+      <button type="button" class="btn ${v.ligado?"":"primary"}" id="autoChaveBtn" style="min-width:150px;font-weight:600;${v.ligado?"border-color:var(--bad);color:var(--bad)":""}">${v.ligado?"⏻ Desligar":"⏻ Ligar"}</button></div>`;
+  $("#autoChaveBtn").onclick=async()=>{
+    const ligar=!v.ligado;
+    if(ligar&&!confirm("Ligar as automações no Concierge?\n\nO Painel volta a entrar no portal com o usuário configurado na Raspagem (leitura das cargas, baixa automática do CX, Ocorrências, Conformidade).")) return;
+    try{ await api("/api/admin/automacoes-concierge",{method:"PUT",body:JSON.stringify({ligado:ligar})}); status(ligar?"Automações no Concierge LIGADAS":"Automações no Concierge DESLIGADAS"); montarChaveConcierge(); montarAutoCXSeg(); }
+    catch(e){ status(e.message,"erro"); } };
+}
+// ═══ [v8.40] BAIXA AUTOMÁTICA DO CX — veio da Carteira › Configurar para cá ═══
+let _autoSegT=null;
+async function montarAutoCXSeg(){
+  const box=$("#autoCXSeg"); if(!box) return;
+  let d, ch={ligado:false};
+  try{ [d,ch]=await Promise.all([api("/api/carteira/auto"),api("/api/admin/automacoes-concierge")]); }catch(e){ box.innerHTML=`<b>🤖 Baixa automática do CX</b><p class="erro-box" style="margin:8px 0 0">${esc(e.message)}</p>`; return; }
+  const N=n=>Number(n||0).toLocaleString("pt-BR"), DH=v=>{ if(!v) return "—"; const x=new Date(v); return isNaN(x)?v:x.toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"}); },
+    DB=v=>{ const m=String(v||"").match(/^(\d{4})-(\d{2})-(\d{2})/); return m?`${m[3]}/${m[2]}/${m[1]}`:(v||"—"); };
+  const r=d.resultado||{}, pv=d.previa, ACAO={A:"A · Cliente ciente",C:"C · Contato sem sucesso"}, RUIM="color:var(--bad);font-weight:600";
+  const resumo=x=>x?`<b>${N(x.pendentes)}</b> pendente(s) com o CX (carteira de ${DB(x.foto)}) → <b>${N(x.A)}</b> A · <b>${N(x.C)}</b> C · <b>${N(x.notas)}</b> nota(s) no Concierge${x.reabertos?` (${N(x.reabertos)} reaberto(s) e concluído(s) de novo)`:""} · <b>${N(x.ficou)}</b> ficam com o CX${x.erros?` · <b style="${RUIM}">${N(x.erros)} erro(s)</b>`:""}${x.parou?` · <b style="${RUIM}">parou: ${esc(x.parou)}</b>`:""}${x.relogins?` · ${N(x.relogins)} reentrada(s) no Concierge`:""}${(x.erros_por_motivo||[]).length?`<br><span style="${RUIM}">Erros: ${x.erros_por_motivo.map(([m,n])=>`${N(n)}× ${esc(m)}`).join(" · ")}</span>`:""}`:"";
+  const lista=(itens,tit)=>itens&&itens.length?`<details style="margin-top:8px"><summary class="cap" style="cursor:pointer;margin:0">${tit} (${itens.length})</summary><div class="tbl-wrap" style="max-height:50vh;margin-top:6px"><table class="tbl"><thead><tr><th>Pedido</th><th>Cliente</th><th>O que faz</th><th>Por quê</th><th>Nota interna</th><th>Atendimentos</th></tr></thead><tbody>
+    ${itens.map(i=>`<tr><td>${esc(i.pedido)}</td><td>${esc(i.cliente||"")}</td><td><b>${esc(ACAO[i.acao]||i.acao||"—")}</b></td><td>${esc(i.motivo||"")}${i.aviso?`<br><span style="${RUIM}">${esc(i.aviso)}</span>`:""}</td><td>${esc(i.nota||"—")}</td><td class="cap" style="margin:0">${esc((i.tickets||[]).join(" · "))}</td></tr>`).join("")}</tbody></table></div></details>`:"";
+  const bloq=!ch.ligado;
+  box.innerHTML=`<b>🤖 Baixa automática do CX</b> <span class="cap" style="margin:0">(Carteira de Encomendas)</span>
+    <p class="cap" style="margin:6px 0 10px">Uma vez por dia, no horário abaixo: cada pedido <b>pendente com o CX</b> é buscado no Concierge. <b>Atendimento aberto</b> → tabula <b>A · Cliente ciente do atraso</b> com a data prevista do Compras; <b>sem atendimento aberto</b> → <b>C · Contato sem sucesso</b>. O andamento do <b>Compras</b> vira <b>nota interna</b> no ticket do cliente (ticket encerrado: reabre, grava e conclui de novo). Fora de linha, encaminhado por outro setor e pedido em tratativa com alguém ficam para o CX.</p>
+    ${bloq?`<p class="erro-box" style="margin:0 0 10px">Bloqueada pela chave geral: com as <b>Automações no Concierge</b> desligadas, a rodada diária não roda e os botões abaixo ficam travados.</p>`:""}
+    <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:end">
+      <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="auLig" ${d.cfg.ligado?"checked":""} style="width:18px;height:18px"> Rodada diária ligada</label>
+      <label style="display:flex;flex-direction:column;gap:4px;font-size:13px">Horário<input class="inp" type="time" id="auHora" value="${esc(d.cfg.hora||"08:00")}"></label>
+      <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="auNota" ${d.cfg.nota!==false?"checked":""} style="width:18px;height:18px"> Gravar o andamento do Compras como nota interna</label>
+      <button type="button" class="btn primary" id="auSalvar">Gravar</button></div>
+    <p class="cap" style="margin:10px 0 0">${d.rodando?"⏳ <b>Rodando agora…</b> (busca pedido a pedido no Concierge — pode levar alguns minutos)":d.ultima?`Última rodada: <b>${DH(d.ultima)}</b> · ${resumo(r)||esc(r.erro||"")}`:"Ainda não rodou."}${d.erro?` · <b style="${RUIM}">${esc(d.erro)}</b>`:""}</p>
+    ${pv?`<p class="cap" style="margin:8px 0 0"><b>Prévia</b> (${DH(pv.em)} · nada foi gravado): ${resumo(pv)}</p>${lista(pv.itens,"ver o que vai acontecer com cada pedido")}`:""}
+    ${lista(d.itens,"ver a última rodada pedido a pedido")}
+    <div class="acoes" style="margin-top:10px"><button type="button" class="btn" id="auPrevia" ${d.rodando||bloq?"disabled":""}>👁 Prévia (não grava nada)</button><button type="button" class="btn primary" id="auRodar" ${d.rodando||bloq?"disabled":""}>▶ Rodar agora</button></div>`;
+  $("#auSalvar").onclick=async()=>{ try{ await api("/api/carteira/auto",{method:"PUT",body:JSON.stringify({ligado:$("#auLig").checked,hora:$("#auHora").value,nota:$("#auNota").checked})}); status("Baixa automática salva"); montarAutoCXSeg(); }catch(e){ status(e.message,"erro"); } };
+  const disparar=async acao=>{ try{ await api(`/api/carteira/auto/${acao}`,{method:"POST"}); status(acao==="previa"?"Prévia começou — aparece aqui quando terminar":"Rodada começou — aparece aqui quando terminar"); montarAutoCXSeg(); }catch(e){ status(e.message,"erro"); } };
+  $("#auPrevia").onclick=()=>disparar("previa");
+  $("#auRodar").onclick=()=>{ if(confirm("Rodar agora a baixa automática do CX? Vai tabular no PQI e gravar notas internas no Concierge.")) disparar("rodar"); };
+  clearTimeout(_autoSegT); if(d.rodando) _autoSegT=setTimeout(()=>{ if(box.isConnected) montarAutoCXSeg(); },8000);
 }
 // O Painel (sino) pede para abrir uma aba específica
 window.addEventListener("message",e=>{ if(e.origin===location.origin&&e.data&&e.data.pqi==="seg-aba"&&ABAS.some(a=>a[0]===e.data.aba)){ aba=e.data.aba; try{ sessionStorage.setItem("seg_aba",aba); }catch(_){} carregar().then(render).catch(()=>render()); } });

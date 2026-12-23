@@ -187,7 +187,45 @@ def ler_programacao(pagina: str, data_iso: str) -> list:
     return cargas
 
 
+# ══════════════════════════════════════════════════════════════════════════
+# [v8.40] CHAVE GERAL das automações no Concierge (Segurança › Configurações) — começa DESLIGADA.
+# Desligada, NADA do PQI entra no Concierge: raspagem das cargas, baixa automática do CX, Ocorrências,
+# Conformidade do Fluxo interno… (tudo passa por sessao_concierge).
+# ══════════════════════════════════════════════════════════════════════════
+DOC_CHAVE = "concierge_chave_geral"
+DESLIGADA = "as automações no Concierge estão DESLIGADAS (Segurança › Configurações › Automações no Concierge)"
+
+
+def chave_geral() -> dict:
+    m = MEM.get("chave")
+    if m and time.time() - m[0] < 30:
+        return m[1]
+    try:
+        d = _fs_get(qld.COL_CAD, DOC_CHAVE) or {}
+    except Exception:   # noqa: BLE001 — sem banco = desligada (lado seguro)
+        d = {}
+    v = {"ligado": bool(d.get("ligado")), "em": d.get("em", ""), "por": d.get("por", "")}
+    MEM["chave"] = (time.time(), v)
+    return v
+
+
+def concierge_liberado() -> bool:
+    return chave_geral()["ligado"]
+
+
+def mudar_chave_geral(ligado: bool, por: str) -> dict:
+    v = {"ligado": bool(ligado), "em": agora(), "por": por}
+    _fs_set(qld.COL_CAD, DOC_CHAVE, v)
+    MEM["chave"] = (time.time(), v)
+    if ligado:
+        for ev in _ACORDA.values():
+            ev.set()
+    return v
+
+
 def sessao_concierge():
+    if not concierge_liberado():
+        raise RuntimeError(DESLIGADA)
     email, senha = credenciais()
     if not (email and senha):
         raise RuntimeError("faltam o e-mail e a senha do usuário de serviço do Concierge")
@@ -884,6 +922,8 @@ def _rodar(qual: str) -> None:
 def _pode(qual: str) -> bool:
     c = cfg()[qual]
     if not c.get("ligada"):
+        return False
+    if qual == "concierge" and not concierge_liberado():
         return False
     return all(credenciais()) if qual == "concierge" else bool(token_simpli())
 

@@ -1463,6 +1463,23 @@ def admin_config_salvar(payload: dict, request: Request):
     return {"sucesso": True, "config": _cfg()}
 
 
+# [v8.40] CHAVE GERAL das automações no Concierge (raspagem.py) — só administrador (prefixo /api/admin/)
+@app.get("/api/admin/automacoes-concierge")
+def admin_auto_concierge():
+    import raspagem as _rsp
+    return _rsp.chave_geral()
+
+
+@app.put("/api/admin/automacoes-concierge")
+def admin_auto_concierge_mudar(payload: dict, request: Request):
+    import raspagem as _rsp
+    antes = _rsp.chave_geral()["ligado"]
+    v = _rsp.mudar_chave_geral(bool((payload or {}).get("ligado")), _email(request))
+    if antes != v["ligado"]:
+        _log(request, "config", "automacoes_concierge", "Automações no Concierge", "ligado" if antes else "desligado", "ligado" if v["ligado"] else "desligado")
+    return v
+
+
 @app.get("/api/admin/departamentos")
 def admin_departamentos():
     usuarios = db.usuarios_listar()
