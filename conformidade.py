@@ -438,4 +438,7 @@ def rota_atualizar(pid: str, request: Request):
     reg = H["proc"](pid)
     if not cfg_de(reg).get("submotivo"):
         raise HTTPException(status_code=400, detail="Ligue o processo a um submotivo do Concierge antes de ler.")
+    rsp = H.get("rsp")
+    if rsp is not None and hasattr(rsp, "concierge_liberado") and not rsp.concierge_liberado():
+        raise HTTPException(status_code=423, detail="As automações no Concierge estão desligadas (Segurança › Configurações).")
     return iniciar(pid, H["quem"](u)["nome"])

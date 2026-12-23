@@ -86,6 +86,7 @@ def preparar():
     A.P["listar"] = lambda col: [v for (c, _), v in banco.items() if c == col]
     R.sessao_concierge = lambda: Op()
     R.url_concierge = lambda: "https://concierge.exemplo"
+    R.concierge_liberado = lambda: True
     procs = [{"id": "P20", "dados": {"codigo": "PROC-020", "nome": "Alteração de Pedido", "area": "CX",
                                      "passos_real": [{"rotulo": "Receber a solicitação"}, {"rotulo": "Liberou?", "decisao": True}, {"rotulo": "Gerar o novo pedido"}]}},
              {"id": "P28", "dados": {"codigo": "PROC-028", "nome": "Divergência de pedido", "area": "CX"}}]
@@ -171,6 +172,9 @@ def teste_rotas():
        "sem etapa final não salva")
     L = cli.get("/api/fluxo/conformidade").json()["processos"]
     ok(L[0]["resumo"]["total"] == 4 and L[0]["lido_em"], "a lista mostra o resumo do processo")
+    R.concierge_liberado = lambda: False
+    ok(cli.post("/api/fluxo/conformidade/P20/atualizar").status_code == 423, "chave geral desligada: a Conformidade não lê o Concierge")
+    R.concierge_liberado = lambda: True
     C.ESTADO["P20"] = {"rodando": True}
     ok(cli.post("/api/fluxo/conformidade/P20/atualizar").status_code == 409, "segundo clique enquanto lê → aguarde")
     C.ESTADO.clear()

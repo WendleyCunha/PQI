@@ -99,7 +99,7 @@ def montar():
     O._fs_get, O._fs_set, O._fs_listar = _get, _set, _listar
     R._fs_get, R._fs_set = _get, _set
     O.MEM["ocs"], O.CFG["dados"] = None, None
-    R.MEM.update(cfg=None, prog={}, simpli={})
+    R.MEM.update(cfg=None, prog={}, simpli={}, chave=None)
     for e in R.ESTADO.values():
         e.update(rodando=False, ultima="", resultado="", erro="", proxima="")
     app = FastAPI()
@@ -147,6 +147,13 @@ def teste():
     pq.put("/api/routerking/raspagem", json={"concierge": {"senha": "", "min_raspar": 2}})
     ok(R.credenciais()[1] == "S3gredo!" and R.cfg()["concierge"]["min_raspar"] == 5, "senha em branco mantém; intervalo mínimo 5 min")
     ok(pq.post("/api/routerking/raspagem/testar?qual=simpliroute").json()["ok"] is False, "SimpliRoute sem token: fica de fora")
+    ok(not R.concierge_liberado() and not R._pode("concierge"), "[v8.40] chave geral começa DESLIGADA: nada entra no Concierge")
+    try:
+        R.sessao_concierge(); ok(False, "sessão bloqueada com a chave desligada")
+    except RuntimeError as e:
+        ok("DESLIGADAS" in str(e), "sessão bloqueada com a chave desligada (vale para Carteira, Ocorrências e Conformidade)")
+    R.mudar_chave_geral(True, "admin@ks")
+    ok(BANCO["qld_cadastros"][R.DOC_CHAVE]["ligado"] is True and R.concierge_liberado(), "ligar grava a chave (quem e quando)")
     ok(not R._pode("simpliroute") and R._pode("concierge"), "laço automático só roda com credencial")
 
     print("Raspagem (login falso, só leitura)")
