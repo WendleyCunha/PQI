@@ -606,6 +606,14 @@ COMO DESENHAR
 9. Outro processo inteiro (coluna "Segue outro processo") = tipo "predefinido" com texto "Executar processo de <nome>".
 10. O primeiro símbolo pode ser quem origina enviando o pedido (raia do solicitante, refs ["I1"]) quando a seção 4 diz quem pede.
 11. Coluna de estoque/armazém que muda conforme o caso (ex.: "adaptação: armazém 01; avaria: AS") vira uma decisão com os galhos.
+12. CONDIÇÃO ANTES DA AÇÃO: passo com "só quando…", "somente se…", "apenas quando…" na coluna de decisão acontece só às vezes:
+    a DECISÃO vem ANTES dele (ex.: "Pedido perdeu o empenho?" → Sim: "Fazer a troca de empenho"; Não: segue sem ela).
+    Nunca faça a ação e depois pergunte se era preciso.
+13. TIPOS NO COMEÇO: quando a seção 4 (gatilho) lista tipos/cenários (1) … 2) … 3) …) e o tratamento muda conforme o tipo,
+    logo depois de receber/analisar o pedido coloque a decisão do tipo, em sequência de perguntas de sim/não
+    ("Falta de produto?", "TES incorreta?", "Frame incorreto?"…), cada uma levando ao seu galho. Cite I1 nessas decisões.
+14. PROCESSOS QUE JÁ EXISTEM: se o formulário manda fazer algo que é um processo do CATÁLOGO (abaixo da lista de setores),
+    use tipo "predefinido" com o texto "Executar processo de <nome do catálogo> (<código>)" — não detalhe as etapas dele.
 
 EXEMPLO (curto): L2 = "Conferir a solicitação | decisão: Sim: só segue se o pedido confere com o chamado"; E1 = "Pedido faturado
 ou em rota → aguarda o retorno ao CD"; L3 = "Estornar o pedido"; L7 = "Responder ao emissor".
@@ -687,6 +695,18 @@ def validar_estrutura(e: dict, form: Optional[dict] = None) -> dict:
             if not p.get("refs"):
                 (avisos if p["tipo"] == "decisao" else erros).append(
                     f"{nome(p)} não está no formulário (sem refs) — se não existe no formulário, retire; se existe, cite a linha.")
+        # [v9.7] "só quando…": a decisão vem ANTES do passo (não depois de já ter feito)
+        entra = {}
+        for p in ps:
+            for v in saidas(p["id"]):
+                entra.setdefault(v, []).append(p)
+        for x in form["passos"]:
+            if not re.search(r"\b(so|somente|apenas)\s+(quando|se)\b", norm(x.get("decisao"))):
+                continue
+            ativ = [p for p in ps if x["ref"] in (p.get("refs") or []) and p["tipo"] != "decisao"]
+            if ativ and not any(q["tipo"] == "decisao" for a in ativ for q in entra.get(a["id"], [])):
+                erros.append(f'O passo {x["num"]} do formulário só acontece às vezes ("{tx(x["decisao"])[:90]}"): '
+                             f'coloque a DECISÃO antes dele, levando até ele no Sim — não faça a ação e depois pergunte.')
         # "Vai para" do formulário respeitado
         alvo_num = {x["num"]: x["ref"] for x in form["passos"]}
         def chega_em(pid, ref, minha):
@@ -746,6 +766,8 @@ def _com_formulario(e: dict, form: dict, texto: str) -> dict:
                 p["num"] = dd["num"]
             if not p.get("estoque") and dd["estoque_txt"] and p["tipo"] != "decisao":
                 p["estoque"] = estoque_por_palavras(dd["estoque_txt"])
+        if not re.fullmatch(r"\d{1,3}", tx(p.get("num"))):
+            p["num"] = ""   # [v9.7] etiqueta é só o nº do passo do formulário (nada de "I1", "E3")
         if p["tipo"] == "decisao":
             p["num"] = ""
     lev = FO.levantamento_de(form)
@@ -781,9 +803,26 @@ def do_formulario(form: dict, texto: str, area: str = "") -> dict:
     return _com_formulario(e, form, texto)
 
 
-def _contexto(org: list, area: str) -> str:
-    return (("Setores da empresa: " + "; ".join(n + (f" ({', '.join(sb)})" if sb else "") for n, sb in org) + "\n"
-             + (f"Setor dono do processo: {area}\n" if area else "") + "\n") if org or area else "")
+def catalogo() -> list:
+    """[v9.7] Processos que já existem (id, código, nome) — para a IA apontar para eles (processo pré-definido)."""
+    try:
+        procs = A.H.get("processos", lambda: [])() or []
+    except Exception:  # noqa: BLE001
+        return []
+    out = []
+    for p in procs:
+        d = p.get("dados") or {}
+        if tx(d.get("codigo")) and tx(d.get("nome")):
+            out.append((p["id"], tx(d.get("codigo")).upper(), tx(d.get("nome"))))
+    return sorted(out, key=lambda x: x[1])[:150]
+
+
+def _contexto(org: list, area: str, cat: Optional[list] = None) -> str:
+    txt = (("Setores da empresa: " + "; ".join(n + (f" ({', '.join(sb)})" if sb else "") for n, sb in org) + "\n"
+            + (f"Setor dono do processo: {area}\n" if area else "")) if org or area else "")
+    if cat:
+        txt += "CATÁLOGO de processos que já existem (use como processo pré-definido): " + "; ".join(f"{c} · {n}" for _, c, n in cat) + "\n"
+    return txt + ("\n" if txt else "")
 
 
 RODADAS_CORRECAO = 2
@@ -795,12 +834,13 @@ PRAZO_MONTAGEM = 420   # segundos: passou disso, não pede mais correção (fica
 def montar_com_ia(texto: str, area: str, org: list, form: Optional[dict], etapa=None) -> Optional[dict]:
     """IA desenha o caminho → o PQI confere → se houver erro, devolve a lista para a IA corrigir (até 2 vezes) e fica com a
     melhor versão. O que não se resolver vira pendência da montagem (aparece no processo, nada é escondido)."""
+    cat = catalogo()
     if form:
         instr = INSTRUCAO_GRAFO
-        entrada = _contexto(org, area) + FO.indice(form) + "\n\nFORMULÁRIO COMPLETO (para entender o processo):\n" + texto
+        entrada = _contexto(org, area, cat) + FO.indice(form) + "\n\nFORMULÁRIO COMPLETO (para entender o processo):\n" + texto
     else:
         instr = INSTRUCAO_IA
-        entrada = _contexto(org, area) + texto
+        entrada = _contexto(org, area, cat) + texto
     avisa = etapa or (lambda m: None)
     t0 = time.time()
     avisa("A IA está desenhando o caminho" + (" a partir do formulário" if form else "") + "…")
@@ -826,6 +866,7 @@ def montar_com_ia(texto: str, area: str, org: list, form: Optional[dict], etapa=
     if form:
         e.setdefault("levantamento", {})["lacunas"] = lac_ia
         e = _com_formulario(e, form, texto)
+    e["catalogo"] = {c: i for i, c, _ in cat}
     e["montagem"] = {"em": A.agora(), "ia": ESTADO.get("fonte_ia") or "ia", "modelo": ESTADO.get("modelo_ia", ""), "formulario": bool(form),
                      "rodadas": rodadas, "pendencias": v["erros"][:30], "avisos": v["avisos"][:30]}
     return e
@@ -1077,6 +1118,11 @@ def montar_dados(estrutura: dict, codigo: str, artigo_id: Optional[str] = None) 
             it["decisao"] = real["decisao"] = True
         passos_it.append(it); passos_real.append(real)
     F = montar_fluxo(passos_real, estrutura)
+    cat = estrutura.get("catalogo") or {}
+    for n in F["nos"]:   # [v9.7] processo pré-definido já ligado ao processo do catálogo (botão "Abrir este processo")
+        m = re.search(r"PROC-\d{2,4}", n.get("texto") or "", re.I) if n["tipo"] == "subprocesso" else None
+        if m and cat.get(m.group(0).upper()):
+            n["proc"] = cat[m.group(0).upper()]
     nome = tx(estrutura["titulo"])[:120]
     montagem = {**(estrutura.get("montagem") or {}), "assinatura": assinatura(passos_real)}   # [v9.5] para saber se mexeram à mão depois
     return {"codigo": codigo, "montagem": montagem, "nome": nome, "area": tx(estrutura["area"]),
