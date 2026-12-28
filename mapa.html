@@ -1798,6 +1798,35 @@ const fxNormalizar=d=>{ if(!d.fluxo||typeof d.fluxo!=="object") d.fluxo={};
       if(dx>0&&F.nos.length){ F.nos.forEach(n=>{ n.x=(+n.x||0)+dx; }); F.ligacoes.forEach(l=>{ if(l.via) l.via={x:l.via.x+dx,y:l.via.y}; if(l.solta) l.solta={x:l.solta.x+dx,y:l.solta.y}; }); } } }); };
 
 // [v9.1] visual preto e dourado: faixa dourada (nome do processo) + cabeçalho preto das raias
+// [v10.1] COR FIXA POR SETOR: o setor tem sempre a mesma cor, em todos os fluxos (cabeçalho da raia + fundo claro da raia).
+// Setor conhecido → cor da tabela; outro nome → cor da paleta escolhida pelo próprio nome (sempre a mesma para o mesmo nome).
+const FX_SETORES=[
+  [/\b(cx|sac|atendimento|backoffice|back office|customer experience)\b/,"#1F5FA8"],
+  [/\b(logistica|expedicao|cd|centro logistico|transporte|entrega|motorista|montador|montagem)\b/,"#2E7D32"],
+  [/\b(compras?|suprimentos?)\b/,"#B45309"],
+  [/\b(comercial|vendas?|vendedor|supervisor comercial|inside sales)\b/,"#7B1FA2"],
+  [/\b(financeiro|contas a (pagar|receber)|faturamento|fiscal|contabilidade)\b/,"#00838F"],
+  [/\b(lojas?|filial|filiais|gerente de loja)\b/,"#C2185B"],
+  [/\b(cliente|consumidor)\b/,"#5D4037"],
+  [/\b(sistema|protheus|proteus|erp|ti|portal|bi)\b/,"#455A64"],
+  [/\b(ouvidoria|juridico|reclame aqui)\b/,"#8D6E00"],
+  [/\b(qualidade|assistencia tecnica|at)\b/,"#33691E"],
+  [/\b(e-?commerce|marketplace|marketing)\b/,"#D84315"],
+  [/\b(rh|dp|pessoas|recursos humanos)\b/,"#4527A0"],
+  [/\b(manutencao|predial|facilities)\b/,"#6D4C41"],
+  [/\b(producao|fabrica|pcp|almoxarifado|estoque|armazem)\b/,"#00695C"],
+];
+const FX_PALETA_SETOR=["#3949AB","#00897B","#8E24AA","#F4511E","#546E7A","#AD1457","#0277BD","#558B2F","#6A1B9A","#EF6C00","#283593","#2E7D32"];
+const fxNormSetor=t=>String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\s+/g," ").trim();
+function fxCorSetor(nome){ const k=fxNormSetor(nome); if(!k) return "#141414";
+  for(const [re,cor] of FX_SETORES) if(re.test(k)) return cor;
+  let h=0; for(const c of k) h=(h*31+c.charCodeAt(0))>>>0; return FX_PALETA_SETOR[h%FX_PALETA_SETOR.length]; }
+function fxClaro(hex,a){ const v=parseInt(hex.slice(1),16), r=v>>16&255, g=v>>8&255, b=v&255, m=x=>Math.round(x*a+255*(1-a)).toString(16).padStart(2,"0"); return "#"+m(r)+m(g)+m(b); }
+function fxEscuro(hex){ const v=parseInt(hex.slice(1),16), m=x=>Math.round(x*.65).toString(16).padStart(2,"0"); return "#"+m(v>>16&255)+m(v>>8&255)+m(v&255); }
+// [v10.1] COR POR NÚMERO DE CONEXÃO: todo conector 1 tem a mesma cor, todo 2 outra, e assim por diante
+const FX_PALETA_CON=["#E53935","#1E88E5","#43A047","#FB8C00","#8E24AA","#00ACC1","#6D4C41","#D81B60","#7CB342","#3949AB","#F4511E","#00897B"];
+function fxCorConector(t){ const k=String(t||"").trim(); if(!k) return null; const n=parseInt(k,10);
+  let i=Number.isFinite(n)&&n>0?n-1:(()=>{ let h=0; for(const c of k) h=(h*31+c.charCodeAt(0))>>>0; return h; })(); return FX_PALETA_CON[i%FX_PALETA_CON.length]; }
 const FX_FAIXA=18, FX_TEMA={ouro:"#C9A227",ouroEsc:"#7A5E0E",preto:"#141414",zebra:"#F1F1F1",divisa:"#CFCFCF",linha:"#1F1F1F",rotulo:"#B3261E"};
 const fxRW=F=>(F&&F.raiaTexto==="h"?150:44)+FX_FAIXA;   // [v8.6] nome da raia na horizontal = cabeçalho largo
 function fxGeom(F){
@@ -1915,8 +1944,8 @@ function fxQuebrar(t,w,h,fs){
   if(L.length>maxL){ L.length=maxL; L[maxL-1]=L[maxL-1].replace(/.{0,2}$/,"")+"…"; }
   return L;
 }
-function fxForma(tipo,w,h){
-  const S=SIMB[tipo]||SIMB.processo, st=`fill="${S.fill}" stroke="${S.stroke}" stroke-width="1.6"`;
+function fxForma(tipo,w,h,cor){
+  const S0=SIMB[tipo]||SIMB.processo, S=cor?{...S0,fill:cor,stroke:fxEscuro(cor)}:S0, st=`fill="${S.fill}" stroke="${S.stroke}" stroke-width="1.6"`;
   switch(tipo){
     case "inicio": case "fim": return `<rect width="${w}" height="${h}" rx="${h/2}" ${st}/>`;
     case "decisao": return `<polygon points="${w/2},0 ${w},${h/2} ${w/2},${h} 0,${h/2}" ${st}/>`;
@@ -1950,7 +1979,7 @@ function fxTexto(n,w,h){
   const fs=n.tipo==="conector"?13:12.5, area={decisao:[w*0.68,h*0.62],entrada:[w-34,h],manual:[w-30,h],documento:[w,h-14],sistema:[w,h-16],subprocesso:[w-22,h],preparacao:[w-40,h],entmanual:[w,h*.7],documentos:[w-12,h-34],ordenar:[w*.6,h*.4],extrair:[w*.6,h*.5],mesclar:[w*.6,h*.5],foradapag:[w,h*.6],interno:[w-16,h-16]}[n.tipo]||[w,h];
   const L=["juncao","ou"].includes(n.tipo)?[]:fxQuebrar(n.texto||(n.tipo==="foradapag"&&n.texto===""?"":SIMB[n.tipo].nome),area[0],area[1],fs), cy=(n.tipo==="documento"?(h-12)/2:n.tipo==="documentos"?(h+2)/2:n.tipo==="entmanual"?h*.62:n.tipo==="extrair"?h*.68:n.tipo==="mesclar"?h*.32:n.tipo==="foradapag"?h*.36:n.tipo==="interno"?h/2+7:n.tipo==="sistema"?h/2+5:h/2)-(L.length-1)*fs*0.62;
   const ax=n.tipo==="nota"?{x:12,a:"start"}:{x:w/2,a:"middle"};
-  return `<text x="${ax.x}" y="${cy}" text-anchor="${ax.a}" dominant-baseline="middle" font-family="IBM Plex Sans, Arial, sans-serif" font-size="${fs}" fill="${n.tipo==="fim"?"#FFFFFF":"#141414"}" font-weight="${["inicio","fim","conector"].includes(n.tipo)?700:400}">${L.map((l,i)=>`<tspan x="${ax.x}" dy="${i?fs*1.25:0}">${esc(l)}</tspan>`).join("")}</text>`;
+  return `<text x="${ax.x}" y="${cy}" text-anchor="${ax.a}" dominant-baseline="middle" font-family="IBM Plex Sans, Arial, sans-serif" font-size="${fs}" fill="${n.tipo==="fim"||(n.tipo==="conector"&&fxCorConector(n.texto))?"#FFFFFF":"#141414"}" font-weight="${["inicio","fim","conector"].includes(n.tipo)?700:400}">${L.map((l,i)=>`<tspan x="${ax.x}" dy="${i?fs*1.25:0}">${esc(l)}</tspan>`).join("")}</text>`;
 }
 // [v5.12] GUIAS DE ALINHAMENTO: ao arrastar, encaixa na borda ou no centro de outro símbolo e mostra a linha rosa
 function fxAlinhar(o,x,y,outros,tol){
@@ -2077,16 +2106,17 @@ function svgFluxo(F, op={}){
     <defs><marker id="fxSeta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1F1F1F"/></marker>
     <marker id="fxSetaSel" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#2B63B0"/></marker>
     <marker id="fxSetaSolta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#D97706"/></marker>
+    <filter id="fxSombra" x="-15%" y="-15%" width="140%" height="150%"><feDropShadow dx="2" dy="3" stdDeviation="2.2" flood-color="#000000" flood-opacity=".22"/></filter>
     <pattern id="fxGrade" width="20" height="20" patternUnits="userSpaceOnUse" x="${RAIA_W}" y="0"><path d="M20 0H0V20" fill="none" stroke="#DCE3EE" stroke-width=".7"/></pattern></defs>
     <rect width="${G.W}" height="${G.H}" fill="#FFFFFF"/>`;
   const cabRaias=()=>{ let h=`<g class="fx-cabs">`;
     G.raias.forEach(r=>{ const ativa=sel.tipo==="raia"&&sel.id===r.id, cw=RAIA_W-FX_FAIXA;
-      h+=`<g class="fx-raia-cab" data-r="${r.id}"><rect x="${FX_FAIXA}" y="${r.y}" width="${cw}" height="${r.h}" fill="${ativa?"#3A3A3A":FX_TEMA.preto}" stroke="${ativa?FX_TEMA.ouro:"#3A3A3A"}" stroke-width="${ativa?2:1}"/>
+      h+=`<g class="fx-raia-cab" data-r="${r.id}"><rect x="${FX_FAIXA}" y="${r.y}" width="${cw}" height="${r.h}" fill="${ativa?"#3A3A3A":fxCorSetor(r.nome)}" stroke="${ativa?FX_TEMA.ouro:"#FFFFFF"}" stroke-width="${ativa?2:1}"/>
       ${F.raiaTexto==="h"?fxQuebrar(r.nome,cw-10,r.h,12.5).map((l,k,arr)=>`<text x="${FX_FAIXA+cw/2}" y="${r.y+r.h/2-(arr.length-1)*8+k*16}" text-anchor="middle" dominant-baseline="middle" font-size="12.5" font-weight="700" fill="#FFFFFF">${esc(l)}</text>`).join(""):(()=>{ const cx=FX_FAIXA+cw/2, cy=r.y+r.h/2; return fxQuebrar(r.nome,r.h-8,cw,12.5).map((l,k,arr)=>`<text transform="rotate(-90 ${cx} ${cy})" x="${cx}" y="${cy-(arr.length-1)*8+k*16}" text-anchor="middle" dominant-baseline="middle" font-size="12.5" font-weight="700" fill="#FFFFFF">${esc(l)}</text>`).join(""); })()}<title>${esc(r.nome)}</title></g>`; });
     const nm=String(op.processo||"").toUpperCase(), cx=FX_FAIXA/2, cy=G.H/2;
     h+=`<rect x="0" y="0" width="${FX_FAIXA}" height="${G.H}" fill="${FX_TEMA.ouro}"/>${nm?`<text transform="rotate(-90 ${cx} ${cy})" x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="middle" font-size="10" font-weight="700" letter-spacing=".6" fill="${FX_TEMA.preto}">${esc(fxQuebrar(nm,G.H-16,FX_FAIXA,10)[0]||"")}</text>`:""}</g>`;
     return h; };
-  G.raias.forEach((r,i)=>{ s+=`<rect x="0" y="${r.y}" width="${G.W}" height="${r.h}" fill="${i%2?FX_TEMA.zebra:"#FFFFFF"}"/><line x1="0" y1="${r.y+r.h}" x2="${G.W}" y2="${r.y+r.h}" stroke="${FX_TEMA.divisa}"/>`; });
+  G.raias.forEach(r=>{ s+=`<rect x="0" y="${r.y}" width="${G.W}" height="${r.h}" fill="${fxClaro(fxCorSetor(r.nome),.07)}"/><line x1="0" y1="${r.y+r.h}" x2="${G.W}" y2="${r.y+r.h}" stroke="${FX_TEMA.divisa}"/>`; });
   s+=cabRaias();
   if(op.grade) s+=`<rect x="${RAIA_W}" y="0" width="${G.W-RAIA_W}" height="${G.H}" fill="url(#fxGrade)" pointer-events="none"/>`;   // [v8.6] grade de apoio para esquadrar
   if(!G.raias.length) s+=`<text x="${G.W/2}" y="70" text-anchor="middle" font-size="14" fill="#7A8599">Crie uma raia (quem executa) e adicione os símbolos.</text>`;
@@ -2115,7 +2145,7 @@ function svgFluxo(F, op={}){
   Object.values(G.nos).forEach(o=>{ const n=o.n, ativo=sel.tipo==="no"&&sel.id===n.id;
     const ef=op.estq&&n.passo?op.estq[n.passo]:"", EF=FX_ESTQ[ef], num=op.num&&n.passo&&!["decisao","inicio","fim","conector"].includes(n.tipo)?op.num[n.passo]:"";
     const nw=num?Math.max(16,String(num).length*7+8):0;
-    s+=`<g class="fx-no" data-n="${n.id}" transform="translate(${o.x},${o.y})" style="${op.edicao?"cursor:move":""}">${fxForma(n.tipo,o.w,o.h)}${fxTexto(n,o.w,o.h)}
+    s+=`<g class="fx-no" data-n="${n.id}" transform="translate(${o.x},${o.y})" style="${op.edicao?"cursor:move":""}">${["texto","nota"].includes(n.tipo)?fxForma(n.tipo,o.w,o.h):`<g filter="url(#fxSombra)">${fxForma(n.tipo,o.w,o.h,n.tipo==="conector"?fxCorConector(n.texto):null)}</g>`}${fxTexto(n,o.w,o.h)}
       ${num?`<g pointer-events="none"><rect x="6" y="-7" width="${nw}" height="13" rx="2" fill="${FX_TEMA.ouro}" stroke="${FX_TEMA.ouroEsc}" stroke-width=".8"/><text x="${6+nw/2}" y="0" text-anchor="middle" dominant-baseline="middle" font-size="9.5" font-weight="700" fill="${FX_TEMA.preto}">${esc(num)}</text></g>`:""}
       ${EF?`<g pointer-events="none"><circle cx="${o.w-4}" cy="2" r="10" fill="${EF.cor}" stroke="#fff" stroke-width="1.5"/><text x="${o.w-4}" y="2.5" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="700" fill="#fff">${EF.s}</text><title>${EF.nome}</title></g>`:""}
       ${ativo?`<rect x="-5" y="-5" width="${o.w+10}" height="${o.h+10}" rx="8" fill="none" stroke="#2B63B0" stroke-width="2" stroke-dasharray="5 4"/>`:""}
