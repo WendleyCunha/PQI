@@ -1123,6 +1123,7 @@ def montar_dados(estrutura: dict, codigo: str, artigo_id: Optional[str] = None) 
         m = re.search(r"PROC-\d{2,4}", n.get("texto") or "", re.I) if n["tipo"] == "subprocesso" else None
         if m and cat.get(m.group(0).upper()):
             n["proc"] = cat[m.group(0).upper()]
+    F["organizar"] = True   # [v10.2] ao abrir o fluxograma, o editor organiza as linhas (conectores automáticos + alinhamento)
     nome = tx(estrutura["titulo"])[:120]
     montagem = {**(estrutura.get("montagem") or {}), "assinatura": assinatura(passos_real)}   # [v9.5] para saber se mexeram à mão depois
     return {"codigo": codigo, "montagem": montagem, "nome": nome, "area": tx(estrutura["area"]),

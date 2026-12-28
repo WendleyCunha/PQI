@@ -198,6 +198,7 @@ def teste_montagem():
     nomes = [r["nome"] for r in fl["raias"]]
     ok(nomes == ["CX", "PCL/Faturamento", "Fiscal"], "uma raia por 'quem faz', na ordem em que aparece")
     ok(fl["nos"][0]["tipo"] == "inicio" and fl["nos"][-1]["tipo"] == "fim", "tem início e fim")
+    ok(fl.get("organizar") is True, "fluxograma novo sai marcado para o editor organizar as linhas (conectores + alinhamento)")
     ok(len([n for n in fl["nos"] if n.get("passo")]) == len(d["passos_real"]), "cada passo de hoje tem seu símbolo (amarrado)")
     ok(not d["tobe"]["passos"] and not d["fluxo"]["tobe"]["nos"], "TO BE fica livre para a Melhoria Contínua")
     ok(len(d["passos_it"]) == len(d["passos_real"]) and all(r["it_ref"] == i["id"] and r["aderencia"] == "Conforme"
