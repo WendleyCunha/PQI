@@ -2121,11 +2121,14 @@ function fxFeixes(F,G,R){
     const H=sd==="L"||sd==="R", sg=sd==="L"||sd==="T"?1:-1;
     const fim=sd==="L"?{x:o.x,y:o.y+o.h/2}:sd==="R"?{x:o.x+o.w,y:o.y+o.h/2}:sd==="T"?{x:o.x+o.w/2,y:o.y}:{x:o.x+o.w/2,y:o.y+o.h};
     const A=p=>H?p.x:p.y, B=p=>H?p.y:p.x, P=(a,b)=>H?{x:a,y:b}:{x:b,y:a};
-    const corr=L.map(l=>{ const pts=rot[l.id], n=pts.length; return n>=3&&A(pts[n-3])===A(pts[n-2])?A(pts[n-2]):null; }).filter(v=>v!=null);
+    // trecho principal de aproximação: último segmento perpendicular à entrada com mais de 20px (ignora degraus pequenos)
+    const princ=pts=>{ for(let i=pts.length-2;i>=1;i--){ const p=pts[i], q=pts[i+1]; if(A(p)===A(q)&&Math.abs(B(p)-B(q))>20) return i; } return -1; };
+    const corr=L.map(l=>{ const pts=rot[l.id], i=princ(pts); return i>0?A(pts[i]):null; }).filter(v=>v!=null);
     let c=corr.length?(sg>0?Math.max(...corr):Math.min(...corr)):A(fim)-sg*24;
     c=sg>0?Math.min(c,A(fim)-16):Math.max(c,A(fim)+16); c=Math.round(c);
-    L.forEach(l=>{ const pts=rot[l.id], n=pts.length; let novo;
-      if(n>=4&&A(pts[n-3])===A(pts[n-2])) novo=[...pts.slice(0,n-3),P(c,B(pts[n-3])),P(c,B(fim)),fim];
+    L.forEach(l=>{ const pts=rot[l.id], n=pts.length, ip=princ(pts); let novo;
+      if(ip>0) novo=[...pts.slice(0,ip),P(c,B(pts[ip])),P(c,B(fim)),fim];
+      else if(n>=4&&A(pts[n-3])===A(pts[n-2])) novo=[...pts.slice(0,n-3),P(c,B(pts[n-3])),P(c,B(fim)),fim];
       else if(n===3&&A(pts[0])===A(pts[1])) novo=[pts[0],P(A(pts[0]),B(fim)),fim];
       else novo=[...pts.slice(0,n-1),P(c,B(pts[n-2])),P(c,B(fim)),fim];
       novo=fxLimparPts(novo);
@@ -2147,12 +2150,15 @@ function fxFeixes(F,G,R){
     (setas[k]=setas[k]||{x:q.x,y:q.y,dx:Math.sign(q.x-p.x),dy:Math.sign(q.y-p.y),n:0}).n++; });
   return {rotas:rot, pecas, setas:Object.values(setas)};
 }
-function fxDesenharFeixes(FE){
+function fxDesenharFeixes(FE,op={}){
   let s=`<g class="fx-feixes" pointer-events="none">`;
   const porN={}; FE.pecas.forEach(p=>{ (porN[p.n]=porN[p.n]||[]).push(p); });
   Object.entries(porN).forEach(([n,L])=>{ n=+n; s+=`<path d="${L.map(p=>`M${p.x1} ${p.y1}L${p.x2} ${p.y2}`).join("")}" fill="none" stroke="${FX_FEIXE.cor(n)}" stroke-width="${FX_FEIXE.larg(n)}" stroke-linecap="square" stroke-linejoin="miter"/>`; });
   FE.setas.forEach(a=>{ const L=FX_FEIXE.seta(a.n), W=L*0.5, bx=a.x-a.dx*L, by=a.y-a.dy*L, px=-a.dy*W, py=a.dx*W;
     s+=`<polygon points="${a.x},${a.y} ${bx+px},${by+py} ${bx-px},${by-py}" fill="${FX_FEIXE.cor(a.n)}"/>`; });
+  if(op.numeros){ const feitos=[];   // [v10.3] número pequeno mostrando quantas linhas seguem por aquele trecho
+    FE.pecas.filter(p=>p.n>1&&Math.hypot(p.x2-p.x1,p.y2-p.y1)>=34).forEach(p=>{ const x=(p.x1+p.x2)/2, y=(p.y1+p.y2)/2; if(feitos.some(f=>Math.hypot(f.x-x,f.y-y)<40)) return; feitos.push({x,y});
+      s+=`<g><circle cx="${x}" cy="${y}" r="7" fill="#FFFFFF" stroke="#000" stroke-width="1.2"/><text x="${x}" y="${y+0.5}" text-anchor="middle" dominant-baseline="middle" font-size="9" font-weight="700" fill="#000">${p.n}</text></g>`; }); }
   return s+`</g>`;
 }
 // ═══════════════════════════════════════════════════════════════════
@@ -2257,7 +2263,7 @@ function svgFluxo(F, op={}){
   s+=cabRaias();
   if(op.grade) s+=`<rect x="${RAIA_W}" y="0" width="${G.W-RAIA_W}" height="${G.H}" fill="url(#fxGrade)" pointer-events="none"/>`;   // [v8.6] grade de apoio para esquadrar
   if(!G.raias.length) s+=`<text x="${G.W/2}" y="70" text-anchor="middle" font-size="14" fill="#7A8599">Crie uma raia (quem executa) e adicione os símbolos.</text>`;
-  s+=fxDesenharFeixes(FE);   // [v10.2] linhas em feixe (uma linha só onde passam várias, mais grossa)
+  s+=fxDesenharFeixes(FE,{numeros:!!op.edicao});   // [v10.2] linhas em feixe (uma linha só onde passam várias, mais grossa)
   let topo="";   // [v5.13.1] alças da linha selecionada (pontas e meio) ficam por cima dos cards — senão o ● do card pega o clique
   F.ligacoes.forEach(l=>{ const pts=R[l.id]; if(!pts) return; const ativo=sel.tipo==="lig"&&sel.id===l.id, d=caminhoSVG(pts), solta=!G.nos[l.para];
     if(ativo||solta) s+=`<path d="${d}" fill="none" stroke="${ativo?"#2B63B0":"#D97706"}" stroke-width="${ativo?2.4:1.3}" stroke-linejoin="round"${solta?' stroke-dasharray="7 5"':""} marker-end="url(#${ativo?"fxSetaSel":"fxSetaSolta"})"/>`;
@@ -2288,7 +2294,7 @@ function svgFluxo(F, op={}){
       ${EF?`<g pointer-events="none"><circle cx="${o.w-4}" cy="2" r="10" fill="${EF.cor}" stroke="#fff" stroke-width="1.5"/><text x="${o.w-4}" y="2.5" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="700" fill="#fff">${EF.s}</text><title>${EF.nome}</title></g>`:""}
       ${ativo?`<rect x="-5" y="-5" width="${o.w+10}" height="${o.h+10}" rx="8" fill="none" stroke="#2B63B0" stroke-width="2" stroke-dasharray="5 4"/>`:""}
       ${op.edicao?["top","right","bottom","left"].map(ld=>{ const p=fxPorta({x:0,y:0,w:o.w,h:o.h},ld); return `<circle class="fx-port" data-n="${n.id}" data-lado="${ld}" cx="${p.x}" cy="${p.y}" r="6"><title>Puxe para ligar a outro símbolo</title></circle>`; }).join(""):""}</g>`; });
-  s+=topo+`<path id="fxTemp" d="" fill="none" stroke="#2B63B0" stroke-width="2" stroke-dasharray="5 4" pointer-events="none"/>`;
+  s+=topo+`<path id="fxTemp" d="" fill="none" stroke="#2B63B0" stroke-width="2" stroke-dasharray="5 4" pointer-events="none"/><g id="fxFundir" pointer-events="none"></g>`;
   if(op.corte&&op.corte[0]>RAIA_W){ s+=`<rect x="${op.corte[0]-RAIA_W}" y="0" width="${RAIA_W}" height="${G.H}" fill="#FFFFFF"/><g transform="translate(${op.corte[0]-RAIA_W},0)">${cabRaias()}</g>`; }
   s+=`</svg>`;
   if(op.corte){ const x0=op.corte[0]-RAIA_W, w=op.corte[1]-x0; s=s.replace(/viewBox="[^"]*" width="[^"]*" height="[^"]*"/,`viewBox="${x0} 0 ${w} ${G.H}" width="${w}" height="${G.H}" preserveAspectRatio="xMinYMin meet" overflow="hidden"`); }
@@ -2531,10 +2537,20 @@ function abaFluxo(c,p,d,sv){
         const m=ev=>{ ult={clientX:ev.clientX,clientY:ev.clientY}; mov(ev); if(!semRolar&&!loop) loop=requestAnimationFrame(rolar); },
           f=ev=>{ ult=null; if(loop) cancelAnimationFrame(loop); loop=0; window.removeEventListener("pointermove",m); window.removeEventListener("pointerup",f); fim(ev); };
         window.addEventListener("pointermove",m); window.addEventListener("pointerup",f); };
+      // [v10.3] soltar em cima de uma linha = seguir junto com ela (mesmo destino, mesmo lado de entrada)
+      const linhaSob=(ev,ign)=>{ for(const t of document.elementsFromPoint(ev.clientX,ev.clientY)){ const h=t.closest&&t.closest(".fx-hit"); if(h&&h.dataset.l!==ign){ const L=F.ligacoes.find(x=>x.id===h.dataset.l); if(L&&L.para) return L; } } return null; };
+      const ladoEntrada=L=>{ if(L.ps) return L.ps; const pts=fxRotas(F,fxGeom(F))[L.id]||[], q=pts[pts.length-1], p=pts[pts.length-2]; if(!p) return "left";
+        return Math.abs(q.x-p.x)>=Math.abs(q.y-p.y)?(q.x>p.x?"left":"right"):(q.y>p.y?"top":"bottom"); };
+      const nFeixe=L=>{ const ld=ladoEntrada(L); return F.ligacoes.filter(x=>x.para===L.para&&ladoEntrada(x)===ld).length; };
+      const marcaFundir=(ev,L,de)=>{ const g=s.querySelector("#fxFundir"); if(!g) return; if(!L||L.para===de){ g.innerHTML=""; return; } const q=pt(ev), n=nFeixe(L)+1;
+        g.innerHTML=`<circle cx="${q.x+14}" cy="${q.y-14}" r="9" fill="#2B63B0" stroke="#fff" stroke-width="1.5"/><text x="${q.x+14}" y="${q.y-13.5}" text-anchor="middle" dominant-baseline="middle" font-size="10" font-weight="700" fill="#fff">${n}</text><title>Soltar aqui: a linha segue junto (${n}ª linha neste caminho)</title>`; };
+      const fundir=(l,L)=>{ l.para=L.para; l.ps=ladoEntrada(L); delete l.solta; l.via=null; if(!L.ps) L.ps=l.ps;
+        PQI_ESTAVEL.aviso(`🔗 Linha fundida: segue junto até “${tx((F.nos.find(n=>n.id===L.para)||{}).texto)||"destino"}” (${nFeixe(L)} linhas neste caminho)`); };
       const noSob=ev=>{ for(const t of document.elementsFromPoint(ev.clientX,ev.clientY)){ const g=t.closest&&t.closest(".fx-no"); if(g) return g; } return null; };   // [v8.5] ignora a alça que está sendo arrastada
       if(porta){ const G=fxGeom(F), o=G.nos[porta.dataset.n], p0=fxPorta(o,porta.dataset.lado);
-        acompanhar(ev=>{ const q=pt(ev); temp.setAttribute("d",`M${p0.x} ${p0.y}L${q.x} ${q.y}`); },
-          ev=>{ temp.setAttribute("d",""); const alvo=noSob(ev);
+        acompanhar(ev=>{ const q=pt(ev); temp.setAttribute("d",`M${p0.x} ${p0.y}L${q.x} ${q.y}`); marcaFundir(ev,noSob(ev)?null:linhaSob(ev),porta.dataset.n); },
+          ev=>{ temp.setAttribute("d",""); marcaFundir(ev,null); const alvo=noSob(ev);
+            const Lf=alvo?null:linhaSob(ev); if(Lf&&Lf.para!==porta.dataset.n){ const nl={id:uid(),de:porta.dataset.n,ds:porta.dataset.lado,para:"",rotulo:""}; F.ligacoes.push(nl); fundir(nl,Lf); FX.sel={tipo:"lig",id:nl.id}; salvarFx(); redesenhar(); return; }
             if(!alvo){ const q=pt(ev); if(Math.hypot(q.x-p0.x,q.y-p0.y)<30) return;   // [v8.5] soltou no vazio: a linha fica, com a ponta solta
               const nova={id:uid(),de:porta.dataset.n,ds:porta.dataset.lado,para:"",solta:{x:Math.round(q.x/10)*10,y:Math.round(q.y/10)*10},rotulo:""};
               F.ligacoes.push(nova); FX.sel={tipo:"lig",id:nova.id}; salvarFx(); redesenhar();
@@ -2548,8 +2564,10 @@ function abaFluxo(c,p,d,sv){
           ev=>{ const q=pt(ev); l.via={x:Math.round(q.x/10)*10,y:Math.round(q.y/10)*10}; salvarFx(); redesenhar(); }); return; }
       if(ponta){ const l=F.ligacoes.find(x=>x.id===ponta.dataset.l), qual=ponta.dataset.p; ponta.style.pointerEvents="none";
         const ehCirc=ponta.tagName.toLowerCase()==="circle";
-        acompanhar(ev=>{ const q=pt(ev); if(ehCirc){ ponta.setAttribute("cx",q.x); ponta.setAttribute("cy",q.y); } else { ponta.setAttribute("x",q.x-6); ponta.setAttribute("y",q.y-6); } },
-          ev=>{ const alvo=noSob(ev); if(alvo){ const outro=qual==="de"?l.para:l.de; if(alvo.dataset.n!==outro){ const ob=fxGeom(F).nos[alvo.dataset.n];
+        acompanhar(ev=>{ const q=pt(ev); if(ehCirc){ ponta.setAttribute("cx",q.x); ponta.setAttribute("cy",q.y); } else { ponta.setAttribute("x",q.x-6); ponta.setAttribute("y",q.y-6); } if(qual==="para") marcaFundir(ev,noSob(ev)?null:linhaSob(ev,l.id),l.de); },
+          ev=>{ marcaFundir(ev,null); const alvo=noSob(ev); const Lf=(!alvo&&qual==="para")?linhaSob(ev,l.id):null;
+            if(Lf&&Lf.para!==l.de){ fundir(l,Lf); salvarFx(); redesenhar(); return; }
+            if(alvo){ const outro=qual==="de"?l.para:l.de; if(alvo.dataset.n!==outro){ const ob=fxGeom(F).nos[alvo.dataset.n];
               if(qual==="de"){ l.de=alvo.dataset.n; l.ds=fxLadoProximo(ob,pt(ev)); } else { l.para=alvo.dataset.n; l.ps=fxLadoProximo(ob,pt(ev)); delete l.solta; } l.via=null; linhaNova(l); salvarFx(); } }
             else if(qual==="para"){ const q=pt(ev); l.para=""; delete l.ps; l.solta={x:Math.round(q.x/10)*10,y:Math.round(q.y/10)*10}; l.via=null; salvarFx(); }   // [v8.5] soltou no vazio: a ponta fica ali
             redesenhar(); }); return; }
