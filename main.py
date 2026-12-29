@@ -158,7 +158,7 @@ ROTAS_QUALQUER_LOGADO = {"/api/auth/senha", "/pqi-acesso.js", "/api/base/cadastr
 ROTAS_QUALQUER_LOGADO |= {"/pqi-agente.js", "/pqi-ajuda.js"}
 # [v9.0] timbrado da empresa nos PDFs (processo, IT, fluxograma, ata): qualquer logado lê; só o admin grava (conferido na rota)
 ROTAS_QUALQUER_LOGADO |= {"/pqi-timbrado.js", "/api/fluxo/timbrado"}
-ROTAS_QUALQUER_LOGADO_PREFIXO = ("/api/agente/",)
+ROTAS_QUALQUER_LOGADO_PREFIXO = ("/api/agente/", "/api/melhoria/ajustes")   # [v7.6] qualquer pessoa sugere ajuste; aceitar/recusar a rota confere (Editar em Processos)
 
 _cache_usuarios: dict = {}
 _CACHE_SEG = 300   # [v4.18] 5 min (era 30 s): toda mudança feita por aqui já limpa o cache na hora; economiza leituras do Firestore
@@ -3721,7 +3721,8 @@ import melhoria as mlh
 mlh.ligar(app, usuario_atual=usuario_atual, niveis=_niveis, nome=_nome_de, setores_do=_setores_do, processos=db.mapa_listar,
           docs_listar=db.docs_listar, docs_criar=db.docs_criar, docs_salvar=db.docs_salvar, docs_ler=db.docs_ler,
           docs_excluir=db.docs_excluir, ia=agt.ia_texto, ia_ligada=lambda: bool(agt.provedor()),
-          salvar_processo=db.mapa_salvar, sincronizar=lambda reg: _agente_do_mapa(reg, quem="Melhoria Contínua"))
+          salvar_processo=db.mapa_salvar, sincronizar=lambda reg: _agente_do_mapa(reg, quem="Melhoria Contínua"),
+          nivel_processos=lambda request: min(3, _nivel_aba(request, "mapeamento", "processos")))   # [v7.6] aceitar sugestão de ajuste
 
 # [v5.0] QUALIDADE — rotas em qualidade.py (usa o mesmo login e a permissão por aba)
 import qualidade as qld

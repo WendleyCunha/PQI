@@ -289,6 +289,18 @@ table.matriz td.zero{color:var(--rule)}
 .fx-raias input{min-width:0;flex:1;font-size:12px!important;padding:4px 6px!important}
 .fx-raia .ib{padding:2px 3px;font-size:10px;min-width:0}
 .fx-raias-ac{display:flex;gap:4px;flex-wrap:wrap;margin:6px 0}
+/* [v10.5] cor do setor nas raias (liga/desliga) e ⓘ com a instrução do passo */
+.fx-info-pop [hidden]{display:none!important}
+.fx-chk{display:flex;gap:6px;align-items:center;font-size:12px;margin:6px 0 2px;cursor:pointer}.fx-chk input{margin:0}
+.fx-info:hover circle{fill:#2B63B0}.fx-info:hover text{fill:#FFFFFF}
+.fx-info-pop{position:fixed;z-index:9999;background:#FFFFFF;color:#1F2937;border:1px solid #CBD5E1;border-radius:10px;box-shadow:0 12px 32px rgba(15,23,42,.28);padding:12px 14px;font:13px/1.45 "IBM Plex Sans",Arial,sans-serif;max-height:calc(100vh - 16px);overflow:auto}
+.fx-info-pop .fip-cab{display:flex;align-items:center;gap:6px;margin-bottom:4px}.fx-info-pop .fip-n{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#2B63B0}
+.fx-info-pop .fip-v{font-size:10px;font-weight:700;padding:1px 6px;border-radius:99px;background:#FEF3C7;color:#92400E}.fx-info-pop .fip-x{margin-left:auto;border:0;background:none;font-size:20px;line-height:1;cursor:pointer;color:#64748B;padding:0 2px}
+.fx-info-pop .fip-rot{font-weight:700;font-size:14px;margin-bottom:4px}.fx-info-pop .fip-txt{white-space:pre-wrap;background:#F8FAFC;border-left:3px solid #2B63B0;padding:8px 10px;border-radius:4px;margin-bottom:8px}
+.fx-info-pop .fip-l{display:flex;gap:6px;font-size:12px;margin:2px 0}.fx-info-pop .fip-l span{color:#64748B;min-width:96px}
+.fx-info-pop .fip-pend{font-size:12px;color:#92400E;background:#FFFBEB;border-radius:6px;padding:4px 8px;margin-top:8px}
+.fx-info-pop .fip-ac{display:flex;gap:6px;justify-content:flex-end;margin-top:10px}.fx-info-pop textarea{width:100%;box-sizing:border-box;font:inherit;margin-top:4px}
+.fx-info-pop .fip-msg{color:#B91C1C;font-size:12px;margin:6px 0 0;min-height:1em}.fx-info-pop .fip-ok{color:#166534;background:#F0FDF4;border-radius:6px;padding:8px 10px;margin:8px 0 0}
 .fx-raias-ac .peq{padding:4px 7px;font-size:12px}
 .fx-gerar{width:100%;font-size:12px;padding:5px 6px}
 .fx-orient{display:flex;width:100%} .fx-orient button{flex:1;font-size:12.5px}
@@ -2072,6 +2084,64 @@ function fxNumeros(lista){ const L=(lista||[]).filter(x=>x&&x.id), m={}, re=/^\s
   if(L.some(x=>tx(x.num))){ L.forEach(x=>{ if(tx(x.num)) m[x.id]=tx(x.num); }); return m; }   // [v9.4] nº do formulário (guardado pela montagem)
   if(L.some(x=>re.test(x.descricao||""))){ L.forEach(x=>{ const k=re.exec(x.descricao||""); if(k) m[x.id]=k[1]; }); return m; }
   let i=0; L.forEach(x=>{ if(!x.decisao&&!/\?\s*$/.test(tx(x.rotulo||x.descricao))) m[x.id]=String(++i); }); return m; }
+// [v10.5] ⓘ do card: instrução do passo + "Sugerir ajuste" (vai para Melhoria Contínua › Sugestões do Fluxo interno)
+let FX_INFO={pid:"",ver:"asis",passos:{},num:{}};
+function fxInfoOp(p,d,ver){ const lista=(ver==="tobe"?((d.tobe||{}).passos):d.passos_real)||[], passos={};
+  lista.forEach((x,i)=>{ if(x&&x.id) passos[x.id]={...x,_n:i+1}; });
+  FX_INFO={pid:(p&&p.id)||"",ver:ver==="tobe"?"tobe":"asis",passos,proc:tx(d.nome)};
+  return {info:!!FX_INFO.pid,passos}; }
+const FX_AJ={cache:{},t:0};
+function fxInfoFechar(){ const b=document.getElementById("fxInfoPop"); if(b) b.remove(); }
+async function fxInfoPendentes(pid){ if(FX_AJ.cache[pid]) return FX_AJ.cache[pid];
+  try{ const {r,j}=await api(`/api/melhoria/ajustes?processo_id=${encodeURIComponent(pid)}&status=pendente`); FX_AJ.cache[pid]=r.ok?(j.ajustes||[]):[]; }catch(_){ FX_AJ.cache[pid]=[]; }
+  setTimeout(()=>{ delete FX_AJ.cache[pid]; },60000); return FX_AJ.cache[pid]; }
+function fxInfoAbrir(g,fixo){
+  const id=g.dataset.passo, P=FX_INFO.passos[id]; if(!P) return;
+  let b=document.getElementById("fxInfoPop");
+  if(b&&b.dataset.passo===id){ if(fixo) b.dataset.fixo="1"; return; }
+  fxInfoFechar(); b=document.createElement("div"); b.id="fxInfoPop"; b.className="fx-info-pop"; b.dataset.passo=id; if(fixo) b.dataset.fixo="1";
+  const lin=(r,v)=>tx(v)?`<div class="fip-l"><span>${r}</span><b>${esc(v)}</b></div>`:"";
+  const tobe=FX_INFO.ver==="tobe";
+  b.innerHTML=`<div class="fip-cab"><span class="fip-n">Passo ${P._n}</span>${tobe?'<span class="fip-v">TO BE</span>':""}<button type="button" class="fip-x" aria-label="Fechar">×</button></div>
+    <div class="fip-rot">${esc(tx(P.rotulo)&&tx(P.rotulo)!==tx(P.descricao)?P.rotulo:"Instrução")}</div>
+    <div class="fip-txt">${tx(P.descricao)?esc(P.descricao):'<i class="muted">Ainda sem instrução escrita neste passo.</i>'}</div>
+    ${lin("Quem faz",P.quem)}${lin("Sistema",P.sistema)}${tobe?lin("Regra",P.regra):lin("Dado / documento",P.dado)+lin("IT",P.it_ref)}
+    <div class="fip-pend" hidden></div>
+    <div class="fip-ac"><button type="button" class="peq" id="fipSug">✏️ Sugerir ajuste</button></div>
+    <div class="fip-form" hidden><label class="f">O que precisa mudar nesta instrução?<textarea id="fipTxt" rows="4" placeholder="Escreva como deveria ficar ou o que está faltando"></textarea></label>
+      <p class="cap">Vai para <b>Melhoria Contínua › Sugestões do Fluxo interno</b>, no setor deste processo. Quem cuida do processo aceita ou recusa.</p>
+      <div class="fip-ac"><button type="button" class="peq" id="fipNao">Cancelar</button><button type="button" class="peq primary" id="fipEnv">Enviar sugestão</button></div><p class="fip-msg" id="fipMsg"></p></div>`;
+  document.body.appendChild(b);
+  const r=g.getBoundingClientRect(), W=Math.min(340,window.innerWidth-16); b.style.width=W+"px";
+  const pos=()=>{ const h=b.offsetHeight; let x=r.right+8, y=r.top-10; if(x+W>window.innerWidth-8) x=Math.max(8,r.left-W-8); if(y+h>window.innerHeight-8) y=Math.max(8,window.innerHeight-h-8); b.style.left=x+"px"; b.style.top=y+"px"; };
+  pos();
+  b.querySelector(".fip-x").onclick=fxInfoFechar;
+  b.onpointerenter=()=>clearTimeout(FX_AJ.t);
+  b.onpointerleave=()=>{ if(!b.dataset.fixo) FX_AJ.t=setTimeout(fxInfoFechar,350); };
+  const form=b.querySelector(".fip-form");
+  b.querySelector("#fipSug").onclick=()=>{ b.dataset.fixo="1"; form.hidden=false; b.querySelector("#fipSug").parentElement.hidden=true; const t=b.querySelector("#fipTxt"); t.value=tx(P.descricao); pos(); t.focus(); t.select(); };
+  b.querySelector("#fipNao").onclick=fxInfoFechar;
+  b.querySelector("#fipEnv").onclick=async()=>{ const t=tx(b.querySelector("#fipTxt").value), m=b.querySelector("#fipMsg");
+    if(t.length<3) return (m.textContent="Escreva o que precisa mudar.");
+    if(t===tx(P.descricao)) return (m.textContent="O texto está igual ao atual — mude o que precisa ajustar.");
+    const bt=b.querySelector("#fipEnv"); bt.disabled=true; m.textContent="Enviando…";
+    try{ const {r,j}=await api("/api/melhoria/ajustes",{method:"POST",body:JSON.stringify({processo_id:FX_INFO.pid,versao:FX_INFO.ver,passo_id:id,sugestao:t})});
+      if(!r.ok) throw new Error(typeof j.detail==="string"?j.detail:"Erro "+r.status);
+      delete FX_AJ.cache[FX_INFO.pid];
+      form.innerHTML=`<p class="fip-ok">✓ Sugestão enviada. Ela aparece em <b>Melhoria Contínua › Sugestões do Fluxo interno</b>, no setor deste processo.</p>`; pos(); }
+    catch(e){ bt.disabled=false; m.textContent=e.message; } };
+  fxInfoPendentes(FX_INFO.pid).then(L=>{ const q=L.filter(a=>a.passo_id===id).length, el=b.querySelector(".fip-pend"); if(q&&el&&b.isConnected){ el.hidden=false; el.textContent=`💬 ${q} sugestão(ões) deste passo esperando análise`; pos(); } });
+}
+if(!window.__fxInfoLigado){ window.__fxInfoLigado=1;
+  document.addEventListener("pointerover",e=>{ const g=e.target.closest&&e.target.closest(".fx-info"); if(g&&e.pointerType==="mouse"){ clearTimeout(FX_AJ.t); fxInfoAbrir(g,false); } });
+  document.addEventListener("pointerout",e=>{ const g=e.target.closest&&e.target.closest(".fx-info"); if(!g) return; const b=document.getElementById("fxInfoPop"); if(b&&!b.dataset.fixo) FX_AJ.t=setTimeout(fxInfoFechar,350); });
+  // captura: o toque no ⓘ abre a instrução e não arrasta o card
+  document.addEventListener("pointerdown",e=>{ const g=e.target.closest&&e.target.closest(".fx-info");
+    if(g){ e.stopPropagation(); e.preventDefault(); fxInfoAbrir(g,true); return; }
+    const b=document.getElementById("fxInfoPop"); if(b&&!b.contains(e.target)) fxInfoFechar(); },true);
+  document.addEventListener("dblclick",e=>{ if(e.target.closest&&e.target.closest(".fx-info")){ e.stopPropagation(); e.preventDefault(); } },true);
+  document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&document.getElementById("fxInfoPop")){ fxInfoFechar(); e.stopPropagation(); } },true);
+}
 function fxOpDe(d,ver){ return {processo:d.nome||"",num:fxNumeros(ver==="tobe"?((d.tobe||{}).passos):d.passos_real),estq:ver==="tobe"?null:fxEstqDe(d)}; }
 // legenda (como no modelo): início, atividade com número, decisão, fim, fluxo
 function fxLegendaHTML(m){ const T=FX_TEMA, it=(svg,t)=>`<span style="display:inline-flex;align-items:center;gap:6px;margin-right:16px">${svg}<span>${t}</span></span>`;
@@ -2260,17 +2330,17 @@ function svgFluxo(F, op={}){
     <defs><marker id="fxSeta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1F1F1F"/></marker>
     <marker id="fxSetaSel" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#2B63B0"/></marker>
     <marker id="fxSetaSolta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#D97706"/></marker>
-    <filter id="fxSombra" x="-15%" y="-15%" width="140%" height="150%"><feDropShadow dx="2" dy="3" stdDeviation="2.2" flood-color="#000000" flood-opacity=".22"/></filter>
+    <filter id="fxSombra" x="-20%" y="-20%" width="150%" height="165%"><feDropShadow dx="2" dy="4" stdDeviation="3.4" flood-color="#000000" flood-opacity=".34"/></filter>
     <pattern id="fxGrade" width="20" height="20" patternUnits="userSpaceOnUse" x="${RAIA_W}" y="0"><path d="M20 0H0V20" fill="none" stroke="#DCE3EE" stroke-width=".7"/></pattern></defs>
     <rect width="${G.W}" height="${G.H}" fill="#FFFFFF"/>`;
   const cabRaias=()=>{ let h=`<g class="fx-cabs">`;
     G.raias.forEach(r=>{ const ativa=sel.tipo==="raia"&&sel.id===r.id, cw=RAIA_W-FX_FAIXA;
-      h+=`<g class="fx-raia-cab" data-r="${r.id}"><rect x="${FX_FAIXA}" y="${r.y}" width="${cw}" height="${r.h}" fill="${ativa?"#3A3A3A":fxCorSetor(r.nome)}" stroke="${ativa?FX_TEMA.ouro:"#FFFFFF"}" stroke-width="${ativa?2:1}"/>
+      h+=`<g class="fx-raia-cab" data-r="${r.id}"><rect x="${FX_FAIXA}" y="${r.y}" width="${cw}" height="${r.h}" fill="${ativa?"#3A3A3A":(F.corRaia===false?"#5B6472":fxCorSetor(r.nome))}" stroke="${ativa?FX_TEMA.ouro:"#FFFFFF"}" stroke-width="${ativa?2:1}"/>
       ${F.raiaTexto==="h"?fxQuebrar(r.nome,cw-10,r.h,12.5).map((l,k,arr)=>`<text x="${FX_FAIXA+cw/2}" y="${r.y+r.h/2-(arr.length-1)*8+k*16}" text-anchor="middle" dominant-baseline="middle" font-size="12.5" font-weight="700" fill="#FFFFFF">${esc(l)}</text>`).join(""):(()=>{ const cx=FX_FAIXA+cw/2, cy=r.y+r.h/2; return fxQuebrar(r.nome,r.h-8,cw,12.5).map((l,k,arr)=>`<text transform="rotate(-90 ${cx} ${cy})" x="${cx}" y="${cy-(arr.length-1)*8+k*16}" text-anchor="middle" dominant-baseline="middle" font-size="12.5" font-weight="700" fill="#FFFFFF">${esc(l)}</text>`).join(""); })()}<title>${esc(r.nome)}</title></g>`; });
     const nm=String(op.processo||"").toUpperCase(), cx=FX_FAIXA/2, cy=G.H/2;
     h+=`<rect x="0" y="0" width="${FX_FAIXA}" height="${G.H}" fill="${FX_TEMA.ouro}"/>${nm?`<text transform="rotate(-90 ${cx} ${cy})" x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="middle" font-size="10" font-weight="700" letter-spacing=".6" fill="${FX_TEMA.preto}">${esc(fxQuebrar(nm,G.H-16,FX_FAIXA,10)[0]||"")}</text>`:""}</g>`;
     return h; };
-  G.raias.forEach(r=>{ s+=`<rect x="0" y="${r.y}" width="${G.W}" height="${r.h}" fill="${fxClaro(fxCorSetor(r.nome),.07)}"/><line x1="0" y1="${r.y+r.h}" x2="${G.W}" y2="${r.y+r.h}" stroke="${FX_TEMA.divisa}"/>`; });
+  G.raias.forEach(r=>{ s+=`<rect x="0" y="${r.y}" width="${G.W}" height="${r.h}" fill="${F.corRaia===false?"#FFFFFF":fxClaro(fxCorSetor(r.nome),.07)}"/><line x1="0" y1="${r.y+r.h}" x2="${G.W}" y2="${r.y+r.h}" stroke="${FX_TEMA.divisa}"/>`; });
   s+=cabRaias();
   if(op.grade) s+=`<rect x="${RAIA_W}" y="0" width="${G.W-RAIA_W}" height="${G.H}" fill="url(#fxGrade)" pointer-events="none"/>`;   // [v8.6] grade de apoio para esquadrar
   if(!G.raias.length) s+=`<text x="${G.W/2}" y="70" text-anchor="middle" font-size="14" fill="#7A8599">Crie uma raia (quem executa) e adicione os símbolos.</text>`;
@@ -2298,10 +2368,18 @@ function svgFluxo(F, op={}){
         <rect class="fx-ponta" data-l="${l.id}" data-p="para" x="${pts[pts.length-1].x-6}" y="${pts[pts.length-1].y-6}" width="12" height="12" fill="#FFFFFF" stroke="#2B63B0" stroke-width="2" style="cursor:crosshair"><title>Arraste para ligar a outro símbolo</title></rect>`; }
   });
   const semPar=op.edicao?fxConectoresSemPar(F):{};
+  const nomeRaia={}; (F.raias||[]).forEach(r=>{ nomeRaia[r.id]=r.nome; });
+  // [v10.5] borda esquerda do card na cor do setor da raia (vale também com a cor das raias desligada)
+  const faixaSetor=(n,w,h)=>{ const cor=fxCorSetor(nomeRaia[n.raia]||""), alt={processo:h,subprocesso:h,espera:h,documento:h-10}[n.tipo];
+    if(!alt) return ""; const r={processo:6,subprocesso:3}[n.tipo]||0, W=7;   // acompanha o canto arredondado do card
+    return `<path d="M${W} 0V${alt}H${r}${r?`A${r} ${r} 0 0 1 0 ${alt-r}V${r}A${r} ${r} 0 0 1 ${r} 0`:`H0V0`}Z" fill="${cor}" stroke="${fxEscuro(cor)}" stroke-width=".8" pointer-events="none"/>`; };
+  // [v10.5] ⓘ: passe o mouse (ou toque) para ler a instrução do passo e sugerir ajuste
+  const infoNo=(n,w,h)=>{ if(!op.info||!n.passo||!(op.passos||{})[n.passo]) return ""; const cx=n.tipo==="decisao"?w/2:w-9, cy=h-9;
+    return `<g class="fx-info" data-passo="${n.passo}" style="cursor:help"><circle cx="${cx}" cy="${cy}" r="8" fill="#FFFFFF" stroke="#2B63B0" stroke-width="1.5"/><text x="${cx}" y="${cy+.5}" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="700" font-family="Georgia,serif" font-style="italic" fill="#2B63B0" pointer-events="none">i</text></g>`; };
   Object.values(G.nos).forEach(o=>{ const n=o.n, ativo=sel.tipo==="no"&&sel.id===n.id;
     const ef=op.estq&&n.passo?op.estq[n.passo]:"", EF=FX_ESTQ[ef], num=op.num&&n.passo&&!["decisao","inicio","fim","conector"].includes(n.tipo)?op.num[n.passo]:"";
     const nw=num?Math.max(16,String(num).length*7+8):0;
-    s+=`<g class="fx-no" data-n="${n.id}" transform="translate(${o.x},${o.y})" style="${op.edicao?"cursor:move":""}">${["texto","nota"].includes(n.tipo)?fxForma(n.tipo,o.w,o.h):`<g filter="url(#fxSombra)">${fxForma(n.tipo,o.w,o.h,n.tipo==="conector"?fxCorConector(n.texto):null)}</g>`}${fxTexto(n,o.w,o.h)}
+    s+=`<g class="fx-no" data-n="${n.id}" transform="translate(${o.x},${o.y})" style="${op.edicao?"cursor:move":""}">${["texto","nota"].includes(n.tipo)?fxForma(n.tipo,o.w,o.h):`<g filter="url(#fxSombra)">${fxForma(n.tipo,o.w,o.h,n.tipo==="conector"?fxCorConector(n.texto):null)}</g>${faixaSetor(n,o.w,o.h)}`}${fxTexto(n,o.w,o.h)}${infoNo(n,o.w,o.h)}
       ${num?`<g pointer-events="none"><rect x="6" y="-7" width="${nw}" height="13" rx="2" fill="${FX_TEMA.ouro}" stroke="${FX_TEMA.ouroEsc}" stroke-width=".8"/><text x="${6+nw/2}" y="0" text-anchor="middle" dominant-baseline="middle" font-size="9.5" font-weight="700" fill="${FX_TEMA.preto}">${esc(num)}</text></g>`:""}
       ${EF?`<g pointer-events="none"><circle cx="${o.w-4}" cy="2" r="10" fill="${EF.cor}" stroke="#fff" stroke-width="1.5"/><text x="${o.w-4}" y="2.5" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="700" fill="#fff">${EF.s}</text><title>${EF.nome}</title></g>`:""}
       ${semPar[n.id]?`<circle class="fx-pisca-erro" cx="${o.w/2}" cy="${o.h/2}" r="${o.w/2+8}" fill="none" stroke="#DC2626" stroke-width="3.5" stroke-dasharray="6 4" pointer-events="none"/><g pointer-events="none"><circle cx="${o.w-2}" cy="2" r="9" fill="#DC2626" stroke="#fff" stroke-width="1.5"/><text x="${o.w-2}" y="2.5" text-anchor="middle" dominant-baseline="middle" font-size="12" font-weight="800" fill="#fff">!</text></g><title>⚠ ${esc(semPar[n.id])}</title>`:""}
@@ -2388,7 +2466,7 @@ function abaFluxo(c,p,d,sv){
       <div class="fx-paleta"><div class="fx-pt-l"><div class="fx-pt">${fxPadrao()?"Símbolos do padrão":"Símbolos"}</div><button type="button" id="fxPadraoB" class="peq${fxPadrao()?" ativo":""}" title="Padrão da empresa: só terminal, processo, decisão, processo pré-definido e conector">${fxPadrao()?"Ver todos":"Só o padrão"}</button></div><div class="fx-simbs">${Object.entries(SIMB).filter(([k])=>!fxPadrao()||SIMB_PADRAO.includes(k)).map(([k,S])=>`${k==="preparacao"&&!fxPadrao()?'<div class="fx-simb-sec">Mais símbolos</div>':""}<button type="button" class="fx-simb" data-simb="${k}" title="${esc(S.nome)} — clique para adicionar ou arraste para o desenho" aria-label="${esc(S.nome)}">
         ${(()=>{ const ih=Math.max(S.h,Math.round(S.w*.66)); return `<svg viewBox="-6 -6 ${S.w+12} ${ih+12}" width="34" height="26">${k==="texto"?`<text x="${S.w/2}" y="${ih/2+6}" text-anchor="middle" dominant-baseline="middle" font-size="150" font-family="serif" fill="#2E4A7A">T</text>`:fxForma(k,S.w,ih)}</svg>`; })()}</button>`).join("")}</div>
         <div id="fxRaiasBox"></div></div>
-      <div class="fx-areawrap"><div class="fx-area" id="fxArea">${!F.nos.length&&!F.raias.length?telaInicioFluxo(d,temPassos,setor):svgFluxo(F,{...fxOpDe(d,FX.ver),edicao:true,sel:FX.sel,id:"fxSvg",zoom:FX.zoom,grade:fxGradeLigada()})}</div>
+      <div class="fx-areawrap"><div class="fx-area" id="fxArea">${!F.nos.length&&!F.raias.length?telaInicioFluxo(d,temPassos,setor):svgFluxo(F,{...fxOpDe(d,FX.ver),...fxInfoOp(p,d,FX.ver),edicao:true,sel:FX.sel,id:"fxSvg",zoom:FX.zoom,grade:fxGradeLigada()})}</div>
         <div class="fx-mini" id="fxMini" hidden></div></div>
       <div class="fx-props" id="fxProps"></div>
     </div>
@@ -2401,7 +2479,7 @@ function abaFluxo(c,p,d,sv){
       F.raias.push(r); F.nos.push(n); FX.sel={tipo:"no",id:n.id}; sv(); render(); });
     props.innerHTML='<div class="fx-pt">Fluxograma</div><p class="cap">Escolha ao lado como começar. Depois você ajusta à vontade: arrastar símbolos entre as raias, ligar, desviar linhas, trocar tipos.</p>'; return; }
   const salvarFx=()=>{ sv(); };
-  const redesenhar=()=>{ if(FX.fecharEdicao){ const f=FX.fecharEdicao; FX.fecharEdicao=null; f(); } const sl=area.scrollLeft, st=area.scrollTop; area.innerHTML=svgFluxo(F,{...fxOpDe(d,FX.ver),edicao:true,sel:FX.sel,id:"fxSvg",zoom:FX.zoom,grade:fxGradeLigada()}); area.scrollLeft=sl; area.scrollTop=st; ligarSvg(); marcarMulti(); desenharProps(); desenharMini(); if(!FX.sel.tipo) marcarClique(); piscarSobras(); };
+  const redesenhar=()=>{ if(FX.fecharEdicao){ const f=FX.fecharEdicao; FX.fecharEdicao=null; f(); } const sl=area.scrollLeft, st=area.scrollTop; area.innerHTML=svgFluxo(F,{...fxOpDe(d,FX.ver),...fxInfoOp(p,d,FX.ver),edicao:true,sel:FX.sel,id:"fxSvg",zoom:FX.zoom,grade:fxGradeLigada()}); area.scrollLeft=sl; area.scrollTop=st; ligarSvg(); marcarMulti(); desenharProps(); desenharMini(); if(!FX.sel.tipo) marcarClique(); piscarSobras(); };
   // [v10.2] conector que poderia ser linha direta (sem cruzar nada) pisca — calculado depois do desenho, sem travar o editor
   let piscaT=0; const piscarSobras=()=>{ clearTimeout(piscaT); piscaT=setTimeout(()=>{ const svg=area.querySelector("svg"); if(!svg) return;
     const erro=fxConectoresSemPar(F); fxConectoresSobrando(F).filter(id=>!erro[id]).forEach(id=>{ const g=svg.querySelector(`.fx-no[data-n="${id}"]`), o=fxGeom(F).nos[id]; if(!g||!o||g.querySelector(".fx-pisca")) return;
@@ -2811,7 +2889,8 @@ function abaFluxo(c,p,d,sv){
   function desenharRaias(){ const box=$("#fxRaiasBox",c); if(!box) return; const S=FX.sel;
     box.innerHTML=`<div class="fx-pt" style="margin-top:12px">Raias</div>
       <div class="fx-raias">${F.raias.map((r,i)=>`<div class="fx-raia${S.tipo==="raia"&&S.id===r.id?" sel":""}"><input data-rn="${r.id}" value="${esc(r.nome)}" aria-label="Nome da raia">
-        <button type="button" class="ib" data-up="${i}" ${i?"":"disabled"} title="Subir">▲</button><button type="button" class="ib" data-dn="${i}" ${i<F.raias.length-1?"":"disabled"} title="Descer">▼</button><button type="button" class="ib" data-rd="${r.id}" title="Excluir raia">🗑</button></div>`).join("")||'<p class="cap">Nenhuma raia ainda.</p>'}</div>
+        <button type="button" class="ib" data-up="${i}" ${i?"":"disabled"} title="Subir a raia (fica mais acima no desenho)">▲</button><button type="button" class="ib" data-dn="${i}" ${i<F.raias.length-1?"":"disabled"} title="Descer a raia (fica mais abaixo no desenho)">▼</button><button type="button" class="ib" data-rd="${r.id}" title="Excluir raia">🗑</button></div>`).join("")||'<p class="cap">Nenhuma raia ainda.</p>'}</div>
+      <label class="fx-chk" title="Ligado: a faixa inteira da raia fica com a cor do setor. Desligado: a cor fica só na borda esquerda dos cards."><input type="checkbox" id="pCorRaia" ${F.corRaia===false?"":"checked"}> Cor do setor nas raias</label>
       <div class="fx-raias-ac"><button type="button" class="peq" id="pRaiaAdd">＋ Raia</button>${setor&&(setor.subsetores||[]).length?'<button type="button" class="peq" id="pRaiaSub" title="Uma raia por subsetor">＋ Subsetores</button>':""}</div>
       <button type="button" class="peq fx-gerar" id="pGerar" ${temPassos?"":"disabled"} title="${temPassos?"Cria uma raia por “quem faz” e um símbolo por passo, já ligados em sequência. Substitui o desenho atual.":"Cadastre os passos primeiro para gerar o desenho automaticamente."}">⚡ ${FX.ver==="asis"?"Gerar do “Como é hoje”":"Gerar dos passos TO BE"}</button>
       ${FX.ver==="tobe"&&!F.nos.length&&d.fluxo.asis.nos.length?'<button type="button" class="peq fx-gerar" id="pCopiar">Copiar o desenho do AS IS</button>':""}
@@ -2821,6 +2900,7 @@ function abaFluxo(c,p,d,sv){
     props.querySelectorAll("[data-up]").forEach(b=>b.onclick=()=>{ const i=+b.dataset.up; [F.raias[i-1],F.raias[i]]=[F.raias[i],F.raias[i-1]]; salvarFx(); redesenhar(); });
     props.querySelectorAll("[data-dn]").forEach(b=>b.onclick=()=>{ const i=+b.dataset.dn; [F.raias[i+1],F.raias[i]]=[F.raias[i],F.raias[i+1]]; salvarFx(); redesenhar(); });
     props.querySelectorAll("[data-rd]").forEach(b=>b.onclick=()=>{ FX.sel={tipo:"raia",id:b.dataset.rd}; excluirSel(); });
+    $("#pCorRaia",props).onchange=e=>{ if(e.target.checked) delete F.corRaia; else F.corRaia=false; salvarFx(); redesenhar(); };
     $("#pRaiaAdd",props).onclick=()=>{ const nv=prompt("Nome da raia (pessoa, função ou subsetor):"); if(nv&&tx(nv)){ F.raias.push({id:uid(),nome:tx(nv)}); salvarFx(); redesenhar(); } };
     const rs=$("#pRaiaSub",props); if(rs) rs.onclick=()=>{ let n=0; setor.subsetores.forEach(x=>{ if(tx(x)&&!F.raias.some(r=>nrm(r.nome)===nrm(x))){ F.raias.push({id:uid(),nome:tx(x)}); n++; } }); salvarFx(); redesenhar(); };
     const pg=$("#pGerar",props); if(pg) pg.onclick=()=>{ if(F.nos.length&&!confirm("Substituir o desenho atual pelo gerado a partir dos passos?")) return; d.fluxo[FX.ver]=fxGerar(d,FX.ver,FX.modoRaia||"pessoa"); FX.sel={}; salvarFx(); render(); };

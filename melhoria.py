@@ -30,6 +30,7 @@ router = APIRouter(prefix="/api/melhoria")
 H: dict = {}
 COL_CARD = "melhoria_cards"
 COL_IND = "melhoria_indicadores"
+COL_AJ = "melhoria_ajustes"     # [v7.6] sugestões de ajuste na instrução de uma etapa (vindas do fluxograma)
 ETAPAS = ["planejar", "fazer", "checar", "padronizar", "concluida", "cancelada"]
 MIN_PROVA = 4
 EDITAR = 3
@@ -225,11 +226,19 @@ def _setores(u: dict) -> List[dict]:
     return out
 
 
+def _pode_ajustar(request: Request) -> bool:
+    """Aceitar/recusar sugestão de ajuste = nível Editar em Processos (Fluxo interno)."""
+    try:
+        return int(H.get("nivel_processos", lambda r: 0)(request)) >= EDITAR
+    except Exception:  # noqa: BLE001
+        return False
+
+
 @router.get("/base")
 def base(request: Request):
     u = _u(request)
     return {"eu": _eu(u), "nivel": _nivel(u), "ia": bool(H.get("ia_ligada", lambda: False)()),
-            "setores": _setores(u), "processos": _processos()}
+            "setores": _setores(u), "processos": _processos(), "pode_ajustar": _pode_ajustar(request)}
 
 
 # ─── documentos ──────────────────────────────────────────────────────────
@@ -528,10 +537,122 @@ def sugestoes(request: Request):
         if p["id"] not in com_ind and p["passos"]:
             out.append({"tipo": "sem_indicador", "processo_id": p["id"], "titulo": f"{p['codigo']} {p['nome']}",
                         "texto": "Sem indicador: hoje não dá para dizer se está bom ou ruim", "peso": 1})
+    area = {p["id"]: p["area"] or "(sem setor)" for p in procs}
     for s in out:
         s["ja_tem_melhoria"] = s["processo_id"] in com_card
+        s["setor"] = area.get(s["processo_id"], "(sem setor)")   # [v7.6] a tela agrupa por setor
     out.sort(key=lambda s: -s["peso"])
     return {"sugestoes": out[:80]}
+
+
+# ─── [v7.6] SUGESTÕES DE AJUSTE NA INSTRUÇÃO DE UMA ETAPA ─────────────────
+# Qualquer pessoa, no fluxograma, toca no ⓘ de uma etapa, lê a instrução e sugere um ajuste. A sugestão cai aqui
+# (Melhoria Contínua → Sugestões do Fluxo interno, por setor). Quem tem Editar em Processos aceita (o texto final
+# vai para o passo: fluxograma, Como é feito hoje / TO BE e o Agente) ou recusa.
+def _passos_da(d: dict, versao: str) -> list:
+    return ((d.get("tobe") or {}).get("passos") or []) if versao == "tobe" else (d.get("passos_real") or [])
+
+
+def _ajuste_publico(r: dict) -> dict:
+    return {"id": r["id"], "versao": r.get("versao"), **(r.get("dados") or {})}
+
+
+class Ajuste(BaseModel):
+    processo_id: str
+    versao: str = "asis"
+    passo_id: str
+    sugestao: str
+
+
+@router.post("/ajustes")
+def ajuste_criar(payload: Ajuste, request: Request):
+    u = _u(request)
+    sug = tx(payload.sugestao)
+    if len(sug) < 3:
+        raise HTTPException(400, "Escreva o que precisa mudar na instrução.")
+    versao = "tobe" if payload.versao == "tobe" else "asis"
+    p = next((x for x in H["processos"]() or [] if x.get("id") == payload.processo_id), None)
+    if not p or (p.get("dados") or {}).get("_tipo"):
+        raise HTTPException(404, "Processo não encontrado (pode ter sido excluído).")
+    d = p["dados"]
+    lista = _passos_da(d, versao)
+    i = next((k for k, x in enumerate(lista) if isinstance(x, dict) and x.get("id") == payload.passo_id), None)
+    if i is None:
+        raise HTTPException(404, "Essa etapa não existe mais no processo. Atualize a tela.")
+    passo = lista[i]
+    dados = {"processo_id": p["id"], "codigo": tx(d.get("codigo")), "processo": tx(d.get("nome")), "setor": tx(d.get("area")) or "(sem setor)",
+             "versao_fluxo": versao, "passo_id": payload.passo_id, "passo_num": i + 1, "passo": tx(passo.get("rotulo")) or tx(passo.get("descricao"))[:80],
+             "texto_atual": tx(passo.get("descricao")), "sugestao": sug[:4000], "status": "pendente",
+             "autor": _eu(u), "em": agora()}
+    return _ajuste_publico(H["docs_criar"](COL_AJ, dados, H["nome"](request), _eu(u)["email"]))
+
+
+@router.get("/ajustes")
+def ajustes_listar(request: Request, processo_id: str = "", status: str = ""):
+    _u(request)
+    out = [_ajuste_publico(r) for r in _listar(COL_AJ)]
+    if processo_id:
+        out = [a for a in out if a.get("processo_id") == processo_id]
+    if status:
+        out = [a for a in out if a.get("status") == status]
+    out.sort(key=lambda a: a.get("em") or "", reverse=True)
+    return {"ajustes": out[:500], "pode_ajustar": _pode_ajustar(request)}
+
+
+class Analise(BaseModel):
+    acao: str                 # aceitar | recusar
+    texto: str = ""           # aceitar: o texto final da instrução
+    resposta: str = ""        # recado para quem sugeriu
+
+
+@router.put("/ajustes/{aid}")
+def ajuste_analisar(aid: str, payload: Analise, request: Request):
+    u = _u(request)
+    if not _pode_ajustar(request):
+        raise HTTPException(403, "Só quem tem nível Editar em Processos (Fluxo interno) pode aceitar ou recusar sugestões.")
+    reg = _ler(COL_AJ, aid)
+    a = dict(reg.get("dados") or {})
+    if a.get("status") != "pendente":
+        raise HTTPException(409, "Essa sugestão já foi analisada.")
+    quem = _eu(u)
+    if payload.acao == "aceitar":
+        texto = tx(payload.texto)
+        if not texto:
+            raise HTTPException(400, "Escreva o texto final da instrução.")
+        p = next((x for x in H["processos"]() or [] if x.get("id") == a.get("processo_id")), None)
+        if not p:
+            raise HTTPException(404, "O processo não existe mais.")
+        novo = json.loads(json.dumps(p.get("dados") or {}))
+        lista = _passos_da(novo, a.get("versao_fluxo"))
+        passo = next((x for x in lista if isinstance(x, dict) and x.get("id") == a.get("passo_id")), None)
+        if not passo:
+            raise HTTPException(404, "Essa etapa não existe mais no processo.")
+        passo["descricao"] = texto
+        rot_velho = tx(passo.get("rotulo"))
+        if rot_velho and rot_velho == tx(a.get("texto_atual")):   # rótulo igual à descrição antiga: acompanha
+            passo["rotulo"] = texto
+            fx = ((novo.get("fluxo") or {}).get(a.get("versao_fluxo") or "asis") or {})
+            for no in fx.get("nos") or []:   # o card do fluxograma já aparece com o nome novo
+                if isinstance(no, dict) and no.get("passo") == a.get("passo_id") and tx(no.get("texto")) == rot_velho:
+                    no["texto"] = texto
+        novo["historico"] = (list(novo.get("historico") or []) + [{"em": agora(), "por": quem["nome"],
+                             "texto": f"Instrução do passo {a.get('passo_num')} ajustada pela sugestão de {(a.get('autor') or {}).get('nome', '')}"}])[-200:]
+        res, salvo_ = H["salvar_processo"](p["id"], novo, p.get("versao"), H["nome"](request))
+        if res == "conflito":
+            raise HTTPException(409, "O processo foi alterado agora há pouco. Atualize a tela e tente de novo.")
+        if res == "nao_existe":
+            raise HTTPException(404, "O processo não existe mais.")
+        try:
+            H.get("sincronizar", lambda r: None)(salvo_)   # o Agente passa a responder com o texto novo
+        except Exception as e:  # noqa: BLE001
+            print(f"[melhoria] agente não sincronizou: {e}")
+        a.update(status="aceita", texto_final=texto)
+    elif payload.acao == "recusar":
+        a.update(status="recusada")
+    else:
+        raise HTTPException(400, "Ação inválida.")
+    a.update(analisado_por=quem, analisado_em=agora(), resposta=tx(payload.resposta)[:2000])
+    return _ajuste_publico(_gravar(COL_AJ, aid, a, reg.get("versao"), request))
 
 
 # ─── [v7.4] "COMO VAI FICAR" do processo (fases 4 a 7), editado de dentro da melhoria ─────
