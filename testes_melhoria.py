@@ -188,6 +188,46 @@ ok(t.put("/api/melhoria/processos/P1", json={"dados": d, "versao": 1}).status_co
 tb = t.get("/api/melhoria/processos/P1/tobe").json()
 ok(tb["passos"] == 1 and tb["aprovado"] and tb["simbolos_tobe"] == 1, "resumo do TO BE para o card")
 
+print("Sugestão de ajuste na instrução (ⓘ do fluxograma)")
+PROCS.append({"id": "P2", "versao": 1, "dados": {"codigo": "PROC-025", "nome": "Troca de peça", "area": "SAC / CX",
+              "fluxo": {"asis": {"nos": [{"id": "n1", "passo": "a1", "texto": "Iniciar processo de troca"}]}},
+              "passos_real": [{"id": "a1", "descricao": "Iniciar processo de troca", "rotulo": "Iniciar processo de troca", "quem": "Atendente"},
+                              {"id": "a2", "descricao": "Abrir chamado"}], "tobe": {"passos": [{"id": "b1", "descricao": "Abrir chamado no app"}]}}})
+NIV_PROC = {"v": 0}
+app2 = FastAPI(); M.H.clear()
+M.ligar(app2, usuario_atual=lambda r: USUARIO, niveis=lambda u: {"melhoria": 1}, nome=lambda r: USUARIO["nome"], setores_do=lambda u: SETORES,
+        processos=lambda: PROCS, docs_listar=lambda c: [pub(i, r) for i, r in col(c).items()], docs_criar=criar, docs_salvar=salvar,
+        docs_ler=lambda c, i: pub(i, col(c)[i]) if i in col(c) else None, docs_excluir=lambda c, i, u: bool(col(c).pop(i, None)),
+        ia=lambda s, u: None, ia_ligada=lambda: False, agora=lambda: AGORA["v"],
+        salvar_processo=salvar_proc, sincronizar=lambda r: SINC.append(r["id"]), nivel_processos=lambda r: NIV_PROC["v"])
+t = TestClient(app2); SINC.clear(); como("leo@ks", "Léo")
+r = t.post("/api/melhoria/ajustes", json={"processo_id": "P2", "passo_id": "a1", "sugestao": "Iniciar a troca: conferir NF e foto da peça"})
+a = r.json()
+ok(r.status_code == 200 and a["status"] == "pendente" and a["setor"] == "SAC / CX" and a["passo_num"] == 1 and a["texto_atual"] == "Iniciar processo de troca",
+   "qualquer pessoa (até só Visualizar) sugere: nasce pendente, com setor, passo e texto atual")
+ok(t.post("/api/melhoria/ajustes", json={"processo_id": "P2", "passo_id": "zz", "sugestao": "abc"}).status_code == 404, "passo que não existe: recusa")
+ok(t.post("/api/melhoria/ajustes", json={"processo_id": "P2", "passo_id": "a1", "sugestao": " "}).status_code == 400, "sugestão vazia: recusa")
+b2 = t.post("/api/melhoria/ajustes", json={"processo_id": "P2", "versao": "tobe", "passo_id": "b1", "sugestao": "Abrir chamado no app com foto"}).json()
+ok(b2["versao_fluxo"] == "tobe", "também no TO BE")
+L = t.get("/api/melhoria/ajustes?processo_id=P2&status=pendente").json()
+ok(len(L["ajustes"]) == 2 and L["pode_ajustar"] is False, "lista por processo; sem Editar em Processos não pode analisar")
+ok(t.put(f"/api/melhoria/ajustes/{a['id']}", json={"acao": "aceitar", "texto": "x"}).status_code == 403, "sem Editar: não aceita")
+NIV_PROC["v"] = 3; como("rita@ks", "Rita")
+r = t.put(f"/api/melhoria/ajustes/{a['id']}", json={"acao": "aceitar", "texto": "Iniciar a troca: conferir NF e foto", "resposta": "Valeu!"})
+p2 = next(x for x in PROCS if x["id"] == "P2")["dados"]
+ok(r.status_code == 200 and r.json()["status"] == "aceita" and r.json()["analisado_por"]["nome"] == "Rita", "Editar em Processos aceita (com o texto ajustado)")
+ok(p2["passos_real"][0]["descricao"] == "Iniciar a troca: conferir NF e foto" and p2["passos_real"][0]["rotulo"] == "Iniciar a troca: conferir NF e foto"
+   and p2["passos_real"][1]["descricao"] == "Abrir chamado" and p2["fluxo"]["asis"]["nos"][0]["texto"] == "Iniciar a troca: conferir NF e foto", "o texto vai para o passo (e o rótulo que era igual acompanha); os outros ficam")
+ok(SINC == ["P2"] and "sugestão de Léo" in p2["historico"][-1]["texto"], "sincroniza o Agente e registra no histórico do processo")
+ok(t.put(f"/api/melhoria/ajustes/{a['id']}", json={"acao": "recusar"}).status_code == 409, "já analisada: não analisa de novo")
+r = t.put(f"/api/melhoria/ajustes/{b2['id']}", json={"acao": "recusar", "resposta": "Já está na IT"})
+ok(r.json()["status"] == "recusada" and p2["tobe"]["passos"][0]["descricao"] == "Abrir chamado no app", "recusar não mexe no processo")
+s = t.get("/api/melhoria/sugestoes").json()["sugestoes"]
+ok(s and all("setor" in x for x in s), "sugestões automáticas também vêm com o setor")
+main_src_ = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "main.py"), encoding="utf-8").read()
+ok('"/api/melhoria/ajustes")' in main_src_ and "nivel_processos=" in main_src_,
+   "rota liberada para qualquer pessoa logada; aceitar confere Editar em Processos")
+
 raiz = os.path.dirname(os.path.abspath(__file__))
 main = open(os.path.join(raiz, "main.py"), encoding="utf-8").read()
 mp = open(os.path.join(raiz, "mapa.html"), encoding="utf-8").read()

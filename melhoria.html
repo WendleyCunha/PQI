@@ -181,6 +181,14 @@ table.t tr.clic{cursor:pointer} table.t tr.clic:hover td{background:var(--rule-2
 .vazio{padding:16px;text-align:center;color:var(--ink-3)}
 dialog{border:1px solid var(--rule);border-radius:10px;background:var(--sheet);color:var(--ink);padding:22px;max-width:640px;width:calc(100% - 32px)}
 dialog::backdrop{background:rgba(10,15,25,.45)}
+/* [v7.6] sugestões de ajuste por setor */
+.aj-filtro{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:4px 0 14px}.aj-filtro .ativo{background:var(--ink);color:var(--sheet);border-color:var(--ink)}
+.aj-setor{margin:0 0 18px}.aj-setor h3{font-size:16px;margin:0 0 8px;padding-bottom:6px;border-bottom:2px solid var(--rule)}
+.reg.aj{display:block}.aj-dois{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:6px}@media(max-width:720px){.aj-dois{grid-template-columns:1fr}}
+.rot-p{font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted,#6b7280);margin-bottom:3px}
+.aj-txt{white-space:pre-wrap;font-size:14px;line-height:1.45;padding:8px 10px;border:1px solid var(--rule);border-radius:6px}.aj-txt.sug{border-color:#d4a017;background:rgba(212,160,23,.07)}
+#btAjPend .n{font-weight:700}
+#dlgAj textarea{width:100%;font:inherit}
 dialog h3{margin:0 0 12px;font-size:20px}
 dialog .acts{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:300;background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:8px;font-size:14px}
@@ -210,7 +218,7 @@ body.modo-diag #btNova{display:none}
       <button type="button" class="menu" id="btMenu" title="Mostrar/ocultar o menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
       <div class="migalha" id="migalha"><b>Quadro</b></div>
       <nav class="abasH" id="abasH" aria-label="Seções"></nav>
-      <div class="dir"><span class="salvo" id="salvo"><i></i><span>Pronto</span></span><button type="button" class="primary" id="btNova">＋ Nova melhoria</button></div>
+      <div class="dir"><span class="salvo" id="salvo"><i></i><span>Pronto</span></span><button type="button" id="btAjPend" hidden title="Sugestões de ajuste nas instruções, enviadas pelo fluxograma, esperando análise">💬 Sugestões <span class="n"></span></button><button type="button" class="primary" id="btNova">＋ Nova melhoria</button></div>
     </div>
     <div class="palco" id="palco"><div class="wrap"><div id="root"><p class="cap">Carregando…</p></div></div></div>
   </div>
@@ -224,6 +232,16 @@ body.modo-diag #btNova{display:none}
   <label class="f" style="margin-top:10px"><span class="rot">O que está acontecendo hoje?<button type="button" class="i" data-i="Descreva o problema ou a oportunidade como você vê: o que incomoda, quando acontece, quem reclama. Não precisa saber a causa ainda.">i</button></span><textarea id="nvDesc" placeholder="Ex.: a triagem leva meia hora por peça e as anotações ficam num caderno"></textarea></label>
   <p class="msg erro" id="nvMsg"></p>
   <div class="acts"><button type="button" id="nvNao">Cancelar</button><button type="button" class="primary" id="nvSim">Criar e começar</button></div>
+</dialog>
+
+<dialog id="dlgAj" aria-labelledby="ajTit">
+  <h3 id="ajTit">Aceitar ajuste na instrução</h3>
+  <p class="cap" id="ajCtx" style="margin-top:-4px;line-height:1.5"></p>
+  <label class="f"><span class="rot">Texto final da instrução *</span><textarea id="ajTexto" rows="5"></textarea></label>
+  <p class="cap">Já vem com a sugestão — ajuste o que precisar. Ao aceitar, o passo muda no <b>Como é feito hoje</b>, no <b>fluxograma</b> e no <b>Agente</b>.</p>
+  <label class="f" style="margin-top:8px"><span class="rot">Recado para quem sugeriu (opcional)</span><input id="ajResp"></label>
+  <p class="msg erro" id="ajMsg"></p>
+  <div class="acts"><button type="button" id="ajNao">Cancelar</button><button type="button" class="primary" id="ajSim">Aceitar e aplicar</button></div>
 </dialog>
 
 <div id="dica" role="tooltip" hidden></div>
@@ -244,7 +262,7 @@ const pct = (v) => v == null || isNaN(v) ? "—" : (v > 0 ? "+" : "") + nf(v, 1)
 const i = (txt) => `<button type="button" class="i" data-i="${esc(txt)}" aria-label="Ajuda">i</button>`;
 
 // ─── estado ───
-let B = { eu: {}, nivel: 0, ia: false, setores: [], processos: [] }, CARDS = [], INDS = [], PEND = [], SUG = [];
+let B = { eu: {}, nivel: 0, ia: false, setores: [], processos: [] }, CARDS = [], INDS = [], PEND = [], SUG = [], AJ = [];   // [v7.6] AJ: sugestões de ajuste vindas do fluxograma
 let DIAG_NIVEL = 0;   // [v7.5] Ferramentas do diagnóstico (aba própria em Segurança → Melhoria Contínua)
 let vista = "quadro", atual = null, filtro = { busca: "", setor: "" };
 try { const n = JSON.parse(sessionStorage.getItem("mc_nav") || "{}"); if (n.vista) { vista = n.vista; atual = n.atual || null; } } catch (_) {}
@@ -371,7 +389,7 @@ const svgM = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" 
 const NOME_V = { quadro: "Quadro", card: "Quadro", indicadores: "Indicadores", indicador: "Indicadores", pendencias: "Minhas pendências", sugestoes: "Sugestões do Fluxo interno", diagnostico: "Ferramentas do diagnóstico" };
 function desenharAbas() {
   const grupos = [["Visão", [["quadro", "Quadro PDCA"]]], ["Acompanhar", [["indicadores", "Indicadores"], ["pendencias", "Minhas pendências", PEND.length]]],
-    ["Ideias", [["sugestoes", "Sugestões do Fluxo interno", SUG.length]]]].concat(DIAG_NIVEL >= 1 ? [["Diagnóstico", [["diagnostico", "Ferramentas do diagnóstico"]]]] : []);
+    ["Ideias", [["sugestoes", "Sugestões do Fluxo interno", SUG.length + ajPendentes().length]]]].concat(DIAG_NIVEL >= 1 ? [["Diagnóstico", [["diagnostico", "Ferramentas do diagnóstico"]]]] : []);
   const on = (k) => vista === k || (vista === "card" && k === "quadro") || (vista === "indicador" && k === "indicadores");
   $("#abas").innerHTML = grupos.map(([g, L]) => `<div class="grp">${g}</div>` + L.map(([k, n, q]) => `<button type="button" class="${on(k) ? "on" : ""}" data-v="${k}">${svgM(k)}<span>${n}</span>${q ? `<span class="n">${q}</span>` : ""}</button>`).join("")).join("");
   $("#abasH").innerHTML = grupos.flatMap(([, L]) => L).map(([k, n, q]) => `<button type="button" class="${on(k) ? "on" : ""}" data-v="${k}">${n}${q ? ` <span class="n" style="font-size:11px;opacity:.7">${q}</span>` : ""}</button>`).join("");
@@ -379,7 +397,10 @@ function desenharAbas() {
   $("#migalha").innerHTML = cd || ind ? `<button type="button" data-v="${cd ? "quadro" : "indicadores"}">${NOME_V[vista]}</button><span>›</span><b>${esc(cd ? cd.dados.codigo + " · " + cd.dados.titulo : (ind.dados.nome || "Indicador"))}</b>` : `<b>${NOME_V[vista] || ""}</b>`;
   document.querySelectorAll("[data-v]").forEach((b) => (b.onclick = () => ir(b.dataset.v)));
   const qs = $("#quemSou"); if (qs) qs.textContent = ((B.eu || {}).nome || "").split(" ")[0];
+  const bp = $("#btAjPend"), np = ajPendentes().length; if (bp) { bp.hidden = !np; bp.querySelector(".n").textContent = `(${np})`; }
 }
+const ajPendentes = () => AJ.filter((a) => a.status === "pendente");
+$("#btAjPend").onclick = () => ir("sugestoes");
 // menu lateral recolhível (fica guardado neste navegador)
 try { if (localStorage.getItem("mc_menu") === "0") $("#app").classList.add("recolhida"); } catch (_) {}
 const alternarMenu = () => { const r = $("#app").classList.toggle("recolhida"); try { localStorage.setItem("mc_menu", r ? "0" : "1"); } catch (_) {} };
@@ -858,22 +879,58 @@ function vPendencias(c) {
 }
 
 // ═══ SUGESTÕES DO FLUXO INTERNO ═══
+// [v7.6] Duas fontes, separadas por SETOR: (1) ajustes na instrução de uma etapa que as pessoas sugerem no fluxograma
+// (ⓘ › Sugerir ajuste) — quem tem Editar em Processos aceita (o texto vai para o passo) ou recusa; (2) o que o próprio
+// Fluxo interno aponta (divergência da IT, tempo alto, sem IT, sem indicador).
+let AJ_VER = "pendente";
+async function carregarAjustes() { try { const r = await api("/api/melhoria/ajustes"); AJ = r.ajustes || []; B.pode_ajustar = !!r.pode_ajustar; } catch (_) { AJ = []; } }
 function vSugestoes(c) {
   const ic = { gap: "⚠️", tempo: "⏱️", sem_it: "📄", sem_indicador: "📈" }, rot = { gap: "Feito diferente da IT", tempo: "Consome muito tempo", sem_it: "Sem IT", sem_indicador: "Sem indicador" };
   const tit = { gap: "Alinhar a prática com a IT", tempo: "Reduzir o tempo", sem_it: "Padronizar com uma IT", sem_indicador: "Começar a medir" };
-  c.innerHTML = guia("sugestoes", "💡", "Onde atuar — o próprio Fluxo interno aponta", [
-    "<b>Feito diferente da IT</b>: no levantamento (Como é feito hoje), passos marcados como divergentes, sem IT ou previstos e não feitos.",
-    "<b>Consome muito tempo</b>: tempo × vezes por mês dos passos passa de 10 h/mês.",
-    "<b>Sem IT</b> e <b>Sem indicador</b>: o básico que falta para poder melhorar com prova.",
+  const quando = (iso) => { try { return new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }); } catch (_) { return ""; } };
+  const aj = AJ.filter((a) => AJ_VER === "todas" || (AJ_VER === "pendente" ? a.status === "pendente" : a.status !== "pendente"));
+  const setores = [...new Set([...aj.map((a) => a.setor || "(sem setor)"), ...SUG.map((s) => s.setor || "(sem setor)")])].sort((a, b) => a.localeCompare(b, "pt-BR"));
+  const nPend = ajPendentes().length, podeAj = !!B.pode_ajustar;
+  const cartaoAj = (a) => {
+    const st = a.status === "aceita" ? '<span class="pill p-ok">aceita</span>' : a.status === "recusada" ? '<span class="pill p-bad">recusada</span>' : '<span class="pill p-amb">esperando análise</span>';
+    return `<div class="reg aj" data-aj="${a.id}">
+      <div class="meta">💬 Ajuste na instrução · ${st} · ${esc(a.codigo || "")} ${esc(a.processo || "")} · passo ${a.passo_num || "?"}${a.versao_fluxo === "tobe" ? " (TO BE)" : ""}</div>
+      <div class="aj-dois"><div><div class="rot-p">Como está hoje</div><div class="aj-txt">${esc(a.texto_atual || "(sem texto)")}</div></div>
+      <div><div class="rot-p">Sugestão de ${esc((a.autor || {}).nome || "alguém")} · ${quando(a.em)}</div><div class="aj-txt sug">${esc(a.sugestao)}</div></div></div>
+      ${a.status === "aceita" && a.texto_final ? `<div class="rot-p" style="margin-top:8px">Texto que ficou no passo</div><div class="aj-txt">${esc(a.texto_final)}</div>` : ""}
+      ${a.status !== "pendente" ? `<div class="muted" style="font-size:12.5px;margin-top:6px">Analisada por ${esc((a.analisado_por || {}).nome || "")} · ${quando(a.analisado_em)}${a.resposta ? ` — “${esc(a.resposta)}”` : ""}</div>` : ""}
+      ${a.status === "pendente" && podeAj ? `<div class="acoes" style="margin-top:10px"><button type="button" class="peq" data-ajr="${a.id}">Recusar</button><button type="button" class="peq primary" data-aja="${a.id}">Analisar e aceitar…</button></div>` : ""}
+    </div>`; };
+  const cartaoSug = (s) => { const k = SUG.indexOf(s); return `<div class="reg" style="display:flex;gap:12px;align-items:center"><span style="font-size:22px">${ic[s.tipo]}</span><div style="flex:1"><div class="meta">${rot[s.tipo]}${s.ja_tem_melhoria ? ' · <span class="pill p-azul">já tem melhoria em andamento</span>' : ""}</div><b>${esc(s.titulo)}</b><div class="muted" style="font-size:13px">${esc(s.texto)}</div></div>
+      ${pode(2) ? `<button type="button" class="peq ${s.ja_tem_melhoria ? "" : "primary"}" data-sug="${k}">Criar melhoria</button>` : ""}</div>`; };
+  c.innerHTML = guia("sugestoes", "💡", "Onde atuar — separado por setor", [
+    "<b>💬 Ajuste na instrução</b>: alguém leu a instrução de uma etapa no fluxograma (ⓘ) e sugeriu mudar o texto. " + (podeAj ? "Você pode <b>aceitar</b> (ajustando o texto antes, se quiser) — o passo muda no Como é feito hoje, no fluxograma e no Agente — ou <b>recusar</b>." : "Quem tem nível <b>Editar</b> em Processos (Fluxo interno) aceita ou recusa."),
+    "<b>Feito diferente da IT</b>, <b>Consome muito tempo</b>, <b>Sem IT</b> e <b>Sem indicador</b>: o próprio Fluxo interno aponta onde vale abrir uma melhoria.",
     "Clique em <b>Criar melhoria</b>: ela já nasce ligada ao processo."]) +
-    (SUG.length ? `<div class="lista-reg">${SUG.map((s, k) => `<div class="reg" style="display:flex;gap:12px;align-items:center"><span style="font-size:22px">${ic[s.tipo]}</span><div style="flex:1"><div class="meta">${rot[s.tipo]}${s.ja_tem_melhoria ? ' · <span class="pill p-azul">já tem melhoria em andamento</span>' : ""}</div><b>${esc(s.titulo)}</b><div class="muted" style="font-size:13px">${esc(s.texto)}</div></div>
-      ${pode(2) ? `<button type="button" class="peq ${s.ja_tem_melhoria ? "" : "primary"}" data-sug="${k}">Criar melhoria</button>` : ""}</div>`).join("")}</div>` : '<div class="vazio">Sem sugestões agora. Elas aparecem quando o Fluxo interno tem divergências, tempos altos ou processos sem IT/indicador.</div>');
+    `<div class="aj-filtro" role="group" aria-label="Ajustes"><span class="muted">Ajustes na instrução:</span>${[["pendente", `Esperando análise (${nPend})`], ["feitas", "Já analisados"], ["todas", "Todos"]].map(([k, n]) => `<button type="button" class="peq${AJ_VER === k ? " ativo" : ""}" data-ajv="${k}">${n}</button>`).join("")}</div>` +
+    (setores.length ? setores.map((st) => { const A = aj.filter((a) => (a.setor || "(sem setor)") === st), S = SUG.filter((s) => (s.setor || "(sem setor)") === st);
+      return `<section class="aj-setor"><h3>${esc(st)} <span class="muted" style="font-weight:500;font-size:13px">${A.length ? `${A.length} ajuste(s)` : ""}${A.length && S.length ? " · " : ""}${S.length ? `${S.length} apontamento(s)` : ""}</span></h3><div class="lista-reg">${A.map(cartaoAj).join("")}${S.map(cartaoSug).join("")}</div></section>`; }).join("")
+    : '<div class="vazio">Sem sugestões agora. Elas aparecem quando alguém sugere um ajuste pelo fluxograma (ⓘ) ou quando o Fluxo interno tem divergências, tempos altos ou processos sem IT/indicador.</div>');
   c.querySelectorAll("[data-sug]").forEach((b) => (b.onclick = () => { const s = SUG[+b.dataset.sug]; abrirNova({ processo_id: s.processo_id, titulo: tit[s.tipo], descricao: s.texto }); }));
+  c.querySelectorAll("[data-ajv]").forEach((b) => (b.onclick = () => { AJ_VER = b.dataset.ajv; render(); }));
+  c.querySelectorAll("[data-aja]").forEach((b) => (b.onclick = () => abrirAnaliseAj(AJ.find((a) => a.id === b.dataset.aja))));
+  c.querySelectorAll("[data-ajr]").forEach((b) => (b.onclick = async () => { const a = AJ.find((x) => x.id === b.dataset.ajr); const resp = prompt("Recusar a sugestão. Quer deixar um recado para quem sugeriu? (opcional)", ""); if (resp === null) return;
+    b.disabled = true; try { await api(`/api/melhoria/ajustes/${a.id}`, { method: "PUT", body: { acao: "recusar", resposta: resp } }); await carregarAjustes(); render(); toast("Sugestão recusada."); } catch (e) { b.disabled = false; toast(e.message, true); } }));
 }
+function abrirAnaliseAj(a) {
+  if (!a) return; const dl = $("#dlgAj");
+  $("#ajCtx").innerHTML = `<b>${esc(a.codigo || "")} ${esc(a.processo || "")}</b> · passo ${a.passo_num || "?"} · ${esc(a.setor || "")}<br><span class="muted">Como está hoje:</span> ${esc(a.texto_atual || "(sem texto)")}<br><span class="muted">Sugestão de ${esc((a.autor || {}).nome || "alguém")}:</span> ${esc(a.sugestao)}`;
+  $("#ajTexto").value = a.sugestao || ""; $("#ajResp").value = ""; $("#ajMsg").textContent = ""; dl.dataset.id = a.id; dl.showModal(); setTimeout(() => $("#ajTexto").focus(), 30);
+}
+$("#ajNao").onclick = () => $("#dlgAj").close();
+$("#ajSim").onclick = async () => { const dl = $("#dlgAj"), t = tx($("#ajTexto").value); if (!t) return ($("#ajMsg").textContent = "Escreva o texto final da instrução.");
+  $("#ajSim").disabled = true;
+  try { await api(`/api/melhoria/ajustes/${dl.dataset.id}`, { method: "PUT", body: { acao: "aceitar", texto: t, resposta: $("#ajResp").value } }); dl.close(); await carregarAjustes(); render(); toast("Aceita — o passo já mudou no Fluxo interno e no fluxograma ✓"); }
+  catch (e) { $("#ajMsg").textContent = e.message; } finally { $("#ajSim").disabled = false; } };
 
 // ─── início ───
 (async () => {
-  try { await carregar(); try { SUG = (await api("/api/melhoria/sugestoes")).sugestoes; } catch (_) {} render(); salvo("", "Tudo salvo"); }
+  try { await carregar(); try { SUG = (await api("/api/melhoria/sugestoes")).sugestoes; } catch (_) {} await carregarAjustes(); render(); salvo("", "Tudo salvo"); }
   catch (e) { if (e.message !== "sessão expirada") $("#root").innerHTML = `<div class="sem-ind"><b>Não consegui carregar a Melhoria Contínua.</b><br>${esc(e.message)}<div class="acoes"><button type="button" onclick="location.reload()">Tentar de novo</button></div></div>`; }
 })();
 })();
