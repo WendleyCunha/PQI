@@ -455,3 +455,48 @@ def r_foto(f: FotoApp, request: Request):
         P._fs_set(P.COL_AJ, reg["id"], reg)
         lista.append(reg)
     return {"ok": True, "ajuste": reg["id"]}
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# [v10.10] EXCLUIR NO APP — o que a pessoa apaga no celular também sai do PQI
+# ══════════════════════════════════════════════════════════════════════════
+class ExcluirApp(BaseModel):
+    nsr: Optional[int] = None       # batida pela digital do celular
+    ajuste: str = ""                # marcação por foto / digitada (inclusão)
+    data: str = ""
+
+
+@router.post("/excluir")
+def r_excluir(e: ExcluirApp, request: Request):
+    d = aparelho(request)
+    liberado(d.get("pid"))
+    pid, agora_iso = d["pid"], P.agora().isoformat(timespec="seconds")
+    por = d.get("nome") or d.get("email")
+    with P.TRAVA:
+        lista = P.ajustes()
+        if e.ajuste:
+            a = next((x for x in lista if x.get("id") == e.ajuste and x.get("pid") == pid), None)
+            if not a:
+                raise HTTPException(404, "Marcação não encontrada no PQI.")
+            if a.get("cancelado"):
+                return {"ok": True, "ja": True}
+            if a.get("origem") != "app":
+                raise HTTPException(403, "Essa marcação foi ajustada pelo RH. Para mudar, fale com o RH.")
+            a.update(cancelado=True, cancelado_por=por, cancelado_email=d.get("email"), cancelado_em=agora_iso,
+                     cancelado_motivo="Excluída pelo colaborador no app de ponto")
+            P._fs_set(P.COL_AJ, a["id"], {k: v for k, v in a.items()})
+            return {"ok": True}
+        if e.nsr is not None:
+            m = next((x for x in P.marcacoes(e.data, e.data) if x["nsr"] == e.nsr and x["pid"] == pid), None) if e.data else None
+            if not m:
+                raise HTTPException(404, "Batida não encontrada no PQI.")
+            if m.get("metodo") != "digital_app":
+                raise HTTPException(403, "Só dá para excluir pelo app a batida feita pela digital do celular.")
+            if any(a["tipo"] == "desconsiderar" and a.get("nsr") == e.nsr for a in P.ajustes_do(pid, e.data)):
+                return {"ok": True, "ja": True}
+            reg = {"id": uuid.uuid4().hex, "pid": pid, "data": e.data, "tipo": "desconsiderar", "nsr": e.nsr, "origem": "app",
+                   "motivo": "Excluída pelo colaborador no app de ponto", "por": por, "email": d.get("email"), "criado_em": agora_iso}
+            P._fs_set(P.COL_AJ, reg["id"], reg)
+            lista.append(reg)
+            return {"ok": True}
+    raise HTTPException(400, "Diga qual marcação excluir.")

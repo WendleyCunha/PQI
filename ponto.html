@@ -131,6 +131,10 @@ dialog .acts{display:flex;gap:10px;justify-content:flex-end;margin-top:16px;posi
 .slots{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
 .slot{border:1px solid var(--rule);border-radius:5px;padding:2px 0;text-align:center;font:600 12.5px/1.4 "IBM Plex Sans Condensed",sans-serif;font-variant-numeric:tabular-nums;color:var(--ink)}
 .slot.prev{border-style:dashed;color:var(--ink-3);font-weight:500}
+button.slot{background:var(--sheet);cursor:pointer;width:100%;justify-content:center;flex-direction:column;gap:0;display:block}
+button.slot:hover{border-color:var(--steel);background:var(--steel-soft);color:var(--steel)}
+.prova{display:flex;flex-direction:column;gap:3px;padding:12px 14px;border-radius:12px;background:var(--steel-soft);border-left:5px solid var(--steel)}
+.prova.ok{background:var(--ok-soft);border-left-color:var(--ok)} .prova b{font-size:15px} .prova span{font-size:13.5px;color:var(--ink-2)}
 .slot small{display:block;font:500 9.5px "IBM Plex Sans",sans-serif;color:var(--ink-3);text-transform:uppercase;letter-spacing:.03em}
 .st-trabalhando{--sc:var(--ok)} .st-intervalo{--sc:var(--amber)} .st-saiu{--sc:var(--steel)} .st-ausente{--sc:var(--bad)} .st-aguardando{--sc:var(--prog)} .st-folga{--sc:var(--idle)}
 /* feed */
@@ -260,7 +264,9 @@ dialog{border-radius:18px;box-shadow:0 30px 80px -20px rgba(5,10,25,.6)}
 dialog::backdrop{background:rgba(8,14,30,.55);backdrop-filter:blur(3px)}
 footer.doc-foot{border-top:0;text-align:center}
 /* batidas clicáveis no espelho */
-table.esp .bt{cursor:default;border:1px solid transparent}
+table.esp .bt,.esp-chips .bt{cursor:default;border:1px solid transparent;display:inline-block;min-width:44px;text-align:center;font:600 13px "IBM Plex Sans Condensed",sans-serif;border-radius:4px;padding:1px 4px;margin-right:2px}
+.esp-chips .bt.ajuste{background:var(--prog-soft);color:var(--prog)} .esp-chips .bt.fora{text-decoration:line-through;color:var(--ink-3)}
+.esp-chips .bt.edit{cursor:pointer;border-color:var(--rule)} .esp-chips .bt.edit:hover{border-color:var(--steel);background:var(--steel-soft)} .esp-chips .bt.editada{box-shadow:inset 0 -2px 0 var(--amber)}
 table.esp .bt.edit{cursor:pointer}
 table.esp .bt.edit:hover{border-color:var(--steel);background:var(--steel-soft);color:var(--steel)}
 table.esp .bt.editada{box-shadow:inset 0 -2px 0 var(--amber)}
@@ -280,10 +286,36 @@ table.esp .bt.editada{box-shadow:inset 0 -2px 0 var(--amber)}
 .login-st{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:12px;background:var(--paper);border:1px dashed var(--rule);margin-bottom:12px}
 .login-st .ic{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;flex:none;font-size:18px;background:var(--steel-soft)}
 .login-st.ok .ic{background:var(--ok-soft)} .login-st.bad .ic{background:var(--bad-soft)}
+.lote{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:0 0 12px;padding:10px 14px;border-radius:var(--raio);background:var(--sheet);box-shadow:var(--sombra);border:1px solid color-mix(in srgb,var(--steel) 30%,var(--rule))}
 .senha-l{display:flex;gap:8px} .senha-l input{font-family:ui-monospace,Menlo,monospace}
 @media (max-width:1100px){ .pagina-grade{grid-template-columns:1fr} }
 @media (max-width:860px){ .topo-in{padding:12px 14px 0;grid-template-columns:1fr auto} .topo .who{display:none} .marca small{display:none} .wrap{padding:18px 14px 50px} }
 @media print{ .topo{display:none!important} }
+
+/* [v10.10] impressão do espelho: uma folha A4 por pessoa */
+#impressao{display:none}
+@media print{
+  @page{size:A4 portrait;margin:9mm 9mm 8mm}
+  body.imprimindo{background:#fff!important}
+  body.imprimindo > *:not(#impressao){display:none!important}
+  body.imprimindo #impressao{display:block}
+  .pf{page-break-after:always;break-after:page;font:9.4pt/1.3 "IBM Plex Sans",Arial,sans-serif;color:#000;height:278mm;display:flex;flex-direction:column}
+  .pf:last-child{page-break-after:auto;break-after:auto}
+  .pf-cab{display:flex;justify-content:space-between;gap:12px;border-bottom:2px solid #000;padding-bottom:5px;margin-bottom:5px}
+  .pf-cab b{display:block;font:700 13pt "IBM Plex Sans Condensed",Arial,sans-serif}
+  .pf-cab span{display:block;font-size:8pt;color:#333}
+  .pf-dir{text-align:right}.pf-dir b{font-size:11pt}
+  .pf table{width:100%;border-collapse:collapse;font-size:9.2pt}
+  .pf th{position:static;background:#e9ecf1!important;color:#000;font:600 7.6pt Arial,sans-serif;text-transform:uppercase;padding:2.2px 4px;border:1px solid #999;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .pf td{padding:3.2px 5px;border:1px solid #bbb;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .pf td.oc{white-space:normal;font-size:7.4pt;line-height:1.1}
+  .pf .n{text-align:right}
+  .pf tr.fds td{background:#f2f2f2!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .pf tfoot td{font-weight:700;border-top:2px solid #000}
+  .pf-ass{display:flex;gap:30px;margin-top:auto;padding-top:26px}
+  .pf-ass div{flex:1;border-top:1px solid #000;text-align:center;font-size:8pt;padding-top:3px}
+  .pf-rod{font-size:7pt;color:#555;margin-top:6px;text-align:center}
+}
 </style>
 </head>
 <body>
@@ -423,8 +455,9 @@ async function rHoje(c) {
   const k = h.kpis;
   const kpi = (id, n, rot, cls, sub) => `<button type="button" class="kpi ${cls}${filtroHoje.status === id ? " ativo" : ""}" data-k="${id}"><span>${rot}</span><b>${n}</b>${sub ? `<small>${sub}</small>` : ""}</button>`;
   const pessoas = h.pessoas.filter(p => !filtroHoje.status || (filtroHoje.status === "atrasados" ? p.atraso : p.status === filtroHoje.status));
-  const ordem = { ausente: 0, aguardando: 1, intervalo: 2, trabalhando: 3, saiu: 4, folga: 5 };
-  pessoas.sort((a, b) => ordem[a.status] - ordem[b.status] || a.nome.localeCompare(b.nome, "pt-BR"));
+  const ordem = { trabalhando: 0, intervalo: 1, saiu: 2, ausente: 3, aguardando: 4, folga: 5 };   // [v10.10] quem bateu hoje vem primeiro
+  pessoas.sort((a, b) => (b.batidas.length ? 1 : 0) - (a.batidas.length ? 1 : 0) || ordem[a.status] - ordem[b.status] || a.nome.localeCompare(b.nome, "pt-BR"));
+  HOJE_P = Object.fromEntries(h.pessoas.map(p => [p.pid, p]));
   const novoMax = h.feed.length ? h.feed[0].nsr : 0;
   c.innerHTML = `<section>
     <div class="doc-head"><div><h1>Ponto · Hoje</h1><p class="obj">Quem já entrou, quem está no intervalo, quem saiu e quem ainda não chegou — atualiza sozinho a cada 15 segundos.</p>
@@ -451,17 +484,47 @@ async function rHoje(c) {
   if ($("#hLimpa")) $("#hLimpa").onclick = () => { filtroHoje.status = ""; rHoje(c); };
   if ($("#hIrCad")) $("#hIrCad").onclick = e => { e.preventDefault(); ir("cadastros"); };
   $$("[data-nsr]", c).forEach(a => a.onclick = e => { e.preventDefault(); comprovante(+a.dataset.nsr); });
+  $$("[data-pv]", c).forEach(b => b.onclick = () => prova(HOJE_P[b.dataset.pv], +b.dataset.i));
   const tick = () => { const el = $("#hRel"); if (el) el.textContent = new Date().toLocaleTimeString("pt-BR"); };
   tick(); clearInterval(timerRelogio); timerRelogio = setInterval(tick, 1000);
   clearInterval(timerHoje); timerHoje = setInterval(() => { if (secao === "hoje" && !$("#dlg").open && document.visibilityState === "visible") rHoje(c).catch(() => status("erro")); }, 15000);
 }
+let HOJE_P = {};
+const ROT_BAT = ["Entrada", "Intervalo", "Volta", "Saída"];
+const marcaProva = d => !d ? "" : d.foto_id ? " 📷" : d.gps ? " 📍" : d.metodo === "digital" ? " ☝" : d.ajuste ? " ✎" : "";
 function cardPessoa(p) {
-  const rot = ["Entrada", "Intervalo", "Volta", "Saída"];
-  const slots = rot.map((r, i) => p.batidas[i] ? `<span class="slot">${esc(p.batidas[i])}<small>${r}</small></span>`
+  const rot = ROT_BAT;
+  const slots = rot.map((r, i) => p.batidas[i] ? `<button type="button" class="slot clic" data-pv="${esc(p.pid)}" data-i="${i}" title="Ver a prova desta batida">${esc(p.batidas[i])}${marcaProva((p.detalhes || [])[i])}<small>${r}</small></button>`
     : `<span class="slot prev">${i === 0 && p.previsto[0] ? esc(p.previsto[0]) : i === 3 && p.previsto[1] ? esc(p.previsto[1]) : "—"}<small>${r}</small></span>`).join("");
   return `<div class="pess st-${p.status}"><div class="pess-top"><div><b>${esc(p.nome)}</b><small>${esc(p.cargo || p.setor)}${p.unidade ? " · " + esc(p.unidade) : ""}</small></div>
     <span class="pill ${ST[p.status][1]}">${ST[p.status][0]}</span></div><div class="slots">${slots}</div>
-    ${p.atraso ? '<span class="pill p-warn" style="align-self:flex-start">Chegou atrasado</span>' : ""}${p.batidas.length > 4 ? `<small class="muted">+${p.batidas.length - 4} batida(s)</small>` : ""}</div>`;
+    ${p.atraso ? '<span class="pill p-warn" style="align-self:flex-start">Chegou atrasado</span>' : ""}${p.batidas.length > 4 ? `<small class="muted">+${p.batidas.length - 4} batida(s): ${p.batidas.slice(4).map((b, k) => `<a href="#" data-pv="${esc(p.pid)}" data-i="${k + 4}">${esc(b)}</a>`).join(" ")}</small>` : ""}</div>`;
+}
+// [v10.10] prova da batida: foto do comprovante, ou a validação do local da digital do celular
+async function prova(p, i) {
+  const d = (p.detalhes || [])[i]; if (!d) return;
+  const tit = `<h3>${esc(ROT_BAT[i] || "Batida " + (i + 1))} · ${esc(d.hora)}</h3><p class="cap">${esc(p.nome)} · hoje${p.unidade ? " · " + esc(p.unidade) : ""}</p>`;
+  let corpo = "";
+  if (d.foto_id) {
+    try { const f = await api(`/app-foto/${d.foto_id}`);
+      corpo = `<div class="prova ok"><b>📷 Foto do comprovante do relógio</b><span>Enviada pelo app de ponto${f.nsr_relogio ? " · NSR do relógio " + esc(f.nsr_relogio) : ""}</span></div>
+        <img src="${esc(f.img)}" alt="Comprovante" style="max-width:100%;max-height:62vh;display:block;margin:10px auto 0;border-radius:8px;background:#fff">`;
+    } catch (e) { corpo = `<div class="conflito">${esc(e.message)}</div>`; }
+  } else if (d.gps) {
+    const g = d.gps, q = `${g.lat},${g.lng}`;
+    corpo = `<div class="prova ok"><b>📍 Digital do celular validada no local</b><span>${esc(g.local_nome || d.unidade || "Local cadastrado")} · a <b>${g.distancia} m</b> do ponto cadastrado · precisão do GPS ±${g.precisao} m · NSR ${d.nsr}</span></div>
+      <iframe title="Mapa" src="https://maps.google.com/maps?q=${q}&z=17&output=embed" style="width:100%;height:320px;border:0;border-radius:10px;margin-top:10px" loading="lazy" referrerpolicy="no-referrer"></iframe>
+      <p class="cap" style="margin-top:6px"><a href="https://www.google.com/maps?q=${q}" target="_blank" rel="noopener">Abrir no Google Maps</a> · coordenadas ${esc(q)}</p>`;
+  } else if (d.metodo === "digital") {
+    corpo = `<div class="prova ok"><b>☝ Digital no leitor</b><span>Terminal da unidade ${esc(d.unidade || "")} · NSR ${d.nsr}</span></div>
+      <div class="acoes"><button type="button" id="pvC">Ver comprovante</button></div>`;
+  } else if (d.ajuste) {
+    corpo = `<div class="prova"><b>✎ ${d.metodo === "edicao" ? "Batida editada" : "Batida incluída"} pelo RH/gestor</b><span>por ${esc(d.por || "")}: ${esc(d.motivo || "")}</span></div>`;
+  } else {
+    corpo = `<div class="prova"><b>Batida registrada</b><span>NSR ${d.nsr ?? "—"}${d.metodo === "digital_app" ? " · digital do celular (sem GPS gravado)" : ""}</span></div>`;
+  }
+  abrirDlg(tit + corpo + `<div class="acts"><button type="button" class="primary" id="pvX">Fechar</button></div>`, (el, fechar) => {
+    $("#pvX", el).onclick = fechar; const b = $("#pvC", el); if (b) b.onclick = () => comprovante(d.nsr); });
 }
 async function comprovante(nsr) {
   try {
@@ -572,7 +635,7 @@ async function rEspelho(c) {
   const e = await api(`/espelho?${q}`);
   filtroEsp.de = e.de; filtroEsp.ate = e.ate;
   const p = e.pessoa, t = e.totais, j = p.jornada || {};
-  const ajusta = pode("tratamento", 3), admArea = pode("tratamento", 4);   // [v10.9] Admin da aba Tratamento edita/exclui batidas
+  const ajusta = false, admArea = false;   // [v10.10] ajustes só na aba Tratamento
   c.innerHTML = `<section>
     <div class="filtros so-tela"><label class="f busca" style="grid-column:span 2">Pessoa<select id="eP">${PESSOAS.map(x => `<option value="${esc(x.pid)}"${x.pid === filtroEsp.pessoa ? " selected" : ""}>${esc(x.nome)} · ${esc(x.setor)}</option>`).join("")}</select></label>
       <label class="f">De<input type="date" id="eDe" value="${e.de}"></label><label class="f">Até<input type="date" id="eAte" value="${e.ate}"></label>
@@ -584,13 +647,11 @@ async function rEspelho(c) {
       <div class="kpi ${t.saldo < 0 ? "k-bad" : "k-ok"}"><span>Saldo do período</span><b class="${t.saldo < 0 ? "neg" : "pos"}">${t.saldo > 0 ? "+" : ""}${hhmm(t.saldo)}</b><small>já com tolerância</small></div>
       <div class="kpi k-bad"><span>Faltas</span><b>${t.faltas}</b></div><div class="kpi k-warn"><span>Atrasos</span><b>${hhmm(t.atraso)}</b></div>
       <div class="kpi ${t.pendentes ? "k-bad" : "k-cinza"}"><span>Ocorrências pendentes</span><b>${t.pendentes}</b></div></div>
-    <div class="acoes so-tela"><button type="button" onclick="window.print()">Imprimir espelho</button></div>
+    <div class="acoes so-tela"><button type="button" id="ePr">🖨 Imprimir espelho</button><button type="button" class="primary" id="ePrT">🖨 Imprimir todos (${PESSOAS.length})</button>
+      <span class="muted" style="font-size:13px">Uma folha A4 por colaborador, no período ${dataBR(e.de)} a ${dataBR(e.ate)}.</span></div>
     <div class="tbl-wrap"><table class="esp"><thead><tr><th>Dia</th><th>Batidas</th><th class="num">Previsto</th><th class="num">Trabalhado</th><th class="num">Saldo</th><th>Ocorrências</th>${ajusta ? '<th class="so-tela"></th>' : ""}</tr></thead><tbody>
     ${e.dias.map(l => {
-      const ed = admArea ? " edit" : "";
-      const bts = l.marcacoes.map(m => { const dx = l.ajustes.find(a => a.tipo === "desconsiderar" && a.nsr === m.nsr);
-          return `<span class="bt${m.desconsiderada ? " fora" : ""}${m.metodo === "teste" ? " teste" : ""}${ed}" data-bn="${m.nsr}" data-dia="${l.data}" title="NSR ${m.nsr}${m.metodo === "digital_app" ? " · digital do celular" + (m.gps ? ` a ${m.gps.distancia} m do local` : "") : ""}${dx ? ` · ${esc(dx.motivo)} (${esc(dx.por)})` : ""}${admArea ? " — clique para editar" : ""}">${esc(m.hora)}${m.metodo === "digital_app" ? " 📱" : ""}</span>`; })
-        .concat(l.ajustes.filter(a => a.tipo === "incluir").map(a => `<span class="bt ajuste${a.substitui ? " editada" : ""}${ed}" data-ba="${esc(a.id)}" data-dia="${l.data}" title="${a.substitui ? "Editada" : "Incluída"} por ${esc(a.por)}: ${esc(a.motivo)}${admArea ? " — clique para editar" : ""}">${esc(a.horario)}${a.foto_id ? ` <a href="#" data-foto="${esc(a.foto_id)}" title="Ver a foto do comprovante">📷</a>` : ""}</span>`)).join("");
+      const bts = chipsDia(l);
       const fds = !l.previsto && !l.batidas.length;
       return `<tr class="${fds ? "fds" : ""}${l.pendentes.length ? " pend" : ""}"><td><b>${dataBR(l.data).slice(0, 5)}</b> <span class="muted">${l.dia_semana}</span>${l.feriado ? ` <span class="pill p-azul">${esc(l.feriado)}</span>` : ""}</td>
         <td>${bts || (l.abonado ? '<span class="pill p-aco">abonado</span>' : '<span class="muted">—</span>')}</td>
@@ -599,20 +660,53 @@ async function rEspelho(c) {
         <td>${l.inconsistencias.map(i => pillInc(i, l.tratadas.includes(i))).join(" ")}${l.ajustes.filter(a => a.tipo !== "incluir" && a.tipo !== "desconsiderar").map(a => ` <span class="pill p-aco" title="${esc(a.por)}: ${esc(a.motivo)}">${esc(INI.tipos_ajuste[a.tipo])}</span>`).join("")}</td>
         ${ajusta ? `<td class="so-tela">${l.data < INI.hoje || l.batidas.length ? `<button type="button" class="peq" data-aj="${l.data}">Ajustar</button>` : ""}</td>` : ""}</tr>`; }).join("")}
     </tbody><tfoot><tr><td colspan="2"><b>Total</b></td><td class="num"><b>${hhmm(t.previsto)}</b></td><td class="num"><b>${hhmm(t.trabalhado)}</b></td><td class="num ${t.saldo < 0 ? "neg" : "pos"}"><b>${t.saldo > 0 ? "+" : ""}${hhmm(t.saldo)}</b></td><td colspan="${ajusta ? 2 : 1}"></td></tr></tfoot></table></div>
-    <p class="cap" style="margin-top:10px">${admArea ? "<b>Clique numa batida para editar ou excluir</b> (fica no histórico, com o motivo). " : ""}Azul = batida incluída em ajuste · sublinhada = editada · 📷 = foto do comprovante enviada pelo app (clique para ver) · 📱 = digital do celular · riscada = desconsiderada · amarela = teste. Tolerância: ${INI.regras.tol_marcacao} min por batida, ${INI.regras.tol_dia} min no dia. Dia com batida faltando não soma saldo até ser tratado.</p></section>`;
-  if (admArea) $$("[data-bn],[data-ba]", c).forEach(b => b.onclick = ev => { if (ev.target.closest("[data-foto]")) return;
-    dlgBatida(p, e.dias.find(l => l.data === b.dataset.dia), b.dataset.bn ? +b.dataset.bn : null, b.dataset.ba || null, () => rEspelho(c)); });
-  $$("[data-foto]", c).forEach(a => a.onclick = async ev => { ev.preventDefault(); ev.stopPropagation();   // [v10.8] foto do comprovante (app)
-    try { const f = await api(`/app-foto/${a.dataset.foto}`);
-      abrirDlg(`<h3>Comprovante · ${dataBR(f.data)} ${esc(f.horario)}</h3><p class="cap">Foto enviada pelo app de ponto${f.nsr_relogio ? " · NSR do relógio " + esc(f.nsr_relogio) : ""}.</p>
-        <img src="${esc(f.img)}" alt="Comprovante" style="max-width:100%;max-height:70vh;display:block;margin:0 auto;border-radius:6px;background:#fff">
-        <div class="acts"><button type="button" class="primary" id="fx">Fechar</button></div>`, (el, fechar) => { $("#fx", el).onclick = fechar; });
-    } catch (e) { toast(e.message, true); } });
+    <p class="cap" style="margin-top:10px">Ajustes, edições e exclusões ficam na aba <b>Tratamento</b>. Azul = batida incluída em ajuste · sublinhada = editada · 📷 = foto do comprovante enviada pelo app (clique para ver) · 📱 = digital do celular · riscada = desconsiderada · amarela = teste. Tolerância: ${INI.regras.tol_marcacao} min por batida, ${INI.regras.tol_dia} min no dia. Dia com batida faltando não soma saldo até ser tratado.</p></section>`;
+  ligarFotos(c);
   $("#eP").onchange = ev => { filtroEsp.pessoa = ev.target.value; lsSet("pto_esp_p", ev.target.value); rEspelho(c); };
   $("#eDe").onchange = ev => { filtroEsp.de = ev.target.value; rEspelho(c); };
   $("#eAte").onchange = ev => { filtroEsp.ate = ev.target.value; rEspelho(c); };
   $("#eT").onchange = ev => { filtroEsp.teste = ev.target.checked; rEspelho(c); };
-  $$("[data-aj]", c).forEach(b => b.onclick = () => dlgAjuste(p, e.dias.find(l => l.data === b.dataset.aj), () => rEspelho(c)));
+  $("#ePr").onclick = () => imprimirEspelhos([e]);
+  $("#ePrT").onclick = async () => {
+    const b = $("#ePrT"), txt = b.textContent; b.disabled = true;
+    try {
+      const lista = [];
+      for (let i = 0; i < PESSOAS.length; i++) {
+        b.textContent = `Preparando ${i + 1} de ${PESSOAS.length}…`;
+        lista.push(await api(`/espelho?${new URLSearchParams({ pessoa: PESSOAS[i].pid, de: e.de, ate: e.ate, teste: false })}`));
+      }
+      imprimirEspelhos(lista);
+    } catch (er) { toast(er.message, true); } finally { b.disabled = false; b.textContent = txt; }
+  };
+}
+
+// [v10.10] impressão: uma folha A4 por colaborador (até 31 dias cabem na folha)
+function imprimirEspelhos(lista) {
+  const hm = m => m ? hhmm(m) : "";
+  const sal = n => n ? (n > 0 ? "+" : "") + hhmm(n) : "";
+  const folha = e => {
+    const p = e.pessoa, t = e.totais, j = p.jornada || {};
+    const linhas = e.dias.map(l => {
+      const bt = l.batidas || [];
+      const oc = l.inconsistencias.map(i => (l.tratadas.includes(i) ? "✓" : "") + (INI.nomes_inc[i] || i)).join(", ")
+        + (l.abonado ? (l.inconsistencias.length ? ", " : "") + "abonado" : "") + (l.feriado ? (l.inconsistencias.length || l.abonado ? ", " : "") + l.feriado : "");
+      return `<tr class="${!l.previsto && !bt.length ? "fds" : ""}"><td>${dataBR(l.data).slice(0, 5)}</td><td>${l.dia_semana}</td>
+        <td>${bt[0] || ""}</td><td>${bt[1] || ""}</td><td>${bt[2] || ""}</td><td>${bt[3] || ""}</td><td>${bt.slice(4).join(" ")}</td>
+        <td class="n">${l.previsto ? hm(l.previsto) : "folga"}</td><td class="n">${hm(l.trabalhado)}</td><td class="n">${sal(l.saldo)}</td><td class="oc">${esc(oc)}</td></tr>`; }).join("");
+    return `<div class="pf"><div class="pf-cab"><div><b>${esc(p.nome)}</b><span>${esc(p.cargo)} · ${esc(p.setor)}${p.unidade_id ? " · " + esc(unidadeNome(p.unidade_id)) : ""}</span>
+        <span>Jornada: ${j.entrada ? `${(j.dias || []).map(d => DIAS[d]).join(", ")} · ${esc(j.entrada)}${j.saida_int ? ` – ${esc(j.saida_int)} / ${esc(j.retorno)}` : ""} – ${esc(j.saida)}` : "não definida"}</span></div>
+        <div class="pf-dir"><b>ESPELHO DE PONTO</b><span>${dataBR(e.de)} a ${dataBR(e.ate)}</span><span>CPF ${esc(p.cpf ? p.cpf.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4") : "—")} · Matrícula ${esc(p.matricula || "—")}</span></div></div>
+      <table><thead><tr><th>Dia</th><th></th><th>Entrada</th><th>Saída int.</th><th>Volta</th><th>Saída</th><th>Extras</th><th class="n">Previsto</th><th class="n">Trabalh.</th><th class="n">Saldo</th><th>Ocorrências</th></tr></thead>
+      <tbody>${linhas}</tbody><tfoot><tr><td colspan="7">Total · faltas ${t.faltas} · atrasos ${hm(t.atraso) || "00:00"}</td><td class="n">${hm(t.previsto)}</td><td class="n">${hm(t.trabalhado)}</td><td class="n">${sal(t.saldo) || "00:00"}</td><td></td></tr></tfoot></table>
+      <div class="pf-ass"><div>Assinatura do colaborador</div><div>Assinatura do responsável</div></div>
+      <div class="pf-rod">King Star · emitido em ${new Date().toLocaleString("pt-BR")} · ✓ = ocorrência tratada · batidas já com ajustes do RH</div></div>`;
+  };
+  let box = $("#impressao"); if (!box) { box = document.createElement("div"); box.id = "impressao"; document.body.appendChild(box); }
+  box.innerHTML = lista.map(folha).join("");
+  document.body.classList.add("imprimindo");
+  const fim = () => { document.body.classList.remove("imprimindo"); box.innerHTML = ""; removeEventListener("afterprint", fim); };
+  addEventListener("afterprint", fim);
+  setTimeout(() => window.print(), 60);
 }
 
 // [v10.9] editar / excluir / restaurar uma batida (Admin da aba Tratamento)
@@ -652,13 +746,18 @@ function dlgAjuste(p, dia, depois, inconsistencia) {
   const marcs = dia.marcacoes.filter(m => !m.desconsiderada);
   abrirDlg(`<h3>Ajustar ${esc(p.nome)} · ${dataBR(dia.data)}</h3>
     <p class="cap">A batida original nunca é alterada: o ajuste fica registrado à parte, com o seu nome e o motivo.</p>
-    <p>Batidas do dia: ${dia.batidas.length ? dia.batidas.map(esc).join(" · ") : "nenhuma"}${dia.inconsistencias.length ? "<br>" + dia.inconsistencias.map(i => pillInc(i, dia.tratadas.includes(i))).join(" ") : ""}</p>
+    <div class="box" style="margin:8px 0 14px"><b>Batidas do dia</b> <span class="esp-chips">${chipsDia(dia, pode("tratamento", 4)) || '<span class="muted">nenhuma</span>'}</span>
+      ${pode("tratamento", 4) && (dia.marcacoes.length || dia.ajustes.some(a => a.tipo === "incluir")) ? '<div class="cap" style="margin:6px 0 0">Clique numa batida para <b>editar o horário, excluir ou restaurar</b>.</div>' : ""}
+      ${dia.inconsistencias.length ? "<div style=\"margin-top:8px\">" + dia.inconsistencias.map(i => pillInc(i, dia.tratadas.includes(i))).join(" ") + "</div>" : ""}</div>
     <div class="grade"><label class="f">O que fazer<select id="aT">${Object.entries(tipos).map(([k, v]) => `<option value="${k}"${(inconsistencia ? "justificar" : "incluir") === k ? " selected" : ""}>${esc(v)}</option>`).join("")}</select></label>
       <label class="f" id="aHl">Horário<input type="time" id="aH"></label>
       <label class="f" id="aNl" hidden>Batida<select id="aN">${marcs.map(m => `<option value="${m.nsr}">${esc(m.hora)} · NSR ${m.nsr}</option>`).join("") || '<option value="">(sem batidas)</option>'}</select></label>
       <label class="f" id="aIl" hidden>Ocorrência<select id="aI">${(dia.inconsistencias.length ? dia.inconsistencias : Object.keys(INI.nomes_inc)).map(i => `<option value="${i}"${i === inconsistencia ? " selected" : ""}>${esc(INI.nomes_inc[i])}</option>`).join("")}</select></label></div>
     <label class="f" style="margin-top:12px">Motivo (obrigatório)<textarea id="aM" placeholder="Ex.: esqueceu de bater na volta do almoço — confirmado com o gestor"></textarea></label>
     <div class="acts"><button type="button" id="aC">Cancelar</button><button type="button" class="primary" id="aS">Registrar ajuste</button></div>`, (el, fechar) => {
+    ligarFotos(el);
+    if (pode("tratamento", 4)) $$("[data-bn],[data-ba]", el).forEach(b => b.onclick = ev => { if (ev.target.closest("[data-foto]")) return;
+      dlgBatida(p, dia, b.dataset.bn ? +b.dataset.bn : null, b.dataset.ba || null, depois || (() => {})); });
     const vis = () => { const t = $("#aT", el).value; $("#aHl", el).hidden = t !== "incluir"; $("#aNl", el).hidden = t !== "desconsiderar"; $("#aIl", el).hidden = t !== "justificar"; };
     $("#aT", el).onchange = vis; vis();
     $("#aC", el).onclick = fechar;
@@ -676,9 +775,9 @@ function dlgAjuste(p, dia, depois, inconsistencia) {
 // ═══════════════════════════════════════════════════════════════════════
 // TRATAMENTO
 // ═══════════════════════════════════════════════════════════════════════
-let filtroTr = { de: "", ate: "", unidade: "", tipo: "", sub: "pend" };
+let filtroTr = { de: "", ate: "", unidade: "", tipo: "", sub: "pend", pessoa: "", todosDias: true, marcados: [] };
 async function rTratamento(c) {
-  const subnav = `<nav class="subnav" role="tablist">${[["pend", "Ocorrências pendentes"], ["hist", "Histórico de ajustes"], ["integ", "Integridade das batidas"]].map(([k, n]) => `<button type="button" role="tab" data-sub="${k}" aria-selected="${filtroTr.sub === k}">${n}</button>`).join("")}</nav>`;
+  const subnav = `<nav class="subnav" role="tablist">${[["pend", "Dias e ocorrências"], ["hist", "Histórico de ajustes"], ["integ", "Integridade das batidas"]].map(([k, n]) => `<button type="button" role="tab" data-sub="${k}" aria-selected="${filtroTr.sub === k}">${n}</button>`).join("")}</nav>`;
   const filtros = () => `<div class="filtros"><label class="f">De<input type="date" id="tDe" value="${filtroTr.de}"></label><label class="f">Até<input type="date" id="tAte" value="${filtroTr.ate}"></label>
     ${INI.unidades.length ? `<label class="f">Unidade<select id="tUn">${optUnidades(filtroTr.unidade)}</select></label>` : ""}</div>`;
   const ligarFiltros = () => {
@@ -704,29 +803,94 @@ async function rTratamento(c) {
         <td style="white-space:normal;max-width:380px">${esc(a.motivo)}${a.cancelado ? `<span class="sub">${esc(a.cancelado_motivo || "")} — ${esc(a.cancelado_por || "")} em ${esc((a.cancelado_em || "").replace("T", " ").slice(0, 16))}</span>` : ""}</td><td>${esc(a.por)}</td><td>${esc((a.criado_em || "").replace("T", " ").slice(0, 16))}</td></tr>`).join("") || '<tr><td colspan="6" class="muted">Nenhum ajuste no período.</td></tr>'}</tbody></table></div></section>`;
     ligarFiltros(); return;
   }
-  const r = await api(`/tratamento?de=${filtroTr.de}&ate=${filtroTr.ate}&unidade=${encodeURIComponent(filtroTr.unidade)}`);
+  // [v10.10] no formato do Espelho: um dia por linha, marcar dias + Ajustar em lote, Tratar individual
+  PESSOAS = PESSOAS || await api("/pessoas");
+  const umaPessoa = !!filtroTr.pessoa;
+  const todosDias = umaPessoa && filtroTr.todosDias !== false;
+  const r = await api(`/tratamento/dias?${new URLSearchParams({ de: filtroTr.de, ate: filtroTr.ate, unidade: filtroTr.unidade, pessoa: filtroTr.pessoa, todos_dias: todosDias })}`);
   filtroTr.de = filtroTr.de || r.de; filtroTr.ate = filtroTr.ate || r.ate;
-  CONT.tratamento = r.itens.length; menu();
-  const porTipo = {}; r.itens.forEach(i => porTipo[i.tipo] = (porTipo[i.tipo] || 0) + 1);
-  const itens = r.itens.filter(i => !filtroTr.tipo || i.tipo === filtroTr.tipo);
-  const ajusta = pode("tratamento", 3);
-  c.innerHTML = `<section>${head}${subnav}${filtros()}
-    <div class="kpis">${Object.entries(porTipo).sort((a, b) => b[1] - a[1]).map(([t, n]) => `<button type="button" class="kpi ${(INC_COR[t] || "").replace("p-", "k-").replace("k-azul", "k-azul")}${filtroTr.tipo === t ? " ativo" : ""}" data-t="${t}"><span>${esc(INI.nomes_inc[t] || t)}</span><b>${n}</b></button>`).join("") || '<div class="kpi k-ok"><span>Pendências</span><b>0</b><small>tudo tratado no período</small></div>'}</div>
-    ${itens.length ? `<div class="tbl-wrap"><table><thead><tr><th>Dia</th><th>Pessoa</th><th>Ocorrência</th><th>Batidas</th><th class="num">Previsto</th><th class="num">Trabalhado</th>${ajusta ? "<th></th>" : ""}</tr></thead><tbody>
-      ${itens.map((i, k) => `<tr><td>${dataBR(i.data)} <span class="muted">${i.dia_semana}</span></td><td><b>${esc(i.nome)}</b><span class="sub">${esc(i.setor)}</span></td><td>${pillInc(i.tipo)}</td>
-        <td>${i.batidas.map(esc).join(" · ") || '<span class="muted">nenhuma</span>'}</td><td class="num">${hhmm(i.previsto)}</td><td class="num">${hhmm(i.trabalhado)}</td>
-        ${ajusta ? `<td><button type="button" class="peq primary" data-i="${k}">Tratar</button> <button type="button" class="peq" data-v="${k}">Espelho</button></td>` : ""}</tr>`).join("")}</tbody></table></div>` : ""}</section>`;
+  const pend = r.linhas.filter(l => l.pendentes.length);
+  if (!umaPessoa && !filtroTr.unidade) { CONT.tratamento = pend.length; menu(); }
+  const porTipo = {}; pend.forEach(l => l.pendentes.forEach(t => porTipo[t] = (porTipo[t] || 0) + 1));
+  const linhas = r.linhas.filter(l => !filtroTr.tipo || l.pendentes.includes(filtroTr.tipo));
+  const trata = pode("tratamento", 3), lote = pode("tratamento", 4);
+  const pode1 = l => lote && l.data < r.hoje && l.padrao.length;
+  const marcados = new Set((filtroTr.marcados || []).filter(k => linhas.some(l => `${l.pid}|${l.data}` === k)));
+  c.innerHTML = `<section>${head}${subnav}
+    <div class="filtros"><label class="f" style="grid-column:span 2">Colaborador<select id="tP"><option value="">Todos os colaboradores</option>${PESSOAS.map(x => `<option value="${esc(x.pid)}"${x.pid === filtroTr.pessoa ? " selected" : ""}>${esc(x.nome)} · ${esc(x.setor)}</option>`).join("")}</select></label>
+      <label class="f">De<input type="date" id="tDe" value="${filtroTr.de}"></label><label class="f">Até<input type="date" id="tAte" value="${filtroTr.ate}"></label>
+      ${INI.unidades.length ? `<label class="f">Unidade<select id="tUn">${optUnidades(filtroTr.unidade)}</select></label>` : ""}
+      ${umaPessoa ? `<label class="chk"><input type="checkbox" id="tTd"${todosDias ? " checked" : ""}> mostrar todos os dias</label>` : ""}</div>
+    <div class="kpis">${Object.entries(porTipo).sort((a, b) => b[1] - a[1]).map(([t, n]) => `<button type="button" class="kpi ${(INC_COR[t] || "").replace("p-", "k-")}${filtroTr.tipo === t ? " ativo" : ""}" data-t="${t}"><span>${esc(INI.nomes_inc[t] || t)}</span><b>${n}</b></button>`).join("") || '<div class="kpi k-ok"><span>Pendências</span><b>0</b><small>tudo tratado no período</small></div>'}</div>
+    ${lote ? `<div class="lote so-tela"><label class="chk"><input type="checkbox" id="tAll"> <b>Marcar todos os dias com problema</b></label>
+      <button type="button" class="primary" id="tLote" disabled>⚡ Ajustar selecionados</button>
+      <span class="muted" style="font-size:13px">Deixa cada dia marcado com as batidas da jornada cadastrada. As batidas registradas ficam guardadas.</span></div>` : ""}
+    <div class="tbl-wrap"><table class="esp"><thead><tr>${lote ? "<th></th>" : ""}<th>Dia</th>${umaPessoa ? "" : "<th>Colaborador</th>"}<th>Batidas</th><th class="num">Previsto</th><th class="num">Trabalhado</th><th class="num">Saldo</th><th>Ocorrências</th>${trata ? "<th></th>" : ""}</tr></thead><tbody>
+    ${linhas.map((l, k) => { const key = `${l.pid}|${l.data}`, fds = !l.previsto && !l.batidas.length;
+      return `<tr class="${fds ? "fds" : ""}${l.pendentes.length ? " pend" : ""}">${lote ? `<td style="width:34px">${pode1(l) ? `<input type="checkbox" data-mk="${esc(key)}"${marcados.has(key) ? " checked" : ""} style="width:17px;height:17px;accent-color:var(--steel)">` : ""}</td>` : ""}
+        <td><b>${dataBR(l.data).slice(0, 5)}</b> <span class="muted">${l.dia_semana}</span>${l.feriado ? ` <span class="pill p-azul">${esc(l.feriado)}</span>` : ""}</td>
+        ${umaPessoa ? "" : `<td><b>${esc(l.nome)}</b><span class="sub">${esc(l.setor)}</span></td>`}
+        <td>${chipsDia(l) || (l.abonado ? '<span class="pill p-aco">abonado</span>' : '<span class="muted">—</span>')}</td>
+        <td class="num">${l.previsto ? hhmm(l.previsto) : '<span class="muted">folga</span>'}${l.em_andamento ? '<span class="sub">em andamento</span>' : ""}</td><td class="num">${l.trabalhado ? hhmm(l.trabalhado) : "—"}</td>
+        <td class="num ${l.saldo < 0 ? "neg" : l.saldo > 0 ? "pos" : ""}">${l.saldo ? (l.saldo > 0 ? "+" : "") + hhmm(l.saldo) : "—"}</td>
+        <td>${l.inconsistencias.map(i => pillInc(i, l.tratadas.includes(i))).join(" ")}${l.ajustes.filter(a => ["abonar", "justificar"].includes(a.tipo)).map(a => ` <span class="pill p-aco" title="${esc(a.por)}: ${esc(a.motivo)}">${esc(INI.tipos_ajuste[a.tipo])}</span>`).join("")}</td>
+        ${trata ? `<td class="so-tela">${l.data <= r.hoje ? `<button type="button" class="peq${l.pendentes.length ? " primary" : ""}" data-tr="${k}">Tratar</button>` : ""}</td>` : ""}</tr>`; }).join("") || `<tr><td colspan="9" class="muted" style="padding:18px">${umaPessoa ? "Nenhum dia no período." : "Nenhuma pendência no período. 🎉"}</td></tr>`}
+    </tbody></table></div>
+    <p class="cap" style="margin-top:10px">${lote ? "Marque os dias e clique em <b>Ajustar selecionados</b> para deixar as batidas iguais à jornada; " : ""}<b>Tratar</b> abre o dia: incluir, abonar, justificar${lote ? ", editar ou excluir uma batida" : ""}. Tudo fica no Histórico de ajustes. 📷 = foto do comprovante · 📱 = digital do celular · azul = incluída · sublinhada = editada.</p></section>`;
   ligarFiltros();
+  $("#tP").onchange = e => { filtroTr.pessoa = e.target.value; filtroTr.marcados = []; rTratamento(c); };
+  if ($("#tTd")) $("#tTd").onchange = e => { filtroTr.todosDias = e.target.checked; rTratamento(c); };
   $$("[data-t]", c).forEach(b => b.onclick = () => { filtroTr.tipo = filtroTr.tipo === b.dataset.t ? "" : b.dataset.t; rTratamento(c); });
-  $$("[data-i]", c).forEach(b => b.onclick = async () => {
-    const i = itens[+b.dataset.i];
-    const e = await api(`/espelho?pessoa=${encodeURIComponent(i.pid)}&de=${i.data}&ate=${i.data}`);
-    dlgAjuste(e.pessoa, e.dias[0], () => rTratamento(c), ["falta", "atraso"].includes(i.tipo) ? null : i.tipo);
-    if (i.tipo === "falta") $("#aT").value = "abonar";
-    if (i.tipo === "marcacao_impar") $("#aT").value = "incluir";
+  ligarFotos(c);
+  const atualizar = () => { filtroTr.marcados = [...marcados]; const b = $("#tLote"); if (!b) return;
+    b.disabled = !marcados.size; b.textContent = `⚡ Ajustar selecionados${marcados.size ? ` (${marcados.size})` : ""}`;
+    const elegiveis = linhas.filter(l => pode1(l) && l.pendentes.length); $("#tAll").checked = elegiveis.length > 0 && elegiveis.every(l => marcados.has(`${l.pid}|${l.data}`)); };
+  $$("[data-mk]", c).forEach(i => i.onchange = () => { i.checked ? marcados.add(i.dataset.mk) : marcados.delete(i.dataset.mk); atualizar(); });
+  if ($("#tAll")) $("#tAll").onchange = e => { linhas.filter(l => pode1(l) && l.pendentes.length).forEach(l => { const k = `${l.pid}|${l.data}`; e.target.checked ? marcados.add(k) : marcados.delete(k); });
+    $$("[data-mk]", c).forEach(i => i.checked = marcados.has(i.dataset.mk)); atualizar(); };
+  atualizar();
+  if ($("#tLote")) $("#tLote").onclick = () => {
+    const sel = linhas.filter(l => marcados.has(`${l.pid}|${l.data}`)), nP = new Set(sel.map(l => l.pid)).size;
+    const ex = sel[0].padrao.join(" · ");
+    abrirDlg(`<h3>Ajustar ${sel.length} dia(s) para a jornada</h3><p class="cap">${nP} colaborador(es). Cada dia fica com as batidas da jornada cadastrada da pessoa (ex.: <b>${esc(ex)}</b>).</p>
+      <div class="aviso">As batidas registradas não são apagadas: ficam guardadas (com NSR e selo) e aparecem no Histórico de ajustes, com o seu nome e o motivo. Dá para desfazer dia a dia em <b>Tratar</b>.</div>
+      <label class="f">Motivo (obrigatório)<textarea id="lM" placeholder="Ex.: acerto do fechamento — jornada cumprida, confirmado com o gestor"></textarea></label>
+      <div class="acts"><button type="button" id="lC">Cancelar</button><button type="button" class="primary" id="lS">⚡ Ajustar ${sel.length} dia(s)</button></div>`, (el, fechar) => {
+      $("#lC", el).onclick = fechar;
+      $("#lS", el).onclick = async () => {
+        $("#lS", el).disabled = true;
+        try { const x = await post("/tratamento/padrao", { itens: sel.map(l => ({ pessoa: l.pid, data: l.data })), motivo: $("#lM", el).value });
+          filtroTr.marcados = []; fechar();
+          toast(`${x.ajustados} dia(s) ajustado(s) para a jornada.` + (x.pulados.length ? ` ${x.pulados.length} ficaram de fora (${x.pulados[0].motivo}).` : ""), !!x.pulados.length && !x.ajustados);
+          rTratamento(c);
+        } catch (e) { toast(e.message, true); $("#lS", el).disabled = false; }
+      };
+    });
+  };
+  $$("[data-tr]", c).forEach(b => b.onclick = () => {
+    const l = linhas[+b.dataset.tr], p = { pid: l.pid, nome: l.nome };
+    const inc = l.pendentes[0];
+    dlgAjuste(p, l, () => rTratamento(c), inc && !["falta", "atraso", "marcacao_impar"].includes(inc) ? inc : null);
+    if (inc === "falta") $("#aT").value = "abonar";
     $("#aT").dispatchEvent(new Event("change"));
   });
-  $$("[data-v]", c).forEach(b => b.onclick = () => { const i = itens[+b.dataset.v]; filtroEsp.pessoa = i.pid; filtroEsp.de = r.de; filtroEsp.ate = r.ate; ir("espelho"); });
+}
+
+// [v10.10] batidas do dia em ordem, com a prova (📱 digital do celular · 📷 foto)
+function chipsDia(l, clicaveis) {
+  const bs = l.marcacoes.filter(m => m.metodo !== "teste" || filtroEsp.teste).map(m => ({ h: m.hora, html: `<span class="bt${m.desconsiderada ? " fora" : ""}${m.metodo === "teste" ? " teste" : ""}${clicaveis ? " edit" : ""}" data-bn="${m.nsr}" title="NSR ${m.nsr}${m.metodo === "digital_app" ? " · digital do celular" + (m.gps ? ` a ${m.gps.distancia} m do local` : "") : ""}${m.desconsiderada ? " · excluída" : ""}">${esc(m.hora)}${m.metodo === "digital_app" ? " 📱" : ""}</span>` }))
+    .concat(l.ajustes.filter(a => a.tipo === "incluir").map(a => ({ h: a.horario, html: `<span class="bt ajuste${a.substitui ? " editada" : ""}${clicaveis ? " edit" : ""}" data-ba="${esc(a.id)}" title="${a.substitui ? "Editada" : "Incluída"} por ${esc(a.por)}: ${esc(a.motivo)}">${esc(a.horario)}${a.foto_id ? ` <a href="#" data-foto="${esc(a.foto_id)}" title="Ver a foto do comprovante">📷</a>` : ""}</span>` })));
+  return bs.sort((a, b) => a.h.localeCompare(b.h)).map(x => x.html).join("");
+}
+function ligarFotos(c) {
+  $$("[data-foto]", c).forEach(a => a.onclick = ev => { ev.preventDefault(); ev.stopPropagation(); verFoto(a.dataset.foto); });
+}
+async function verFoto(fid) {
+  try { const f = await api(`/app-foto/${fid}`);
+    abrirDlg(`<h3>Comprovante · ${dataBR(f.data)} ${esc(f.horario)}</h3><p class="cap">Foto enviada pelo app de ponto${f.nsr_relogio ? " · NSR do relógio " + esc(f.nsr_relogio) : ""}.</p>
+      <img src="${esc(f.img)}" alt="Comprovante" style="max-width:100%;max-height:70vh;display:block;margin:0 auto;border-radius:8px;background:#fff">
+      <div class="acts"><button type="button" class="primary" id="fx">Fechar</button></div>`, (el, fechar) => { $("#fx", el).onclick = fechar; });
+  } catch (e) { toast(e.message, true); }
 }
 
 // ═══════════════════════════════════════════════════════════════════════
