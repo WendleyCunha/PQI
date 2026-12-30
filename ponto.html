@@ -6,7 +6,11 @@
 <title>Ponto — Registro por Digital · King Star</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script>(function(){var r=document.documentElement;function t(x){if(x==="light"||x==="dark")r.setAttribute("data-theme",x);}
+try{t(localStorage.getItem("pqi_tema"));}catch(_){}
+addEventListener("message",function(e){if(e.origin===location.origin&&e.data&&e.data.pqi==="tema-painel")t(e.data.tema);});
+addEventListener("storage",function(e){if(e.key==="pqi_tema")t(e.newValue);});})();</script>
 <script src="/pqi-acesso.js" data-modulo="ponto"></script>
 <style>
 /* ═══ Mesmo padrão visual do PQI (Qualidade, Carteira, Organogramas) ═══ */
@@ -32,8 +36,8 @@
   --prog:#7FA9EA; --prog-soft:#1E2E48; --block:#B79AE6; --block-soft:#2E2442; --idle:#8A93A3; --idle-soft:#262D3A;
 }
 *,*::before,*::after{box-sizing:border-box}
-body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.55 "IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
-h1,h2,h3,h4,.cond{font-family:"IBM Plex Sans Condensed","Arial Narrow","IBM Plex Sans",system-ui,sans-serif}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.55 Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+h1,h2,h3,h4,.cond{font-family:"Space Grotesk","Arial Narrow",Inter,system-ui,sans-serif}
 h3{font-size:16px;margin:22px 0 8px;font-weight:600}
 a{color:var(--steel)}
 .cap{color:var(--ink-3);font-size:13px;margin:2px 0 12px;max-width:90ch}
@@ -44,7 +48,7 @@ a{color:var(--steel)}
 .who{color:var(--ink-3);font-size:13px;margin-right:auto;display:flex;align-items:center;gap:8px}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--idle);flex:none}
 .dot.ok{background:var(--ok)} .dot.salvando{background:var(--amber)} .dot.erro{background:var(--bad)}
-button,.btn{font:500 14px/1 "IBM Plex Sans",system-ui,sans-serif;border:1px solid var(--rule);background:var(--sheet);color:var(--ink);padding:9px 14px;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;text-decoration:none}
+button,.btn{font:500 14px/1 Inter,system-ui,sans-serif;border:1px solid var(--rule);background:var(--sheet);color:var(--ink);padding:9px 14px;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;text-decoration:none}
 button:hover,.btn:hover{border-color:var(--ink-3)}
 button.primary{background:var(--steel);border-color:var(--steel);color:var(--sheet)}
 button.warn{color:var(--bad)} button.peq,.btn.peq{padding:6px 10px;font-size:13px}
@@ -70,7 +74,7 @@ footer.doc-foot{margin-top:40px;color:var(--ink-3);font-size:12px;border-top:1px
 .side-rg{flex:none;width:88px;display:flex;flex-direction:column;align-items:center;gap:4px;background:var(--sheet);border:1px solid var(--rule);border-radius:10px;padding:12px 8px;
   position:sticky;top:calc(env(safe-area-inset-top,0px) + 70px);max-height:calc(100vh - 90px);overflow-y:auto}
 .side-btn{flex:none;width:100%;display:flex;flex-direction:column;align-items:center;gap:4px;padding:9px 4px;border-radius:8px;border:1px solid transparent;background:none;
-  color:var(--ink-3);font:500 10.5px/1.2 "IBM Plex Sans",sans-serif;text-align:center;cursor:pointer;position:relative}
+  color:var(--ink-3);font:500 10.5px/1.2 Inter,sans-serif;text-align:center;cursor:pointer;position:relative}
 .side-btn svg{width:20px;height:20px;flex:none}
 .side-btn:hover{background:var(--rule-2);color:var(--ink-2)}
 .side-btn.ativo{background:var(--steel-soft);color:var(--steel);border-color:var(--steel)}
@@ -85,14 +89,14 @@ section > header .direita{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;a
 .doc-head h1{margin:0;font-size:28px;line-height:1.1}
 .doc-head .obj{margin:6px 0 0;color:var(--ink-2)}
 .stamp{border:2px solid var(--steel);border-radius:8px;padding:10px 14px;min-width:240px;align-self:start}
-.stamp .code{font:700 17px/1.1 "IBM Plex Sans Condensed",sans-serif;color:var(--steel)}
+.stamp .code{font:700 17px/1.1 "Space Grotesk",sans-serif;color:var(--steel)}
 .stamp dl{margin:8px 0 0;display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:13px}
 .stamp dt{color:var(--ink-3)} .stamp dd{margin:0;font-weight:600}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:12px 0}
 .kpi{background:var(--sheet);border:1px solid var(--rule);border-radius:10px;padding:12px 16px;text-align:left;font:inherit;color:inherit;display:block;width:100%;border-top:4px solid var(--kc,var(--rule))}
 button.kpi{cursor:pointer} button.kpi:hover{border-color:var(--steel)} button.kpi.ativo{box-shadow:inset 0 0 0 2px var(--kc,var(--steel))}
 .kpi > span{color:var(--ink-3);font-size:13px}
-.kpi b{display:block;font:700 28px/1.1 "IBM Plex Sans Condensed",sans-serif;margin-top:4px}
+.kpi b{display:block;font:700 28px/1.1 "Space Grotesk",sans-serif;margin-top:4px}
 .kpi small{display:block;color:var(--ink-3);font-size:12px;margin-top:4px}
 .k-bad{--kc:var(--bad)} .k-warn{--kc:var(--amber)} .k-ok{--kc:var(--ok)} .k-azul{--kc:var(--prog)} .k-roxo{--kc:var(--block)} .k-cinza{--kc:var(--idle)} .k-aco{--kc:var(--steel)}
 .filtros{background:var(--sheet);border:1px solid var(--rule);border-radius:10px;padding:10px 12px;margin:0 0 12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;align-items:end}
@@ -100,11 +104,13 @@ button.kpi{cursor:pointer} button.kpi:hover{border-color:var(--steel)} button.kp
 .filtros label.f{font-size:12px}
 .tbl-wrap{overflow:auto;border:1px solid var(--rule);border-radius:10px;background:var(--sheet);max-height:72vh}
 table{width:100%;border-collapse:collapse;font-size:13.5px}
-th{position:sticky;top:0;z-index:1;text-align:left;font:600 12.5px/1.3 "IBM Plex Sans Condensed",sans-serif;color:var(--ink-2);background:var(--rule-2);padding:8px 10px;border-bottom:1px solid var(--rule);white-space:nowrap}
+th{position:sticky;top:0;z-index:1;text-align:left;font:600 12.5px/1.3 "Space Grotesk",sans-serif;color:var(--ink-2);background:var(--rule-2);padding:8px 10px;border-bottom:1px solid var(--rule);white-space:nowrap}
 td{padding:7px 10px;border-bottom:1px solid var(--rule-2);vertical-align:middle}
 tr.clic{cursor:pointer} tr.clic:hover td{background:color-mix(in srgb,var(--steel-soft) 45%,var(--sheet))}
 td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 td .sub{display:block;font-size:12px;color:var(--ink-3)}
+.hoje-col{display:flex;flex-direction:column;gap:6px}
+.hoje-col .equipe{grid-template-columns:repeat(auto-fill,minmax(270px,1fr))}
 .grid2{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px;align-items:start}
 .toasts{position:fixed;right:16px;bottom:16px;z-index:90;display:flex;flex-direction:column;gap:8px;max-width:400px}
 .toast{background:var(--ink);color:var(--sheet);border-radius:10px;padding:12px 14px;font-size:14px;box-shadow:0 10px 26px rgba(10,15,25,.3)}
@@ -114,13 +120,13 @@ dialog::backdrop{background:rgba(10,15,25,.45)}
 dialog h3{margin:0 0 4px;font-size:22px}
 dialog .acts{display:flex;gap:10px;justify-content:flex-end;margin-top:16px;position:sticky;bottom:-24px;background:var(--sheet);padding:12px 0 4px;border-top:1px solid var(--rule-2)}
 .subnav{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--rule);margin:0 0 14px}
-.subnav button{background:none;border:0;border-bottom:3px solid transparent;border-radius:0;padding:9px 14px;font:600 17px "IBM Plex Sans Condensed",sans-serif;color:var(--ink-3);margin-bottom:-1px}
+.subnav button{background:none;border:0;border-bottom:3px solid transparent;border-radius:0;padding:9px 14px;font:600 17px "Space Grotesk",sans-serif;color:var(--ink-3);margin-bottom:-1px}
 .subnav button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--amber)}
-.subnav .c{font:500 12px "IBM Plex Sans",sans-serif;background:var(--rule-2);border-radius:999px;padding:1px 8px;margin-left:6px}
+.subnav .c{font:500 12px Inter,sans-serif;background:var(--rule-2);border-radius:999px;padding:1px 8px;margin-left:6px}
 .chk{display:inline-flex;gap:7px;align-items:center;font-size:13.5px;cursor:pointer} .chk input{width:16px;height:16px;accent-color:var(--steel)}
 
 /* ═══ PONTO ═══ */
-.relogio{font:700 30px/1 "IBM Plex Sans Condensed",sans-serif;color:var(--steel);font-variant-numeric:tabular-nums}
+.relogio{font:700 30px/1 "Space Grotesk",sans-serif;color:var(--steel);font-variant-numeric:tabular-nums}
 /* equipe agora */
 .equipe{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
 .pess{background:var(--sheet);border:1px solid var(--rule);border-left:5px solid var(--sc,var(--idle));border-radius:9px;padding:9px 12px;display:flex;flex-direction:column;gap:6px;min-width:0}
@@ -129,19 +135,19 @@ dialog .acts{display:flex;gap:10px;justify-content:flex-end;margin-top:16px;posi
 .pess-top b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pess-top small{display:block;color:var(--ink-3);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .slots{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
-.slot{border:1px solid var(--rule);border-radius:5px;padding:2px 0;text-align:center;font:600 12.5px/1.4 "IBM Plex Sans Condensed",sans-serif;font-variant-numeric:tabular-nums;color:var(--ink)}
+.slot{border:1px solid var(--rule);border-radius:5px;padding:2px 0;text-align:center;font:600 12.5px/1.4 "Space Grotesk",sans-serif;font-variant-numeric:tabular-nums;color:var(--ink)}
 .slot.prev{border-style:dashed;color:var(--ink-3);font-weight:500}
 button.slot{background:var(--sheet);cursor:pointer;width:100%;justify-content:center;flex-direction:column;gap:0;display:block}
 button.slot:hover{border-color:var(--steel);background:var(--steel-soft);color:var(--steel)}
 .prova{display:flex;flex-direction:column;gap:3px;padding:12px 14px;border-radius:12px;background:var(--steel-soft);border-left:5px solid var(--steel)}
 .prova.ok{background:var(--ok-soft);border-left-color:var(--ok)} .prova b{font-size:15px} .prova span{font-size:13.5px;color:var(--ink-2)}
-.slot small{display:block;font:500 9.5px "IBM Plex Sans",sans-serif;color:var(--ink-3);text-transform:uppercase;letter-spacing:.03em}
+.slot small{display:block;font:500 9.5px Inter,sans-serif;color:var(--ink-3);text-transform:uppercase;letter-spacing:.03em}
 .st-trabalhando{--sc:var(--ok)} .st-intervalo{--sc:var(--amber)} .st-saiu{--sc:var(--steel)} .st-ausente{--sc:var(--bad)} .st-aguardando{--sc:var(--prog)} .st-folga{--sc:var(--idle)}
 /* feed */
 .feed{display:flex;flex-direction:column}
 .feed-l{display:grid;grid-template-columns:62px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--rule-2);font-size:13.5px}
 .feed-l:last-child{border-bottom:0}
-.feed-l .h{font:700 15px "IBM Plex Sans Condensed",sans-serif;font-variant-numeric:tabular-nums}
+.feed-l .h{font:700 15px "Space Grotesk",sans-serif;font-variant-numeric:tabular-nums}
 .feed-l .n b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .feed-l .n small{color:var(--ink-3);font-size:12px}
 .feed-l.novo{animation:entra 1.6s ease}
@@ -153,8 +159,8 @@ button.slot:hover{border-color:var(--steel);background:var(--steel-soft);color:v
 /* terminal de batida */
 .terminal{background:var(--sheet);border:1px solid var(--rule);border-radius:16px;padding:22px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:center;min-height:62vh}
 .term-esq{display:flex;flex-direction:column;gap:6px}
-.term-esq .uni{font:600 15px "IBM Plex Sans Condensed",sans-serif;color:var(--ink-3);text-transform:uppercase;letter-spacing:.06em}
-.term-esq .hora{font:700 clamp(64px,9vw,120px)/0.95 "IBM Plex Sans Condensed",sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.term-esq .uni{font:600 15px "Space Grotesk",sans-serif;color:var(--ink-3);text-transform:uppercase;letter-spacing:.06em}
+.term-esq .hora{font:700 clamp(64px,9vw,120px)/0.95 "Space Grotesk",sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 .term-esq .hora small{font-size:.42em;color:var(--ink-3);margin-left:6px}
 .term-esq .data{font-size:18px;color:var(--ink-2)} .term-esq .data::first-letter{text-transform:uppercase}
 .term-status{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
@@ -167,11 +173,11 @@ button.slot:hover{border-color:var(--steel);background:var(--steel-soft);color:v
 .digital.ok{background:var(--ok-soft);color:var(--ok);border-color:var(--ok)}
 .digital.erro{background:var(--bad-soft);color:var(--bad);border-color:var(--bad)}
 .digital.off{background:var(--idle-soft);color:var(--idle);border-color:var(--idle)}
-.leitor .msg-g{font:700 26px/1.2 "IBM Plex Sans Condensed",sans-serif;min-height:1.2em}
+.leitor .msg-g{font:700 26px/1.2 "Space Grotesk",sans-serif;min-height:1.2em}
 .leitor .msg-p{color:var(--ink-3);font-size:14px;min-height:1.4em;max-width:42ch}
 .resultado{border:2px solid var(--ok);background:var(--ok-soft);border-radius:14px;padding:16px 20px;text-align:left;width:min(420px,100%)}
-.resultado b{display:block;font:700 28px/1.1 "IBM Plex Sans Condensed",sans-serif;color:var(--ink)}
-.resultado .tipo{font:700 18px "IBM Plex Sans Condensed",sans-serif;color:var(--ok);text-transform:uppercase;letter-spacing:.04em}
+.resultado b{display:block;font:700 28px/1.1 "Space Grotesk",sans-serif;color:var(--ink)}
+.resultado .tipo{font:700 18px "Space Grotesk",sans-serif;color:var(--ok);text-transform:uppercase;letter-spacing:.04em}
 .resultado dl{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin:8px 0 0;font-size:13px}
 .resultado dt{color:var(--ink-3)} .resultado dd{margin:0;font-weight:600}
 .cfg-term{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--ink-3);margin-top:12px}
@@ -183,7 +189,7 @@ body.quiosque .terminal{min-height:calc(100vh - 32px)}
 
 /* espelho */
 table.esp td{white-space:nowrap}
-table.esp .bt{display:inline-block;min-width:44px;text-align:center;font:600 13px "IBM Plex Sans Condensed",sans-serif;font-variant-numeric:tabular-nums;border-radius:4px;padding:1px 4px;margin-right:2px}
+table.esp .bt{display:inline-block;min-width:44px;text-align:center;font:600 13px "Space Grotesk",sans-serif;font-variant-numeric:tabular-nums;border-radius:4px;padding:1px 4px;margin-right:2px}
 table.esp .bt.ajuste{background:var(--prog-soft);color:var(--prog)}
 table.esp .bt.fora{text-decoration:line-through;color:var(--ink-3)}
 table.esp .bt.teste{background:var(--amber-soft);color:var(--amber)}
@@ -226,24 +232,24 @@ body{min-height:100vh;background:radial-gradient(1200px 500px at 85% -120px,colo
 .marca .logo{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;flex:none;color:#1B1405;
   background:radial-gradient(circle at 30% 25%,#FFE7A6,#F2C45A 45%,#C98A0B);box-shadow:0 6px 18px -6px rgba(242,196,90,.7),inset 0 1px 0 rgba(255,255,255,.6)}
 .marca .logo svg{width:24px;height:24px}
-.marca b{display:block;font:700 22px/1 "IBM Plex Sans Condensed",sans-serif;letter-spacing:.01em}
+.marca b{display:block;font:700 22px/1 "Space Grotesk",sans-serif;letter-spacing:.01em}
 .marca small{display:block;font-size:12px;color:#9FB0CE;margin-top:3px;letter-spacing:.04em}
 .topo-dir{display:flex;align-items:center;gap:14px;justify-self:end}
-.rel-topo{font:700 26px/1 "IBM Plex Sans Condensed",sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.02em}
+.rel-topo{font:700 26px/1 "Space Grotesk",sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.02em}
 .rel-topo small{font-size:14px;color:#9FB0CE;margin-left:2px}
-.rel-topo span{display:block;font:500 11px "IBM Plex Sans",sans-serif;color:#9FB0CE;letter-spacing:.06em;text-transform:uppercase;margin-top:3px;text-align:right}
+.rel-topo span{display:block;font:500 11px Inter,sans-serif;color:#9FB0CE;letter-spacing:.06em;text-transform:uppercase;margin-top:3px;text-align:right}
 .topo .who{color:#C9D4E8;margin:0;font-size:13px}
 .topo .btn{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.18);color:#fff;backdrop-filter:blur(6px)}
 .topo .btn:hover{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.35)}
 .abas{grid-column:1/-1;display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;margin-top:6px}
 .abas::-webkit-scrollbar{display:none}
 .aba{position:relative;display:inline-flex;align-items:center;gap:8px;padding:11px 16px 13px;border:0;border-radius:12px 12px 0 0;background:none;
-  color:#B9C6DE;font:600 15px "IBM Plex Sans Condensed",sans-serif;letter-spacing:.02em;white-space:nowrap;cursor:pointer}
+  color:#B9C6DE;font:600 15px "Space Grotesk",sans-serif;letter-spacing:.02em;white-space:nowrap;cursor:pointer}
 .aba svg{width:18px;height:18px}
 .aba:hover{color:#fff;background:rgba(255,255,255,.06)}
 .aba.ativo{color:var(--ink);background:var(--paper)}
 .aba.ativo svg{color:var(--amber)}
-.aba .n{font:700 11px "IBM Plex Sans",sans-serif;background:var(--bad);color:#fff;border-radius:999px;padding:1px 7px}
+.aba .n{font:700 11px Inter,sans-serif;background:var(--bad);color:#fff;border-radius:999px;padding:1px 7px}
 .wrap{max-width:1480px;margin:0 auto;padding:26px 28px 64px}
 section > header{border-bottom:0;padding-bottom:0;margin-bottom:18px;align-items:center}
 section h2{font-size:28px;letter-spacing:-.01em}
@@ -264,7 +270,7 @@ dialog{border-radius:18px;box-shadow:0 30px 80px -20px rgba(5,10,25,.6)}
 dialog::backdrop{background:rgba(8,14,30,.55);backdrop-filter:blur(3px)}
 footer.doc-foot{border-top:0;text-align:center}
 /* batidas clicáveis no espelho */
-table.esp .bt,.esp-chips .bt{cursor:default;border:1px solid transparent;display:inline-block;min-width:44px;text-align:center;font:600 13px "IBM Plex Sans Condensed",sans-serif;border-radius:4px;padding:1px 4px;margin-right:2px}
+table.esp .bt,.esp-chips .bt{cursor:default;border:1px solid transparent;display:inline-block;min-width:44px;text-align:center;font:600 13px "Space Grotesk",sans-serif;border-radius:4px;padding:1px 4px;margin-right:2px}
 .esp-chips .bt.ajuste{background:var(--prog-soft);color:var(--prog)} .esp-chips .bt.fora{text-decoration:line-through;color:var(--ink-3)}
 .esp-chips .bt.edit{cursor:pointer;border-color:var(--rule)} .esp-chips .bt.edit:hover{border-color:var(--steel);background:var(--steel-soft)} .esp-chips .bt.editada{box-shadow:inset 0 -2px 0 var(--amber)}
 table.esp .bt.edit{cursor:pointer}
@@ -273,7 +279,7 @@ table.esp .bt.editada{box-shadow:inset 0 -2px 0 var(--amber)}
 /* página da pessoa (no lugar da janela) */
 .pagina-top{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:18px}
 .voltar{border-radius:999px}
-.avatar{width:58px;height:58px;border-radius:18px;display:grid;place-items:center;flex:none;color:#fff;font:700 22px "IBM Plex Sans Condensed",sans-serif;
+.avatar{width:58px;height:58px;border-radius:18px;display:grid;place-items:center;flex:none;color:#fff;font:700 22px "Space Grotesk",sans-serif;
   background:linear-gradient(135deg,var(--noite2),var(--steel));box-shadow:0 8px 20px -10px var(--steel)}
 .pagina-top h2{margin:0;font-size:30px;line-height:1.05}
 .pagina-top .cap{margin:4px 0 0}
@@ -286,12 +292,86 @@ table.esp .bt.editada{box-shadow:inset 0 -2px 0 var(--amber)}
 .login-st{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:12px;background:var(--paper);border:1px dashed var(--rule);margin-bottom:12px}
 .login-st .ic{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;flex:none;font-size:18px;background:var(--steel-soft)}
 .login-st.ok .ic{background:var(--ok-soft)} .login-st.bad .ic{background:var(--bad-soft)}
+.bt.arrasta{cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none;transition:transform .15s,box-shadow .15s}
+.bt.segurando{transform:scale(1.12);box-shadow:0 0 0 2px var(--bad)}
+.bt.saindo{opacity:.25}
+.bt.fantasma{position:fixed;z-index:200;pointer-events:none;transform:rotate(-4deg) scale(1.15);box-shadow:0 14px 30px -8px rgba(0,0,0,.5);background:var(--sheet);color:var(--ink);border:1px solid var(--bad)!important;display:inline-block;text-align:center;font:600 13px "Space Grotesk",sans-serif;border-radius:6px;padding:2px 6px}
+#lixeira{position:fixed;left:50%;bottom:-120px;transform:translateX(-50%);z-index:150;display:flex;align-items:center;gap:12px;padding:16px 28px;border-radius:999px;
+  background:var(--sheet);color:var(--bad);border:2px dashed var(--bad);box-shadow:0 20px 50px -14px rgba(0,0,0,.55);transition:bottom .22s cubic-bezier(.2,.9,.3,1.2),transform .15s,background .15s}
+#lixeira .lx-ic{font-size:28px} #lixeira.on{bottom:26px}
+#lixeira.sobre{background:var(--bad);color:#fff;transform:translateX(-50%) scale(1.12);border-style:solid}
 .lote{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:0 0 12px;padding:10px 14px;border-radius:var(--raio);background:var(--sheet);box-shadow:var(--sombra);border:1px solid color-mix(in srgb,var(--steel) 30%,var(--rule))}
 .senha-l{display:flex;gap:8px} .senha-l input{font-family:ui-monospace,Menlo,monospace}
 @media (max-width:1100px){ .pagina-grade{grid-template-columns:1fr} }
 @media (max-width:860px){ .topo-in{padding:12px 14px 0;grid-template-columns:1fr auto} .topo .who{display:none} .marca small{display:none} .wrap{padding:18px 14px 50px} }
 @media print{ .topo{display:none!important} }
 
+
+/* ═══════════ [v10.11] CORES DO APP (dourado, violeta, ciano) — claro e escuro seguem o botão do Painel ═══════════ */
+:root{
+  --paper:#F5F3EE; --sheet:#FFFFFF; --ink:#15161C; --ink-2:#4A4D57; --ink-3:#7C808C;
+  --rule:#E4E0D6; --rule-2:#EFECE4; --steel:#A9790F; --steel-soft:#FBF2D7;
+  --amber:#C99212; --amber-soft:#FCF1D3; --ok:#0E9F6E; --ok-soft:#DDF6EC; --bad:#E11D48; --bad-soft:#FDE4EA;
+  --prog:#0891B2; --prog-soft:#DDF4FA; --block:#7C3AED; --block-soft:#EEE6FD; --idle:#8A8E99; --idle-soft:#EFEEEA;
+  --ouro:#F0CB4E; --ouro2:#E8B33D; --ouro3:#A77A1C; --violeta:#8B5CF6; --ciano:#22D3EE;
+  --sombra:0 1px 2px rgba(30,24,8,.05),0 10px 26px -14px rgba(60,45,10,.25);
+  --topo-bg:linear-gradient(120deg,#FFFDF6 0%,#FFF6DE 60%,#F7ECFF 100%); --topo-txt:#15161C; --topo-txt2:#6E6A60; --topo-btn:rgba(20,20,30,.05); --topo-borda:rgba(20,20,30,.12);
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --paper:#07080C; --sheet:#14151B; --ink:#F4F4F6; --ink-2:#B6BAC4; --ink-3:#7D8290;
+  --rule:#26282F; --rule-2:#1C1D24; --steel:#F0CB4E; --steel-soft:rgba(240,203,78,.12);
+  --amber:#E8B33D; --amber-soft:rgba(232,179,61,.13); --ok:#34D399; --ok-soft:rgba(52,211,153,.13); --bad:#FB7185; --bad-soft:rgba(251,113,133,.13);
+  --prog:#22D3EE; --prog-soft:rgba(34,211,238,.12); --block:#A78BFA; --block-soft:rgba(139,92,246,.16); --idle:#7D8290; --idle-soft:rgba(255,255,255,.06);
+  --sombra:0 18px 40px -22px rgba(0,0,0,.85),inset 0 1px 0 rgba(255,255,255,.05);
+  --topo-bg:linear-gradient(120deg,#0B0C12 0%,#141019 60%,#0E1420 100%); --topo-txt:#F4F4F6; --topo-txt2:#9A9EAA; --topo-btn:rgba(255,255,255,.06); --topo-borda:rgba(255,255,255,.14);
+}}
+:root[data-theme="dark"]{
+  --paper:#07080C; --sheet:#14151B; --ink:#F4F4F6; --ink-2:#B6BAC4; --ink-3:#7D8290;
+  --rule:#26282F; --rule-2:#1C1D24; --steel:#F0CB4E; --steel-soft:rgba(240,203,78,.12);
+  --amber:#E8B33D; --amber-soft:rgba(232,179,61,.13); --ok:#34D399; --ok-soft:rgba(52,211,153,.13); --bad:#FB7185; --bad-soft:rgba(251,113,133,.13);
+  --prog:#22D3EE; --prog-soft:rgba(34,211,238,.12); --block:#A78BFA; --block-soft:rgba(139,92,246,.16); --idle:#7D8290; --idle-soft:rgba(255,255,255,.06);
+  --sombra:0 18px 40px -22px rgba(0,0,0,.85),inset 0 1px 0 rgba(255,255,255,.05);
+  --topo-bg:linear-gradient(120deg,#0B0C12 0%,#141019 60%,#0E1420 100%); --topo-txt:#F4F4F6; --topo-txt2:#9A9EAA; --topo-btn:rgba(255,255,255,.06); --topo-borda:rgba(255,255,255,.14);
+}
+body{background:
+  radial-gradient(900px 520px at -10% -10%,color-mix(in srgb,var(--ouro) 16%,transparent),transparent 70%),
+  radial-gradient(800px 600px at 110% 30%,color-mix(in srgb,var(--violeta) 12%,transparent),transparent 70%),
+  radial-gradient(700px 500px at 30% 110%,color-mix(in srgb,var(--ciano) 9%,transparent),transparent 70%),var(--paper);background-attachment:fixed}
+.topo{background:var(--topo-bg);color:var(--topo-txt);box-shadow:0 12px 30px -22px rgba(0,0,0,.6);border-bottom:1px solid var(--topo-borda)}
+.topo::before{opacity:.35;background-image:radial-gradient(circle at 12% 0%,rgba(240,203,78,.35),transparent 40%),radial-gradient(circle at 90% 120%,rgba(139,92,246,.3),transparent 45%),radial-gradient(circle at 60% -40%,rgba(34,211,238,.18),transparent 40%);background-size:auto;-webkit-mask-image:none;mask-image:none}
+.topo::after{background:linear-gradient(90deg,var(--ouro3),var(--ouro) 35%,var(--violeta) 70%,var(--ciano))}
+.marca .logo{background:radial-gradient(circle at 35% 30%,#fff3c4,var(--ouro) 38%,var(--ouro2) 62%,var(--ouro3));color:#1a1206;box-shadow:0 0 0 5px rgba(240,203,78,.12),0 10px 24px -8px rgba(240,203,78,.6)}
+.marca small,.rel-topo small,.rel-topo span{color:var(--topo-txt2)} .topo .who{color:var(--topo-txt2)}
+.topo .btn{background:var(--topo-btn);border-color:var(--topo-borda);color:var(--topo-txt)}
+.topo .btn:hover{background:color-mix(in srgb,var(--ouro) 18%,transparent);border-color:var(--ouro)}
+.aba{color:var(--topo-txt2)} .aba:hover{color:var(--topo-txt);background:var(--topo-btn)}
+.aba.ativo{color:#1a1206;background:linear-gradient(180deg,var(--ouro),var(--ouro2));box-shadow:0 -6px 18px -8px rgba(240,203,78,.6)}
+.aba.ativo svg{color:#1a1206}
+.marca b,.rel-topo{color:var(--topo-txt)}
+section > header::before{background:linear-gradient(var(--ouro),var(--violeta))}
+button.primary,.btn.primary{background:linear-gradient(180deg,var(--ouro),var(--ouro2));border-color:transparent;color:#1a1206;font-weight:600;box-shadow:0 10px 24px -12px rgba(240,203,78,.75)}
+button.primary:hover{filter:brightness(1.05);border-color:transparent}
+.subnav button[aria-selected="true"]{background:linear-gradient(180deg,var(--ouro),var(--ouro2));color:#1a1206}
+.box,.kpi,.filtros,.tbl-wrap,.doc-head,.pess,.terminal,.lote,.subnav{background:var(--sheet);border-color:var(--rule)}
+:root[data-theme="dark"] .box,:root[data-theme="dark"] .kpi,:root[data-theme="dark"] .filtros,:root[data-theme="dark"] .tbl-wrap,:root[data-theme="dark"] .doc-head,:root[data-theme="dark"] .pess,:root[data-theme="dark"] .lote,:root[data-theme="dark"] .subnav,:root[data-theme="dark"] dialog{
+  background:linear-gradient(160deg,rgba(30,31,38,.94),rgba(18,19,25,.94));border-color:rgba(255,255,255,.09)}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .box,:root:not([data-theme="light"]) .kpi,:root:not([data-theme="light"]) .filtros,:root:not([data-theme="light"]) .tbl-wrap,:root:not([data-theme="light"]) .doc-head,:root:not([data-theme="light"]) .pess,:root:not([data-theme="light"]) .lote,:root:not([data-theme="light"]) .subnav,:root:not([data-theme="light"]) dialog{
+  background:linear-gradient(160deg,rgba(30,31,38,.94),rgba(18,19,25,.94));border-color:rgba(255,255,255,.09)}}
+.doc-head{background:linear-gradient(135deg,var(--sheet),color-mix(in srgb,var(--ouro) 9%,var(--sheet)))}
+.stamp{border-color:var(--ouro2)} .stamp .code{color:var(--steel)}
+.relogio{color:var(--steel)}
+th{background:color-mix(in srgb,var(--ouro) 8%,var(--sheet));color:var(--ink-3)}
+input,select,textarea{background:color-mix(in srgb,var(--ink) 4%,var(--sheet));border-color:var(--rule);color:var(--ink)}
+input:focus,select:focus,textarea:focus{border-color:var(--ouro);outline:none}
+.avatar{background:radial-gradient(circle at 35% 30%,#fff3c4,var(--ouro) 40%,var(--ouro3));color:#1a1206}
+.kpi::after{opacity:.12}
+.k-aco{--kc:var(--ouro2)}
+tr.clic:hover td{background:color-mix(in srgb,var(--ouro) 9%,var(--sheet))}
+.aviso{background:color-mix(in srgb,var(--ciano) 10%,var(--sheet));border-left:4px solid var(--ciano)}
+.toast{background:var(--sheet);color:var(--ink);border:1px solid var(--rule)}
+table.esp .bt.ajuste,.esp-chips .bt.ajuste{background:var(--prog-soft);color:var(--prog)}
+.pagina .acts{background:color-mix(in srgb,var(--sheet) 88%,transparent)}
+.slot{background:transparent}
 /* [v10.10] impressão do espelho: uma folha A4 por pessoa */
 #impressao{display:none}
 @media print{
@@ -299,21 +379,35 @@ table.esp .bt.editada{box-shadow:inset 0 -2px 0 var(--amber)}
   body.imprimindo{background:#fff!important}
   body.imprimindo > *:not(#impressao){display:none!important}
   body.imprimindo #impressao{display:block}
-  .pf{page-break-after:always;break-after:page;font:9.4pt/1.3 "IBM Plex Sans",Arial,sans-serif;color:#000;height:278mm;display:flex;flex-direction:column}
+  .pf{page-break-after:always;break-after:page;font:9pt/1.3 Inter,Arial,sans-serif;color:#111;height:279mm;display:flex;flex-direction:column}
+  .pf *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .pf:last-child{page-break-after:auto;break-after:auto}
-  .pf-cab{display:flex;justify-content:space-between;gap:12px;border-bottom:2px solid #000;padding-bottom:5px;margin-bottom:5px}
-  .pf-cab b{display:block;font:700 13pt "IBM Plex Sans Condensed",Arial,sans-serif}
-  .pf-cab span{display:block;font-size:8pt;color:#333}
-  .pf-dir{text-align:right}.pf-dir b{font-size:11pt}
-  .pf table{width:100%;border-collapse:collapse;font-size:9.2pt}
-  .pf th{position:static;background:#e9ecf1!important;color:#000;font:600 7.6pt Arial,sans-serif;text-transform:uppercase;padding:2.2px 4px;border:1px solid #999;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  .pf td{padding:3.2px 5px;border:1px solid #bbb;white-space:nowrap;font-variant-numeric:tabular-nums}
-  .pf td.oc{white-space:normal;font-size:7.4pt;line-height:1.1}
+  .pf-topo{display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:6px;background:#15161c!important;color:#fff;border-bottom:3px solid #E8B33D}
+  .pf-topo b{display:block;font:700 11.5pt "Space Grotesk",Arial,sans-serif;letter-spacing:.06em;color:#F0CB4E}
+  .pf-topo span{display:block;font-size:8pt;color:#c9ccd4}
+  .pf-per{text-align:right} .pf-per b{color:#fff!important;font-size:11pt}
+  .pf-cab{display:flex;justify-content:space-between;gap:14px;align-items:flex-start;margin:7px 0 6px}
+  .pf-cab > div b{display:block;font:700 15pt/1.1 "Space Grotesk",Arial,sans-serif}
+  .pf-cab > div span{display:block;font-size:8.6pt;color:#444;margin-top:2px}
+  .pf-cab dl{margin:0;display:grid;grid-template-columns:auto auto;gap:1px 8px;font-size:8.4pt;max-width:58%}
+  .pf-cab dt{color:#666;text-align:right} .pf-cab dd{margin:0;font-weight:600}
+  .pf-kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;margin:0 0 6px}
+  .pk{border:1px solid #ccc;border-left:3px solid #E8B33D;border-radius:5px;padding:3px 7px}
+  .pk span{display:block;font-size:7pt;color:#666;text-transform:uppercase;letter-spacing:.04em}
+  .pk b{font:700 11.5pt "Space Grotesk",Arial,sans-serif}
+  .pk.neg b,.pf .neg{color:#C0263D} .pk.pos b,.pf .pos{color:#0B7A55}
+  .pf table{width:100%;border-collapse:collapse;font-size:8.8pt}
+  .pf th{position:static;background:#f3eedf!important;color:#222;font:600 7.4pt Arial,sans-serif;text-transform:uppercase;letter-spacing:.03em;padding:3px 4px;border:1px solid #b9b3a3}
+  .pf td{padding:2.6px 4px;border:1px solid #cfcac0;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .pf td sup{font-size:6pt;font-weight:700;color:#7a5a0c;margin-left:1px}
+  .pf td.oc{white-space:normal;font-size:7.4pt;line-height:1.1;max-width:52mm} .pf td.ex{font-size:7.8pt}
   .pf .n{text-align:right}
-  .pf tr.fds td{background:#f2f2f2!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  .pf tfoot td{font-weight:700;border-top:2px solid #000}
-  .pf-ass{display:flex;gap:30px;margin-top:auto;padding-top:26px}
-  .pf-ass div{flex:1;border-top:1px solid #000;text-align:center;font-size:8pt;padding-top:3px}
+  .pf tr.fds td{background:#f4f4f4!important;color:#777}
+  .pf tr.pd td:first-child{box-shadow:inset 3px 0 0 #C0263D}
+  .pf tfoot td{font-weight:700;border-top:2px solid #111;background:#faf7ee!important}
+  .pf-leg{font-size:7.2pt;color:#555;margin-top:5px;line-height:1.35} .pf-leg sup{font-weight:700;color:#7a5a0c}
+  .pf-ass{display:flex;gap:30px;margin-top:auto;padding-top:22px}
+  .pf-ass div{flex:1;border-top:1px solid #111;text-align:center;font-size:8.4pt;padding-top:3px} .pf-ass small{color:#666}
   .pf-rod{font-size:7pt;color:#555;margin-top:6px;text-align:center}
 }
 </style>
@@ -469,13 +563,10 @@ async function rHoje(c) {
       ${kpi("saiu", k.sairam, "Já saíram", "k-aco")}${kpi("ausente", k.ausentes, "Ausentes", "k-bad", "previstos e sem batida")}
       ${kpi("atrasados", k.atrasados, "Chegaram atrasados", "k-warn")}${kpi("folga", k.folga, "De folga hoje", "k-cinza")}</div>
     ${k.sem_cadastro ? `<p class="cap">${k.sem_cadastro} pessoa(s) do Organograma ainda sem cadastro no ponto.${pode("cadastros", 1) ? ' <a href="#" id="hIrCad">Ver em Cadastros</a>' : ""}</p>` : ""}
-    <div class="grid2">
+    <div class="hoje-col">
       <div><header class="so-normal" style="display:flex;justify-content:space-between;align-items:baseline;margin:6px 0 8px"><h3 style="margin:0">Equipe agora ${filtroHoje.status ? `<span class="pill p-aco">${esc(filtroHoje.status === "atrasados" ? "Atrasados" : ST[filtroHoje.status][0])} <button class="peq" id="hLimpa" style="padding:0 4px;border:0;background:none">✕</button></span>` : ""}</h3><span class="muted" style="font-size:13px">${pessoas.length} pessoa(s)</span></header>
         ${pessoas.length ? `<div class="equipe">${pessoas.map(cardPessoa).join("")}</div>` : `<div class="box muted">Ninguém nesta situação.</div>`}</div>
-      <div><h3 style="margin:6px 0 8px">Batidas em tempo real</h3>
-        <div class="box" style="padding:0;margin:0">${h.feed.length ? `<div class="feed">${h.feed.map(f => `<div class="feed-l${f.nsr > ultimoNsr && ultimoNsr ? " novo" : ""}">
-          <span class="h">${esc(f.hora.slice(0, 5))}</span><span class="n"><b>${esc(f.nome)}</b><small>${esc(f.tipo)} · ${esc(f.terminal || "")}${f.unidade ? " · " + esc(f.unidade) : ""}</small></span>
-          <span>${f.metodo === "teste" ? '<span class="pill p-roxo">teste</span>' : ""} <a class="nsr" href="#" data-nsr="${f.nsr}">NSR ${f.nsr}</a></span></div>`).join("")}</div>` : '<p class="muted" style="padding:14px 16px;margin:0">Nenhuma batida hoje ainda.</p>'}</div>
+      <div>
         ${h.terminais.length ? `<h3>Terminais</h3><div class="terms">${h.terminais.map(t => `<span class="term${t.online ? " on" : ""}" title="${t.ultimo_sinal ? "Último sinal " + esc(t.ultimo_sinal.slice(11, 16)) : "Sem sinal hoje"}"><i></i>${esc(t.nome)} <span class="muted">${t.batidas_hoje}</span>${t.ativo ? "" : ' <span class="pill p-bad">bloqueado</span>'}</span>`).join("")}</div>` : ""}
       </div></div></section>`;
   ultimoNsr = novoMax;
@@ -686,20 +777,30 @@ function imprimirEspelhos(lista) {
   const sal = n => n ? (n > 0 ? "+" : "") + hhmm(n) : "";
   const folha = e => {
     const p = e.pessoa, t = e.totais, j = p.jornada || {};
+    const cpf = p.cpf ? p.cpf.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4") : "—";
+    const valem = l => l.marcacoes.filter(m => !m.desconsiderada && m.metodo !== "teste").map(m => ({ h: m.hora, o: m.metodo === "digital_app" ? "C" : m.metodo === "digital" ? "" : "" }))
+      .concat(l.ajustes.filter(a => a.tipo === "incluir").map(a => ({ h: a.horario, o: a.foto_id ? "F" : "A" }))).sort((a, b) => a.h.localeCompare(b.h));
+    const cel = b => b ? `${b.h}${b.o ? `<sup>${b.o}</sup>` : ""}` : "";
     const linhas = e.dias.map(l => {
-      const bt = l.batidas || [];
-      const oc = l.inconsistencias.map(i => (l.tratadas.includes(i) ? "✓" : "") + (INI.nomes_inc[i] || i)).join(", ")
-        + (l.abonado ? (l.inconsistencias.length ? ", " : "") + "abonado" : "") + (l.feriado ? (l.inconsistencias.length || l.abonado ? ", " : "") + l.feriado : "");
-      return `<tr class="${!l.previsto && !bt.length ? "fds" : ""}"><td>${dataBR(l.data).slice(0, 5)}</td><td>${l.dia_semana}</td>
-        <td>${bt[0] || ""}</td><td>${bt[1] || ""}</td><td>${bt[2] || ""}</td><td>${bt[3] || ""}</td><td>${bt.slice(4).join(" ")}</td>
-        <td class="n">${l.previsto ? hm(l.previsto) : "folga"}</td><td class="n">${hm(l.trabalhado)}</td><td class="n">${sal(l.saldo)}</td><td class="oc">${esc(oc)}</td></tr>`; }).join("");
-    return `<div class="pf"><div class="pf-cab"><div><b>${esc(p.nome)}</b><span>${esc(p.cargo)} · ${esc(p.setor)}${p.unidade_id ? " · " + esc(unidadeNome(p.unidade_id)) : ""}</span>
-        <span>Jornada: ${j.entrada ? `${(j.dias || []).map(d => DIAS[d]).join(", ")} · ${esc(j.entrada)}${j.saida_int ? ` – ${esc(j.saida_int)} / ${esc(j.retorno)}` : ""} – ${esc(j.saida)}` : "não definida"}</span></div>
-        <div class="pf-dir"><b>ESPELHO DE PONTO</b><span>${dataBR(e.de)} a ${dataBR(e.ate)}</span><span>CPF ${esc(p.cpf ? p.cpf.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4") : "—")} · Matrícula ${esc(p.matricula || "—")}</span></div></div>
-      <table><thead><tr><th>Dia</th><th></th><th>Entrada</th><th>Saída int.</th><th>Volta</th><th>Saída</th><th>Extras</th><th class="n">Previsto</th><th class="n">Trabalh.</th><th class="n">Saldo</th><th>Ocorrências</th></tr></thead>
-      <tbody>${linhas}</tbody><tfoot><tr><td colspan="7">Total · faltas ${t.faltas} · atrasos ${hm(t.atraso) || "00:00"}</td><td class="n">${hm(t.previsto)}</td><td class="n">${hm(t.trabalhado)}</td><td class="n">${sal(t.saldo) || "00:00"}</td><td></td></tr></tfoot></table>
-      <div class="pf-ass"><div>Assinatura do colaborador</div><div>Assinatura do responsável</div></div>
-      <div class="pf-rod">King Star · emitido em ${new Date().toLocaleString("pt-BR")} · ✓ = ocorrência tratada · batidas já com ajustes do RH</div></div>`;
+      const bt = valem(l);
+      const oc = l.inconsistencias.map(i => (l.tratadas.includes(i) ? "✓ " : "") + (INI.nomes_inc[i] || i))
+        .concat(l.abonado ? ["abonado"] : [], l.feriado ? [l.feriado] : [], l.ajustes.filter(a => a.tipo === "justificar").map(a => "justificado")).join(" · ");
+      return `<tr class="${!l.previsto && !bt.length ? "fds" : ""}${l.pendentes.length ? " pd" : ""}"><td><b>${dataBR(l.data).slice(0, 5)}</b></td><td>${l.dia_semana}</td>
+        <td>${cel(bt[0])}</td><td>${cel(bt[1])}</td><td>${cel(bt[2])}</td><td>${cel(bt[3])}</td><td class="ex">${bt.slice(4).map(cel).join(" ")}</td>
+        <td class="n">${l.previsto ? hm(l.previsto) : '<i>folga</i>'}</td><td class="n">${hm(l.trabalhado)}</td><td class="n ${l.saldo < 0 ? "neg" : l.saldo > 0 ? "pos" : ""}">${sal(l.saldo)}</td><td class="oc">${esc(oc)}</td></tr>`; }).join("");
+    const k = (rot, v, cls) => `<div class="pk ${cls || ""}"><span>${rot}</span><b>${v}</b></div>`;
+    return `<div class="pf">
+      <div class="pf-topo"><div><b>KING STAR COLCHÕES</b><span>Espelho de ponto · registro de jornada</span></div><div class="pf-per"><span>Período</span><b>${dataBR(e.de)} a ${dataBR(e.ate)}</b></div></div>
+      <div class="pf-cab"><div><b>${esc(p.nome)}</b><span>${esc(p.cargo)} · ${esc(p.setor)}${p.unidade_id ? " · " + esc(unidadeNome(p.unidade_id)) : ""}</span></div>
+        <dl><dt>CPF</dt><dd>${esc(cpf)}</dd><dt>Matrícula</dt><dd>${esc(p.matricula || "—")}</dd>
+        <dt>Jornada</dt><dd>${j.entrada ? `${(j.dias || []).map(d => DIAS[d]).join(", ")} · ${esc(j.entrada)}${j.saida_int ? ` – ${esc(j.saida_int)} / ${esc(j.retorno)}` : ""} – ${esc(j.saida)}` : "não definida"}</dd></dl></div>
+      <div class="pf-kpis">${k("Previsto", hm(t.previsto) || "00:00")}${k("Trabalhado", hm(t.trabalhado) || "00:00")}${k("Saldo do período", sal(t.saldo) || "00:00", t.saldo < 0 ? "neg" : "pos")}
+        ${k("Faltas", t.faltas)}${k("Atrasos", hm(t.atraso) || "00:00")}${k("Pendências", t.pendentes, t.pendentes ? "neg" : "")}</div>
+      <table><thead><tr><th>Dia</th><th></th><th>Entrada</th><th>Saída int.</th><th>Volta</th><th>Saída</th><th>Extras</th><th class="n">Previsto</th><th class="n">Trabalhado</th><th class="n">Saldo</th><th>Ocorrências</th></tr></thead>
+      <tbody>${linhas}</tbody><tfoot><tr><td colspan="7">Total do período</td><td class="n">${hm(t.previsto) || "00:00"}</td><td class="n">${hm(t.trabalhado) || "00:00"}</td><td class="n">${sal(t.saldo) || "00:00"}</td><td></td></tr></tfoot></table>
+      <div class="pf-leg"><b>Origem da batida:</b> sem marca = leitor de digital · <sup>C</sup> digital do celular (app, com GPS) · <sup>F</sup> foto do comprovante (app) · <sup>A</sup> incluída/ajustada pelo RH · ✓ ocorrência tratada · tolerância ${INI.regras.tol_marcacao} min por batida e ${INI.regras.tol_dia} min no dia</div>
+      <div class="pf-ass"><div>${esc(p.nome)}<br><small>Assinatura do colaborador</small></div><div>&nbsp;<br><small>Assinatura do responsável</small></div></div>
+      <div class="pf-rod">Emitido em ${new Date().toLocaleString("pt-BR")} pelo PQI · Ponto · as batidas registradas nunca são alteradas; ajustes ficam no histórico com autor e motivo</div></div>`;
   };
   let box = $("#impressao"); if (!box) { box = document.createElement("div"); box.id = "impressao"; document.body.appendChild(box); }
   box.innerHTML = lista.map(folha).join("");
@@ -827,7 +928,7 @@ async function rTratamento(c) {
       <span class="muted" style="font-size:13px">Deixa cada dia marcado com as batidas da jornada cadastrada. As batidas registradas ficam guardadas.</span></div>` : ""}
     <div class="tbl-wrap"><table class="esp"><thead><tr>${lote ? "<th></th>" : ""}<th>Dia</th>${umaPessoa ? "" : "<th>Colaborador</th>"}<th>Batidas</th><th class="num">Previsto</th><th class="num">Trabalhado</th><th class="num">Saldo</th><th>Ocorrências</th>${trata ? "<th></th>" : ""}</tr></thead><tbody>
     ${linhas.map((l, k) => { const key = `${l.pid}|${l.data}`, fds = !l.previsto && !l.batidas.length;
-      return `<tr class="${fds ? "fds" : ""}${l.pendentes.length ? " pend" : ""}">${lote ? `<td style="width:34px">${pode1(l) ? `<input type="checkbox" data-mk="${esc(key)}"${marcados.has(key) ? " checked" : ""} style="width:17px;height:17px;accent-color:var(--steel)">` : ""}</td>` : ""}
+      return `<tr data-row="${k}" class="${fds ? "fds" : ""}${l.pendentes.length ? " pend" : ""}">${lote ? `<td style="width:34px">${pode1(l) ? `<input type="checkbox" data-mk="${esc(key)}"${marcados.has(key) ? " checked" : ""} style="width:17px;height:17px;accent-color:var(--steel)">` : ""}</td>` : ""}
         <td><b>${dataBR(l.data).slice(0, 5)}</b> <span class="muted">${l.dia_semana}</span>${l.feriado ? ` <span class="pill p-azul">${esc(l.feriado)}</span>` : ""}</td>
         ${umaPessoa ? "" : `<td><b>${esc(l.nome)}</b><span class="sub">${esc(l.setor)}</span></td>`}
         <td>${chipsDia(l) || (l.abonado ? '<span class="pill p-aco">abonado</span>' : '<span class="muted">—</span>')}</td>
@@ -836,12 +937,13 @@ async function rTratamento(c) {
         <td>${l.inconsistencias.map(i => pillInc(i, l.tratadas.includes(i))).join(" ")}${l.ajustes.filter(a => ["abonar", "justificar"].includes(a.tipo)).map(a => ` <span class="pill p-aco" title="${esc(a.por)}: ${esc(a.motivo)}">${esc(INI.tipos_ajuste[a.tipo])}</span>`).join("")}</td>
         ${trata ? `<td class="so-tela">${l.data <= r.hoje ? `<button type="button" class="peq${l.pendentes.length ? " primary" : ""}" data-tr="${k}">Tratar</button>` : ""}</td>` : ""}</tr>`; }).join("") || `<tr><td colspan="9" class="muted" style="padding:18px">${umaPessoa ? "Nenhum dia no período." : "Nenhuma pendência no período. 🎉"}</td></tr>`}
     </tbody></table></div>
-    <p class="cap" style="margin-top:10px">${lote ? "Marque os dias e clique em <b>Ajustar selecionados</b> para deixar as batidas iguais à jornada; " : ""}<b>Tratar</b> abre o dia: incluir, abonar, justificar${lote ? ", editar ou excluir uma batida" : ""}. Tudo fica no Histórico de ajustes. 📷 = foto do comprovante · 📱 = digital do celular · azul = incluída · sublinhada = editada.</p></section>`;
+    <p class="cap" style="margin-top:10px">${lote ? "Marque os dias e clique em <b>Ajustar selecionados</b> para deixar as batidas iguais à jornada; " : ""}${lote ? "<b>Segure uma batida e arraste até a lixeira</b> para excluir. " : ""}<b>Tratar</b> abre o dia: incluir, abonar, justificar${lote ? ", editar ou excluir uma batida" : ""}. Tudo fica no Histórico de ajustes. 📷 = foto do comprovante · 📱 = digital do celular · azul = incluída · sublinhada = editada.</p></section>`;
   ligarFiltros();
   $("#tP").onchange = e => { filtroTr.pessoa = e.target.value; filtroTr.marcados = []; rTratamento(c); };
   if ($("#tTd")) $("#tTd").onchange = e => { filtroTr.todosDias = e.target.checked; rTratamento(c); };
   $$("[data-t]", c).forEach(b => b.onclick = () => { filtroTr.tipo = filtroTr.tipo === b.dataset.t ? "" : b.dataset.t; rTratamento(c); });
   ligarFotos(c);
+  if (lote) ligarLixeira(c, linhas, () => rTratamento(c));
   const atualizar = () => { filtroTr.marcados = [...marcados]; const b = $("#tLote"); if (!b) return;
     b.disabled = !marcados.size; b.textContent = `⚡ Ajustar selecionados${marcados.size ? ` (${marcados.size})` : ""}`;
     const elegiveis = linhas.filter(l => pode1(l) && l.pendentes.length); $("#tAll").checked = elegiveis.length > 0 && elegiveis.every(l => marcados.has(`${l.pid}|${l.data}`)); };
@@ -874,6 +976,56 @@ async function rTratamento(c) {
     if (inc === "falta") $("#aT").value = "abonar";
     $("#aT").dispatchEvent(new Event("change"));
   });
+}
+
+// [v10.11] segurar a batida → aparece a lixeira embaixo → soltar nela exclui (com motivo, fica no histórico)
+function ligarLixeira(c, linhas, depois) {
+  let lixo = $("#lixeira");
+  if (!lixo) { lixo = document.createElement("div"); lixo.id = "lixeira"; lixo.innerHTML = '<span class="lx-ic">🗑</span><b>Solte aqui para excluir</b>'; document.body.appendChild(lixo); }
+  $$("tr[data-row] .bt", c).forEach(chip => {
+    if (chip.classList.contains("fora")) return;
+    chip.classList.add("arrasta"); chip.title = (chip.title ? chip.title + " — " : "") + "segure e arraste até a lixeira para excluir";
+    chip.addEventListener("contextmenu", e => e.preventDefault());
+    chip.addEventListener("pointerdown", ev => {
+      if (ev.button !== 0 || ev.target.closest("[data-foto]")) return;
+      ev.preventDefault();
+      chip.classList.add("segurando");
+      const t0 = setTimeout(() => { solta(); arrastar(chip, ev); }, 380);
+      const solta = () => { clearTimeout(t0); chip.classList.remove("segurando"); removeEventListener("pointerup", solta); removeEventListener("pointercancel", solta); removeEventListener("pointermove", mexe); };
+      const mexe = e => { if (Math.hypot(e.clientX - ev.clientX, e.clientY - ev.clientY) > 10) solta(); };
+      addEventListener("pointerup", solta); addEventListener("pointercancel", solta); addEventListener("pointermove", mexe);
+    });
+  });
+  function arrastar(chip, ev) {
+    const r = chip.getBoundingClientRect(), dx = ev.clientX - r.left, dy = ev.clientY - r.top;
+    const fant = chip.cloneNode(true); fant.classList.add("fantasma"); fant.style.width = r.width + "px";
+    document.body.appendChild(fant); chip.classList.add("saindo");
+    const pos = (x, y) => { fant.style.left = x - dx + "px"; fant.style.top = y - dy + "px"; };
+    pos(ev.clientX, ev.clientY);
+    lixo.classList.add("on"); if (navigator.vibrate) try { navigator.vibrate(30); } catch (_) {}
+    const sobre = (x, y) => { const b = lixo.getBoundingClientRect(); return x >= b.left - 20 && x <= b.right + 20 && y >= b.top - 20 && y <= b.bottom + 20; };
+    const move = e => { pos(e.clientX, e.clientY); lixo.classList.toggle("sobre", sobre(e.clientX, e.clientY)); };
+    const fim = e => {
+      removeEventListener("pointermove", move); removeEventListener("pointerup", fim); removeEventListener("pointercancel", fim);
+      const ok = e.type === "pointerup" && sobre(e.clientX, e.clientY);
+      lixo.classList.remove("on", "sobre"); fant.remove(); chip.classList.remove("saindo");
+      if (ok) confirmar(chip);
+    };
+    addEventListener("pointermove", move); addEventListener("pointerup", fim); addEventListener("pointercancel", fim);
+  }
+  function confirmar(chip) {
+    const l = linhas[+chip.closest("tr").dataset.row], nsr = chip.dataset.bn ? +chip.dataset.bn : null, aid = chip.dataset.ba || null;
+    const hora = nsr != null ? l.marcacoes.find(m => m.nsr === nsr).hora : l.ajustes.find(a => a.id === aid).horario;
+    abrirDlg(`<h3>🗑 Excluir a batida das ${esc(hora)}?</h3><p class="cap">${esc(l.nome)} · ${dataBR(l.data)}. Ela deixa de contar; o registro original fica guardado e a exclusão vai para o Histórico de ajustes.</p>
+      <label class="f">Motivo (obrigatório)<textarea id="xM">Marcação indevida</textarea></label>
+      <div class="acts"><button type="button" id="xC">Cancelar</button><button type="button" class="warn" id="xS">🗑 Excluir</button></div>`, (el, fechar) => {
+      $("#xC", el).onclick = fechar; const t = $("#xM", el); t.focus(); t.select();
+      $("#xS", el).onclick = async () => {
+        try { await post("/batidas/editar", { pessoa: l.pid, data: l.data, nsr, ajuste: aid, horario: null, motivo: t.value }); toast(`Batida das ${hora} excluída.`); fechar(); depois(); }
+        catch (e) { toast(e.message, true); }
+      };
+    });
+  }
 }
 
 // [v10.10] batidas do dia em ordem, com a prova (📱 digital do celular · 📷 foto)
