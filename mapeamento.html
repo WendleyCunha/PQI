@@ -361,6 +361,7 @@ body{display:flex;flex-direction:column;font-family:Inter,system-ui,sans-serif;b
 /* sem barra lateral */
 .app,.app.recolhida{display:flex;flex-direction:column;flex:1;min-height:0;height:auto}
 .side{display:none!important}
+.main{flex:1;min-height:0;min-width:0}   /* a área de baixo ocupa a tela toda (fluxograma, organograma, melhorias) */
 .topo{padding:8px 22px;min-height:44px;background:color-mix(in srgb,var(--sheet) 70%,transparent);border-bottom:1px solid var(--rule-2);box-shadow:none}
 .topo .menu{display:none}
 .migalha{font-size:13px}
@@ -403,6 +404,23 @@ iframe.cheio{background:transparent}
 .fx-hero h1 b{background:linear-gradient(135deg,#f7e3a3,var(--ouro2) 55%,#c98d1d);-webkit-background-clip:text;background-clip:text;color:transparent}
 .fx-hero p{position:relative;color:var(--ink-3);margin:6px 0 14px}
 .fx-hero .acoes{position:relative;display:flex;gap:8px;flex-wrap:wrap}
+/* [v10.14] ficha do processo compacta: mais espaço para o fluxograma */
+body.ficha-on .topo{display:none}
+.ficha-cab{padding:8px 20px 0}
+.ficha-cab .l1{align-items:center;gap:10px;flex-wrap:nowrap}
+.ficha-cab .l1 > div{display:flex;align-items:center;gap:12px;min-width:0}
+.f-volta{width:32px;height:32px;padding:0;display:grid;place-items:center;border-radius:10px;flex:none;font-size:16px}
+.f-volta:hover{border-color:var(--ouro)}
+.ficha-cab .cod{margin:0;flex:none}
+.tit-ed,.ficha-cab h1{font:700 20px/1.2 "Space Grotesk",sans-serif;flex:0 1 auto;width:auto;min-width:180px;max-width:420px;field-sizing:content;padding:3px 6px}
+.ficha-cab .meta{margin:0;flex-wrap:nowrap;overflow:hidden;white-space:nowrap;font-size:12.5px;min-width:0;mask-image:linear-gradient(90deg,#000 90%,transparent)}
+.ficha-cab .meta > *{flex:none}
+.ficha-cab .acoes button{padding:6px 10px;font-size:13px}
+.ficha-cab .abas{margin-top:4px}
+.ficha-cab .abas button{padding:7px 12px;font-size:13.5px}
+@media (max-width:1250px){ .hd-marca small{display:none} }
+@media (max-width:1100px){ .hd-marca div{display:none} .ficha-cab .meta{display:none} }
+.fx-melh{border:1px solid transparent!important;background:linear-gradient(var(--sheet),var(--sheet)) padding-box,linear-gradient(120deg,var(--ouro),var(--violeta),var(--ciano)) border-box!important}
 .fx-anel{position:relative;width:132px;height:132px;border-radius:50%;display:grid;place-items:center;
   background:conic-gradient(var(--ouro) calc(var(--p)*1%),var(--violeta) calc(var(--p)*1%),color-mix(in srgb,var(--ink) 8%,transparent) 0);box-shadow:0 18px 40px -18px rgba(240,203,78,.6)}
 .fx-anel::after{content:"";position:absolute;inset:11px;border-radius:50%;background:var(--sheet)}
@@ -618,7 +636,7 @@ function migalha(partes) {
 function topoAcoes(html) { $("#topoAcoes").innerHTML = html || ""; }
 async function render() {
   const antes = S.rota && S.rota.v;
-  lerRota(); desenharMenu(); topoAcoes("");
+  lerRota(); desenharMenu(); topoAcoes(""); document.body.classList.remove("ficha-on");
   if (antes === "organograma" && S.rota.v !== "organograma") recarregarBase().catch(() => {});   // pessoas mudaram lá dentro
   // [v10.7] voltou de um processo (validou, ajustou o fluxograma…): a lista lê de novo para a Situação, passos e raias aparecerem na hora
   if (antes === "processo" && S.rota.v !== "processo") { const rota = S.rota.v; recarregarBase().then(() => { if (S.rota.v === rota) render(); }).catch(() => {}); }
@@ -684,7 +702,7 @@ async function vPainel(palco) {
   const recentes = P.slice().sort((a, b) => String(b.atualizado_em || "").localeCompare(String(a.atualizado_em || ""))).slice(0, 7);
   palco.innerHTML = `<div class="pg">
     <div class="fx-hero"><div><h1>Olá${B.eu.nome ? `, <b>${esc(B.eu.nome.split(" ")[0])}</b>` : ""}</h1><p>Quem faz o quê, como é feito e o que mudou — tudo amarrado.</p>
-        <div class="acoes">${podeProc(2) ? '<button type="button" class="pri" id="pNovo">＋ Novo processo</button>' : ""}${podeProc(2) ? '<button type="button" id="pReu">📝 Anotar reunião</button>' : ""}<button type="button" data-ir="processos">Ver processos →</button></div></div>
+        <div class="acoes">${podeProc(2) ? '<button type="button" class="pri" id="pNovo">＋ Novo processo</button>' : ""}${podeProc(2) ? '<button type="button" id="pReu">📝 Anotar reunião</button>' : ""}${liberado("melhorias") ? '<button type="button" class="fx-melh" data-ir="melhorias">🔁 Melhorias</button>' : ""}<button type="button" data-ir="processos">Ver processos →</button></div></div>
       <div class="fx-anel" style="--p:${mapeado}" title="Atividades que já viraram processo"><div><b>${mapeado}%</b><span>mapeado</span></div></div></div>
     <div class="fx-kpis">
       <button type="button" class="fx-kpi" data-ir="organograma"><span class="ic">${svg("pessoas")}</span><div><b>${pessoas}</b><span>pessoas em ${B.setores.length} área(s)</span></div></button>
@@ -919,11 +937,12 @@ async function vProcesso(palco) {
   migalha([["Processos", "processos"], [`${P.codigo} · ${P.nome}`]]);
   const cont = { hoje: P.passos, historico: (P.historico || []).length };
   const ed = podeProc(3);
-  palco.innerHTML = `<div class="ficha-cab"><div class="l1"><span class="cod">${esc(P.codigo)}</span><div style="min-width:0;flex:1">${ed ? `<input class="tit-ed" id="fNome" maxlength="120" value="${esc(P.nome)}" aria-label="Nome do processo">` : `<h1>${esc(P.nome)}</h1>`}
+  document.body.classList.add("ficha-on");
+  palco.innerHTML = `<div class="ficha-cab"><div class="l1"><button type="button" class="f-volta" id="fVolta" title="Voltar para Processos" aria-label="Voltar">←</button><span class="cod">${esc(P.codigo)}</span><div style="min-width:0;flex:1">${ed ? `<input class="tit-ed" id="fNome" maxlength="120" value="${esc(P.nome)}" aria-label="Nome do processo">` : `<h1>${esc(P.nome)}</h1>`}
       <div class="meta${ed ? " clic" : ""}" id="fMeta"${ed ? ' title="Clique para mudar setor, responsável, criticidade ou objetivo"' : ""}><span class="chip p" title="Setor dono">${esc(P.area || "sem setor")}</span>${P.subsetor ? `<span class="chip">${esc(P.subsetor)}</span>` : ""}
         <span>· responsável: <b>${esc(respDe(P) || "—")}</b></span>${P.it.codigo ? `<span>· <span class="mono">${esc(P.it.codigo)}</span> rev. ${esc(P.it.versao || "1")}</span>` : ""}
         <span class="chip ${SIT[P.situacao] || ""}">${esc(P.situacao)}</span>${P.auto ? '<span class="chip ia" title="Passos, IT e fluxograma saem do texto">gerado do texto</span>' : ""}</div></div>
-      <div class="acoes"><button type="button" id="fPdf" title="Passo a passo, levantamento, fluxograma e IT">⬇ PDF completo</button><button type="button" id="fPdfFx" title="Só o fluxograma, em folha deitada">⬇ PDF do fluxograma</button>${podeProc(3) ? '<button type="button" class="bad" id="fExcl">Excluir</button>' : ""}</div></div>
+      <div class="acoes"><button type="button" id="fPdf" title="PDF completo: passo a passo, levantamento, fluxograma e IT">⬇ PDF</button><button type="button" id="fPdfFx" title="PDF só do fluxograma, em folha deitada">⬇ Fluxo</button>${podeProc(3) ? '<button type="button" class="bad" id="fExcl" title="Excluir o processo (vai para a lixeira)">🗑</button>' : ""}</div></div>
     <nav class="abas">${ABAS_P.map(([k, r]) => `<button type="button" data-ab="${k}" class="${k === aba ? "on" : ""}">${r}${cont[k] ? `<span class="n">${cont[k]}</span>` : ""}</button>`).join("")}</nav></div>
     <div id="fCorpo" style="flex:1;min-height:0;display:flex;flex-direction:column"></div>`;
   palco.classList.add("frame"); palco.style.overflow = "hidden";
@@ -932,6 +951,7 @@ async function vProcesso(palco) {
     const nm = $("#fNome", palco); nm.onkeydown = (e) => { if (e.key === "Enter") nm.blur(); };
     nm.onchange = async () => { const v = nm.value.trim(); if (!v || v === P.nome) { nm.value = P.nome; return; }
       try { await api(`/api/fluxo/processos/${encodeURIComponent(id)}`, "PUT", { nome: v }); P.nome = v; toast("Nome salvo"); recarregarBase(); } catch (er) { toast(er.message); nm.value = P.nome; } }; }
+  $("#fVolta", palco).onclick = () => ir("processos");
   $("#fPdf", palco).onclick = () => baixarPDF(P);
   $("#fPdfFx", palco).onclick = () => baixarPDF(P, "fluxo");
   const fx = $("#fExcl", palco); if (fx) fx.onclick = () => excluirProcesso(P);
