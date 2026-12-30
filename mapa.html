@@ -2515,13 +2515,27 @@ function abaFluxo(c,p,d,sv){
   const linhaNova=l=>{ const r=fxOrganizarConectores(F,{so:l.id}); if(r.criados){ FX.sel={tipo:"",id:""}; PQI_ESTAVEL.aviso(`◯ A linha cruzava outra — virou conector ${r.numero}. Ctrl+Z volta para linha.`); } };
   if(F.organizar) setTimeout(()=>organizar(true),0);
   const vbox=$("#fxValid",c), vb=$("#fxValidB",c);
+  // [v10.6] conferência sem erros → registrar o processo como VALIDADO (é o que aparece em "Situação" na lista de processos)
+  const blocoValidado=ne=>{ const v=d.validacao||{};
+    if(String(v.parecer||"").startsWith("Validado"))
+      return `<p class="v-ok" style="margin:10px 0 0">✔ Processo registrado como <b>${esc(v.parecer)}</b>${v.por?` por ${esc(v.por)}`:""}${v.data?` em ${esc(v.data.split("-").reverse().join("/"))}`:""}.</p>`;
+    if(ne) return `<p class="cap" style="margin:10px 0 0">Corrija os erros acima para registrar o processo como <b>Validado</b>.</p>`;
+    return `<p style="margin:10px 0 0"><button type="button" class="primary" id="fxRegValid">✔ Registrar processo como Validado</button>
+      <span class="cap"> Marca “Validado” na lista de processos, com seu nome e a data de hoje.</span></p>`; };
+  const registrarValidado=na=>{ d.validacao=d.validacao||{por:"",data:"",parecer:"",obs:""}; const v=d.validacao;
+    Object.assign(v,{parecer:"Validado",por:USUARIO_NOME||v.por,data:hojeISO()});
+    const nota=`Fluxograma conferido no padrão em ${hojeISO().split("-").reverse().join("/")}${na?` (${na} aviso(s))`:""}.`; v.obs=v.obs?`${v.obs}\n${nota}`:nota;
+    d.fases=d.fases||{}; d.fases.f2=d.fases.f2||{}; if(!d.fases.f2.concluido) Object.assign(d.fases.f2,{concluido:true,por:USUARIO_NOME,em:agoraISO()});
+    sv(); PQI_ESTAVEL.aviso("✓ Processo registrado como Validado."); };
   const mostrarValidacao=()=>{ const R=fxValidar(F), ne=R.filter(x=>x.n==="erro").length, na=R.filter(x=>x.n==="aviso").length;
     const grupos=["Estrutura","Nomenclatura","Conexões","Decisões","Caminhos","Visual"];
     vbox.innerHTML=`<h4><span>${ne||na?`Validação: <b class="v-erro">${ne} erro(s)</b> · <b class="v-aviso">${na} aviso(s)</b>`:'<b class="v-ok">✅ Fluxograma dentro do padrão</b>'}</span>
       <button type="button" class="peq" id="fxValidDe">↻ Validar de novo</button><button type="button" class="peq" id="fxValidX">Fechar</button></h4>
       ${grupos.map(g=>{ const it=R.filter(x=>x.g===g); return `<div class="vg">${it.some(x=>x.n==="erro")?"❌":it.length?"⚠️":"✅"} ${g}</div>${it.length?`<ul>${it.map((x,i)=>`<li class="v-${x.n}${x.no||x.lig?" clic":""}" data-vi="${R.indexOf(x)}">${esc(x.m)}</li>`).join("")}</ul>`:""}`; }).join("")}
-      <p class="cap" style="margin:8px 0 0">Clique num item para ir até o símbolo ou a linha. Linha cruzada é aviso: se não der para reorganizar, troque uma delas por um par de conectores.</p>`;
+      <p class="cap" style="margin:8px 0 0">Clique num item para ir até o símbolo ou a linha. Linha cruzada é aviso: se não der para reorganizar, troque uma delas por um par de conectores.</p>
+      ${FX.ver==="asis"?blocoValidado(ne):""}`;
     vbox.hidden=false; vb.classList.add("ativo");
+    const bReg=$("#fxRegValid",vbox); if(bReg) bReg.onclick=()=>{ registrarValidado(R.filter(x=>x.n==="aviso").length); mostrarValidacao(); };
     vbox.querySelectorAll("[data-vi]").forEach(li=>li.onclick=()=>{ const x=R[+li.dataset.vi]; if(x.no) irPara(x.no); else if(x.lig){ FX.sel={tipo:"lig",id:x.lig}; redesenhar(); } });
     $("#fxValidDe",vbox).onclick=mostrarValidacao; $("#fxValidX",vbox).onclick=()=>{ vbox.hidden=true; vb.classList.remove("ativo"); FX.validar=false; if(FX.ajustarAltura) FX.ajustarAltura(); };
     FX.validar=true; if(FX.ajustarAltura) FX.ajustarAltura(); };
