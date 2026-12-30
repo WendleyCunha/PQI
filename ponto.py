@@ -455,6 +455,7 @@ def pessoa(pid: str) -> dict:
             "unidade_id": c.get("unidade_id") or "", "ativo": bool(c.get("ativo")),
             "jornada": c.get("jornada") or jornada_do_horario(base.get("horario")),
             "jornada_sugerida": not c.get("jornada"),
+            "app": bool(c.get("app")), "app_foto": bool(c.get("app_foto", True)),   # [v10.8] app de ponto do celular
             "digitais": [{"dedo": x.get("dedo"), "qualidade": x.get("qualidade"), "em": x.get("em"), "por": x.get("por")}
                          for x in c.get("digitais") or []],
             "cadastrado": bool(c)}
@@ -495,7 +496,7 @@ def _hash(m: dict, anterior: str) -> str:
 
 
 def registrar_marcacao(p: dict, terminal_id: str, unidade_id: str, metodo: str, score: Optional[int],
-                       momento_aparelho: str, operador: dict) -> dict:
+                       momento_aparelho: str, operador: dict, extra: Optional[dict] = None) -> dict:
     regras = cfg()["regras"]
     with TRAVA:
         _carregar_marc()
@@ -513,6 +514,8 @@ def registrar_marcacao(p: dict, terminal_id: str, unidade_id: str, metodo: str, 
                  "momento_aparelho": str(momento_aparelho or "")[:40], "terminal_id": terminal_id,
                  "unidade_id": unidade_id, "metodo": metodo, "score": score,
                  "operador": operador.get("email"), "hash_anterior": cont.get("hash") or ""}
+            if extra:   # [v10.8] app do celular: GPS da batida (evidência; o selo cobre os campos de sempre)
+                m.update({k: v for k, v in extra.items() if k not in m})
             m["hash"] = _hash(m, m["hash_anterior"])
             return m
 
@@ -656,8 +659,8 @@ def espelho(pid: str, de: str, ate: str, com_teste: bool = False) -> dict:
         r.update(data=d, dia_semana=["seg", "ter", "qua", "qui", "sex", "sáb", "dom"][date.fromisoformat(d).weekday()],
                  feriado=next((f.get("nome") for f in cfg()["feriados"] if f.get("data") == d), None),
                  marcacoes=[{"nsr": m["nsr"], "hora": m["momento"][11:16], "terminal_id": m.get("terminal_id"),
-                             "metodo": m.get("metodo"), "desconsiderada": m["nsr"] in fora} for m in ms],
-                 ajustes=[{k: a.get(k) for k in ("id", "tipo", "horario", "nsr", "inconsistencia", "motivo", "por", "criado_em")} for a in ajs])
+                             "metodo": m.get("metodo"), "desconsiderada": m["nsr"] in fora, "gps": m.get("gps")} for m in ms],
+                 ajustes=[{k: a.get(k) for k in ("id", "tipo", "horario", "nsr", "inconsistencia", "motivo", "por", "criado_em", "origem", "foto_id", "nsr_relogio")} for a in ajs])
         linhas.append(r)
     tot = {k: sum(l[k] for l in linhas) for k in ("previsto", "trabalhado", "atraso")}
     tot["saldo"] = sum(l["saldo"] for l in linhas)
@@ -829,7 +832,9 @@ def r_comprovante(nsr: int, request: Request):
         raise HTTPException(404, "Batida não encontrada.")
     cpf = so_digitos(m.get("cpf"))
     return {"nsr": m["nsr"], "nome": m["nome"], "cpf": f"***.{cpf[3:6]}.{cpf[6:9]}-**" if len(cpf) == 11 else "",
-            "data": m["data"], "hora": m["momento"][11:19], "terminal": (terminal(m.get("terminal_id")) or {}).get("nome", m.get("terminal_id")),
+            "data": m["data"], "hora": m["momento"][11:19],
+            "terminal": "App do celular" if str(m.get("terminal_id") or "").startswith("app:") else (terminal(m.get("terminal_id")) or {}).get("nome", m.get("terminal_id")),
+            "gps": m.get("gps"),
             "unidade": _unidade_nome(m.get("unidade_id")), "metodo": m.get("metodo"), "hash": m.get("hash"),
             "empregador": os.environ.get("PONTO_EMPREGADOR", "King Star Colchões")}
 
@@ -959,6 +964,8 @@ class Cadastro(BaseModel):
     unidade_id: str = ""
     ativo: bool = True
     jornada: dict = {}
+    app: Optional[bool] = None          # [v10.8] liberado para o app de ponto do celular
+    app_foto: Optional[bool] = None     # [v10.8] no app, pode registrar por foto do comprovante
 
 
 def _jornada_limpa(j: dict) -> dict:
@@ -997,10 +1004,14 @@ def r_salvar_colab(pid: str, c: Cadastro, request: Request):
             "nome": (o or {}).get("nome") or atual.get("nome"), "setor": (o or {}).get("setor") or atual.get("setor"),
             "cargo": (o or {}).get("cargo") or atual.get("cargo"),
             "atualizado_por": q["por"], "atualizado_em": agora().isoformat(timespec="seconds")}
+    if c.app is not None:
+        novo["app"] = bool(c.app)
+    if c.app_foto is not None:
+        novo["app_foto"] = bool(c.app_foto)
     novo.setdefault("digitais", [])
     novo.setdefault("criado_em", novo["atualizado_em"])
     hist = list(atual.get("historico") or [])[-40:]
-    mud = [k for k in ("cpf", "matricula", "unidade_id", "ativo", "jornada") if atual.get(k) != novo.get(k)]
+    mud = [k for k in ("cpf", "matricula", "unidade_id", "ativo", "jornada", "app", "app_foto") if atual.get(k) != novo.get(k)]
     if mud:
         hist.append({"em": novo["atualizado_em"], "por": q["por"], "campos": mud})
     novo["historico"] = hist
@@ -1090,7 +1101,22 @@ def r_unidades(u: Unidades, request: Request):
         if uid in vistas:
             raise HTTPException(400, f"Unidade repetida: {nome}")
         vistas.add(uid)
-        saida.append({"id": uid, "nome": nome[:80], "cidade": str(x.get("cidade") or "")[:60], "uf": str(x.get("uf") or "").upper()[:2]})
+        un = {"id": uid, "nome": nome[:80], "cidade": str(x.get("cidade") or "")[:60], "uf": str(x.get("uf") or "").upper()[:2]}
+        # [v10.8] local com GPS: o app do celular só aceita a digital dentro do raio
+        lat, lng = str(x.get("lat") if x.get("lat") is not None else "").replace(",", ".").strip(), str(x.get("lng") if x.get("lng") is not None else "").replace(",", ".").strip()
+        if lat or lng:
+            try:
+                la, lo = float(lat), float(lng)
+            except ValueError:
+                raise HTTPException(400, f"{nome}: latitude e longitude são números (ex.: -23.670787 e -46.705246).")
+            if not (-90 <= la <= 90 and -180 <= lo <= 180):
+                raise HTTPException(400, f"{nome}: latitude/longitude fora do mapa.")
+            try:
+                raio = int(float(str(x.get("raio") or 200).replace(",", ".")))
+            except ValueError:
+                raise HTTPException(400, f"{nome}: raio em metros (ex.: 200).")
+            un.update(lat=la, lng=lo, raio=max(30, min(5000, raio)), endereco=str(x.get("endereco") or "")[:160])
+        saida.append(un)
     removidas = {x["id"] for x in cfg()["unidades"]} - vistas
     em_uso = [r for r in removidas if any(c.get("unidade_id") == r for c in colabs().values()) or any(t.get("unidade_id") == r for t in cfg()["terminais"])]
     if em_uso and nivel(request, "cadastros") < 4:
@@ -1163,3 +1189,40 @@ def r_regras(r: Regras, request: Request):
         cfg()["feriados"] = sorted(fer, key=lambda x: x["data"])
         _salvar_cfg()
     return {"regras": novas, "feriados": cfg()["feriados"]}
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# [v10.8] APP DE PONTO DO CELULAR — o que o PQI mostra e controla (as rotas do app estão em ponto_app.py)
+# ══════════════════════════════════════════════════════════════════════════
+@router.get("/app-foto/{fid}")
+def r_app_foto(fid: str, request: Request):
+    exigir(request, ["espelho", "tratamento", "cadastros"], 1, "Ver a foto do comprovante")
+    f = _fs_get("pto_app_foto", fid)
+    if not f:
+        raise HTTPException(404, "Foto não encontrada.")
+    return {"img": f.get("img"), "data": f.get("data"), "horario": f.get("horario"), "nsr_relogio": f.get("nsr_relogio"), "em": f.get("em")}
+
+
+@router.get("/app-aparelhos")
+def r_app_aparelhos(request: Request, pid: str = ""):
+    exigir(request, "cadastros", 1, "Ver os celulares do app")
+    import ponto_app as PA
+    lst = [PA.publico_disp(d["_id"], d) for d in _fs_todos("pto_app_disp") if not pid or d.get("pid") == pid]
+    return sorted(lst, key=lambda x: x.get("ultimo_uso") or "", reverse=True)
+
+
+class AparelhoEdicao(BaseModel):
+    ativo: bool
+
+
+@router.put("/app-aparelhos/{did}")
+def r_app_aparelho(did: str, e: AparelhoEdicao, request: Request):
+    exigir(request, "cadastros", 3, "Bloquear celular do app")
+    q = quem(request)
+    d = _fs_get("pto_app_disp", did)
+    if not d:
+        raise HTTPException(404, "Celular não encontrado.")
+    d.update(ativo=bool(e.ativo), alterado_por=q["por"], alterado_em=agora().isoformat(timespec="seconds"))
+    _fs_set("pto_app_disp", did, d)
+    import ponto_app as PA
+    return PA.publico_disp(did, d)

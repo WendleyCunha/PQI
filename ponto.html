@@ -389,7 +389,8 @@ async function comprovante(nsr) {
       <div class="box" style="font-size:15px"><dl style="display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0">
       <dt class="muted">Empregador</dt><dd style="margin:0">${esc(m.empregador)}</dd><dt class="muted">Trabalhador</dt><dd style="margin:0"><b>${esc(m.nome)}</b> ${m.cpf ? "· CPF " + esc(m.cpf) : ""}</dd>
       <dt class="muted">Data e hora</dt><dd style="margin:0"><b>${dataBR(m.data)} ${esc(m.hora)}</b> (Brasília)</dd><dt class="muted">NSR</dt><dd style="margin:0">${m.nsr}</dd>
-      <dt class="muted">Local</dt><dd style="margin:0">${esc(m.terminal || "")}${m.unidade ? " · " + esc(m.unidade) : ""}</dd><dt class="muted">Identificação</dt><dd style="margin:0">${m.metodo === "digital" ? "Digital" : '<span class="pill p-roxo">Teste (sem leitor)</span>'}</dd>
+      <dt class="muted">Local</dt><dd style="margin:0">${esc(m.terminal || "")}${m.unidade ? " · " + esc(m.unidade) : ""}</dd><dt class="muted">Identificação</dt><dd style="margin:0">${m.metodo === "digital" ? "Digital" : m.metodo === "digital_app" ? "Digital do celular (app)" : '<span class="pill p-roxo">Teste (sem leitor)</span>'}</dd>
+      ${m.gps ? `<dt class="muted">GPS</dt><dd style="margin:0">${m.gps.distancia} m do local · precisão ${m.gps.precisao} m · <a href="https://www.google.com/maps?q=${m.gps.lat},${m.gps.lng}" target="_blank" rel="noopener">ver no mapa</a></dd>` : ""}
       <dt class="muted">Selo</dt><dd style="margin:0;font:12px ui-monospace,monospace;word-break:break-all">${esc(m.hash)}</dd></dl></div>
       <div class="acts"><button type="button" onclick="window.print()">Imprimir</button><button type="button" class="primary" id="fx">Fechar</button></div>`, (el, fechar) => { $("#fx", el).onclick = fechar; });
   } catch (e) { toast(e.message, true); }
@@ -505,8 +506,10 @@ async function rEspelho(c) {
     <div class="acoes so-tela"><button type="button" onclick="window.print()">Imprimir espelho</button></div>
     <div class="tbl-wrap"><table class="esp"><thead><tr><th>Dia</th><th>Batidas</th><th class="num">Previsto</th><th class="num">Trabalhado</th><th class="num">Saldo</th><th>Ocorrências</th>${ajusta ? '<th class="so-tela"></th>' : ""}</tr></thead><tbody>
     ${e.dias.map(l => {
-      const bts = l.marcacoes.map(m => `<span class="bt${m.desconsiderada ? " fora" : ""}${m.metodo === "teste" ? " teste" : ""}" title="NSR ${m.nsr}${m.desconsiderada ? " · desconsiderada" : ""}">${esc(m.hora)}</span>`)
-        .concat(l.ajustes.filter(a => a.tipo === "incluir").map(a => `<span class="bt ajuste" title="Incluída por ${esc(a.por)}: ${esc(a.motivo)}">${esc(a.horario)}</span>`)).join("");
+      const bts = l.marcacoes.map(m => `<span class="bt${m.desconsiderada ? " fora" : ""}${m.metodo === "teste" ? " teste" : ""}" title="NSR ${m.nsr}${m.metodo === "digital_app" ? " · digital do celular" + (m.gps ? ` a ${m.gps.distancia} m do local` : "") : ""}${m.desconsiderada ? " · desconsiderada" : ""}">${esc(m.hora)}${m.metodo === "digital_app" ? " 📱" : ""}</span>`)
+        .concat(l.ajustes.filter(a => a.tipo === "incluir").map(a => a.foto_id
+          ? `<a href="#" class="bt ajuste" data-foto="${esc(a.foto_id)}" title="Foto do comprovante (app de ponto)${a.nsr_relogio ? " · NSR do relógio " + esc(a.nsr_relogio) : ""} — clique para ver">${esc(a.horario)} 📷</a>`
+          : `<span class="bt ajuste" title="Incluída por ${esc(a.por)}: ${esc(a.motivo)}">${esc(a.horario)}</span>`)).join("");
       const fds = !l.previsto && !l.batidas.length;
       return `<tr class="${fds ? "fds" : ""}${l.pendentes.length ? " pend" : ""}"><td><b>${dataBR(l.data).slice(0, 5)}</b> <span class="muted">${l.dia_semana}</span>${l.feriado ? ` <span class="pill p-azul">${esc(l.feriado)}</span>` : ""}</td>
         <td>${bts || (l.abonado ? '<span class="pill p-aco">abonado</span>' : '<span class="muted">—</span>')}</td>
@@ -515,7 +518,13 @@ async function rEspelho(c) {
         <td>${l.inconsistencias.map(i => pillInc(i, l.tratadas.includes(i))).join(" ")}${l.ajustes.filter(a => a.tipo !== "incluir").map(a => ` <span class="pill p-aco" title="${esc(a.por)}: ${esc(a.motivo)}">${esc(INI.tipos_ajuste[a.tipo])}</span>`).join("")}</td>
         ${ajusta ? `<td class="so-tela">${l.data < INI.hoje || l.batidas.length ? `<button type="button" class="peq" data-aj="${l.data}">Ajustar</button>` : ""}</td>` : ""}</tr>`; }).join("")}
     </tbody><tfoot><tr><td colspan="2"><b>Total</b></td><td class="num"><b>${hhmm(t.previsto)}</b></td><td class="num"><b>${hhmm(t.trabalhado)}</b></td><td class="num ${t.saldo < 0 ? "neg" : "pos"}"><b>${t.saldo > 0 ? "+" : ""}${hhmm(t.saldo)}</b></td><td colspan="${ajusta ? 2 : 1}"></td></tr></tfoot></table></div>
-    <p class="cap" style="margin-top:10px">Azul = batida incluída em ajuste · riscada = desconsiderada · amarela = teste. Tolerância: ${INI.regras.tol_marcacao} min por batida, ${INI.regras.tol_dia} min no dia. Dia com batida faltando não soma saldo até ser tratado.</p></section>`;
+    <p class="cap" style="margin-top:10px">Azul = batida incluída em ajuste · 📷 = foto do comprovante enviada pelo app (clique para ver) · 📱 = digital do celular · riscada = desconsiderada · amarela = teste. Tolerância: ${INI.regras.tol_marcacao} min por batida, ${INI.regras.tol_dia} min no dia. Dia com batida faltando não soma saldo até ser tratado.</p></section>`;
+  $$("[data-foto]", c).forEach(a => a.onclick = async ev => { ev.preventDefault();   // [v10.8] foto do comprovante (app)
+    try { const f = await api(`/app-foto/${a.dataset.foto}`);
+      abrirDlg(`<h3>Comprovante · ${dataBR(f.data)} ${esc(f.horario)}</h3><p class="cap">Foto enviada pelo app de ponto${f.nsr_relogio ? " · NSR do relógio " + esc(f.nsr_relogio) : ""}.</p>
+        <img src="${esc(f.img)}" alt="Comprovante" style="max-width:100%;max-height:70vh;display:block;margin:0 auto;border-radius:6px;background:#fff">
+        <div class="acts"><button type="button" class="primary" id="fx">Fechar</button></div>`, (el, fechar) => { $("#fx", el).onclick = fechar; });
+    } catch (e) { toast(e.message, true); } });
   $("#eP").onchange = ev => { filtroEsp.pessoa = ev.target.value; lsSet("pto_esp_p", ev.target.value); rEspelho(c); };
   $("#eDe").onchange = ev => { filtroEsp.de = ev.target.value; rEspelho(c); };
   $("#eAte").onchange = ev => { filtroEsp.ate = ev.target.value; rEspelho(c); };
@@ -619,10 +628,15 @@ async function rCadastros(c) {
   if (subCad === "unidades") {
     let lista = INI.unidades.map(u => ({ ...u }));
     const desenhar = () => {
-      c.innerHTML = `<section>${head}${subnav}<p class="cap">Lojas, CD e escritórios onde há terminal de ponto. Cada pessoa e cada terminal pertencem a uma unidade.</p>
-        <div class="tbl-wrap"><table><thead><tr><th>Nome</th><th>Cidade</th><th>UF</th>${edita ? "<th></th>" : ""}</tr></thead><tbody>
+      c.innerHTML = `<section>${head}${subnav}<p class="cap">Lojas, CD e escritórios onde há terminal de ponto. Cada pessoa e cada terminal pertencem a uma unidade.
+        <b>Local com GPS</b> (latitude, longitude e raio): o app de ponto do celular só aceita a digital dentro do raio — fora dele, a batida é recusada. Unidade sem GPS não vale para a digital do app.</p>
+        <div class="tbl-wrap"><table><thead><tr><th>Nome</th><th>Cidade</th><th>UF</th><th title="No Google Maps: clique com o botão direito no local e copie os números">Latitude</th><th>Longitude</th><th title="Distância máxima do local para aceitar a digital do app">Raio (m)</th>${edita ? "<th></th>" : ""}</tr></thead><tbody>
         ${lista.map((u, i) => `<tr><td><input data-i="${i}" data-k="nome" value="${esc(u.nome)}" ${edita ? "" : "disabled"} placeholder="Ex.: Loja Osasco"></td><td><input data-i="${i}" data-k="cidade" value="${esc(u.cidade || "")}" ${edita ? "" : "disabled"}></td>
-          <td style="width:80px"><input data-i="${i}" data-k="uf" value="${esc(u.uf || "")}" maxlength="2" ${edita ? "" : "disabled"}></td>${edita ? `<td style="width:60px"><button type="button" class="peq warn" data-x="${i}">✕</button></td>` : ""}</tr>`).join("") || '<tr><td colspan="4" class="muted">Nenhuma unidade.</td></tr>'}
+          <td style="width:70px"><input data-i="${i}" data-k="uf" value="${esc(u.uf || "")}" maxlength="2" ${edita ? "" : "disabled"}></td>
+          <td style="width:130px"><input data-i="${i}" data-k="lat" value="${esc(u.lat ?? "")}" inputmode="decimal" placeholder="-23.670787" ${edita ? "" : "disabled"}></td>
+          <td style="width:130px"><input data-i="${i}" data-k="lng" value="${esc(u.lng ?? "")}" inputmode="decimal" placeholder="-46.705246" ${edita ? "" : "disabled"}></td>
+          <td style="width:90px"><input data-i="${i}" data-k="raio" value="${esc(u.raio ?? (u.lat != null ? 200 : ""))}" inputmode="numeric" placeholder="200" ${edita ? "" : "disabled"}>${u.lat != null ? `<a class="sub" href="https://www.google.com/maps?q=${u.lat},${u.lng}" target="_blank" rel="noopener">ver no mapa</a>` : ""}</td>
+          ${edita ? `<td style="width:60px"><button type="button" class="peq warn" data-x="${i}">✕</button></td>` : ""}</tr>`).join("") || '<tr><td colspan="7" class="muted">Nenhuma unidade.</td></tr>'}
         </tbody></table></div>${edita ? `<div class="acoes"><button type="button" id="uN">+ Unidade</button><button type="button" class="primary" id="uS">Salvar unidades</button></div>` : ""}</section>`;
       lig();
       $$("input[data-i]", c).forEach(inp => inp.oninput = () => { lista[+inp.dataset.i][inp.dataset.k] = inp.value; });
@@ -694,13 +708,13 @@ async function rCadastros(c) {
   // ── colaboradores ──
   const lista = await api("/colaboradores");
   const setores = [...new Map(lista.map(p => [p.setor_id, p.setor])).entries()].sort((a, b) => a[1].localeCompare(b[1], "pt-BR"));
-  const sit = p => !p.cadastrado ? "sem" : !p.ativo ? "inativo" : !p.digitais.length ? "sem_digital" : "ok";
-  const SIT = { ok: ["Ativo com digital", "p-ok"], sem_digital: ["Ativo, falta digital", "p-warn"], inativo: ["Inativo no ponto", "p-cinza"], sem: ["Sem cadastro", "p-azul"] };
+  const sit = p => !p.cadastrado ? "sem" : !p.ativo ? "inativo" : p.app && !p.digitais.length ? "app" : !p.digitais.length ? "sem_digital" : "ok";
+  const SIT = { ok: ["Ativo com digital", "p-ok"], sem_digital: ["Ativo, falta digital", "p-warn"], inativo: ["Inativo no ponto", "p-cinza"], sem: ["Sem cadastro", "p-azul"], app: ["Ativo, app do celular", "p-ok"] };
   const cont = {}; lista.forEach(p => cont[sit(p)] = (cont[sit(p)] || 0) + 1);
   const f = filtroCad, nrm = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
   const vis = lista.filter(p => (!f.setor || p.setor_id === f.setor) && (!f.situacao || sit(p) === f.situacao) && (!f.busca || nrm(p.nome + " " + p.cargo + " " + p.cpf + " " + p.matricula).includes(nrm(f.busca))));
   c.innerHTML = `<section>${head}${subnav}${aviso}
-    <div class="kpis">${Object.entries(SIT).map(([k, [n]]) => `<button type="button" class="kpi ${{ ok: "k-ok", sem_digital: "k-warn", inativo: "k-cinza", sem: "k-azul" }[k]}${f.situacao === k ? " ativo" : ""}" data-sit="${k}"><span>${n}</span><b>${cont[k] || 0}</b></button>`).join("")}</div>
+    <div class="kpis">${Object.entries(SIT).map(([k, [n]]) => `<button type="button" class="kpi ${{ ok: "k-ok", sem_digital: "k-warn", inativo: "k-cinza", sem: "k-azul", app: "k-ok" }[k]}${f.situacao === k ? " ativo" : ""}" data-sit="${k}"><span>${n}</span><b>${cont[k] || 0}</b></button>`).join("")}</div>
     <div class="filtros"><label class="f" style="grid-column:span 2">Buscar<input id="cB" value="${esc(f.busca)}" placeholder="Nome, cargo, CPF ou matrícula"></label>
       <label class="f">Setor<select id="cS"><option value="">Todos os setores</option>${setores.map(([id, n]) => `<option value="${esc(id)}"${id === f.setor ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
       <button type="button" class="peq" id="cR" title="Lê o Organograma de novo">↻ Atualizar do Organograma</button></div>
@@ -731,6 +745,10 @@ function dlgColab(p, depois) {
     <div class="box"><h3>Jornada ${p.jornada_sugerida && j.entrada ? '<span class="pill p-azul">sugerida pelo horário do Organograma — confira</span>' : ""}</h3>
       <div class="dias-sem">${DIAS.map((d, i) => `<label><input type="checkbox" data-d="${i}"${(j.dias || []).includes(i) ? " checked" : ""} ${dis}>${d}</label>`).join("")}</div>
       <div class="grade" style="margin-top:10px">${hora("entrada", "Entrada")}${hora("saida_int", "Saída p/ intervalo")}${hora("retorno", "Volta do intervalo")}${hora("saida", "Saída")}</div></div>
+    <div class="box"><h3>App de ponto (celular)</h3>
+      <label class="chk"><input type="checkbox" id="apL"${p.app ? " checked" : ""} ${dis}> <span><b>Liberado para usar o app</b> — entra uma vez com o login do PQI (mesmo e-mail do Organograma) e bate com a digital do celular, só dentro do raio de um local com GPS.</span></label>
+      <label class="chk" style="margin-top:6px"><input type="checkbox" id="apF"${p.app_foto ? " checked" : ""} ${dis}> <span><b>Pode registrar por foto do comprovante</b> — a foto entra no espelho como inclusão, com a imagem para conferir.</span></label>
+      <div id="apD" class="muted" style="font-size:13px;margin-top:8px">Carregando celulares…</div></div>
     <div class="box"><h3>Digitais</h3>
       <div class="dedos">${p.digitais.length ? p.digitais.map(d => `<span class="dedo tem">☝ ${esc(DEDOS[d.dedo] || "Dedo " + d.dedo)} <span class="muted" style="font-size:12px">${esc((d.em || "").slice(0, 10).split("-").reverse().join("/"))} · ${esc(d.por || "")}</span>${exclui ? ` <button type="button" class="peq warn" data-xd="${d.dedo}" title="Excluir esta digital">✕</button>` : ""}</span>`).join("") : '<span class="muted">Nenhuma digital cadastrada. Cadastre 2 dedos (se um machucar, o outro funciona).</span>'}</div>
       ${edita ? `<div class="grade" style="margin-top:12px"><label class="f">Dedo<select id="dd">${Object.entries(DEDOS).map(([k, n]) => `<option value="${k}"${+k === (p.digitais.length ? 7 : 2) ? " selected" : ""}>${n}</option>`).join("")}</select></label>
@@ -739,7 +757,16 @@ function dlgColab(p, depois) {
         <div class="acoes"><button type="button" id="dL"${INI.cripto_ok ? "" : " disabled"}>☝ Ler digital no leitor</button>${INI.admin ? `<button type="button" class="peq" id="dT"${INI.cripto_ok ? "" : " disabled"}>Gravar digital de teste</button>` : ""}<span class="muted" id="dMsg" style="font-size:13px"></span></div>` : ""}</div>
     <div class="acts"><button type="button" id="cC">${edita ? "Cancelar" : "Fechar"}</button>${edita ? '<button type="button" class="primary" id="cS">Salvar cadastro</button>' : ""}</div>`, (el, fechar) => {
     $("#cC", el).onclick = fechar;
+    const celulares = async () => {   // [v10.8] celulares conectados ao app de ponto
+      try { const l = await api(`/app-aparelhos?pid=${encodeURIComponent(p.pid)}`);
+        $("#apD", el).innerHTML = l.length ? l.map(a => `<div style="display:flex;gap:8px;align-items:center;margin-top:4px"><span>${a.ativo ? "📱" : "⛔"} ${esc((a.aparelho || "Celular").slice(0, 60))}</span>
+          <span class="muted">· desde ${esc((a.criado_em || "").slice(0, 10).split("-").reverse().join("/"))}${a.ultimo_uso ? " · último uso " + esc(a.ultimo_uso.slice(0, 16).replace("T", " ")) : ""}${a.digital ? " · digital cadastrada" : " · sem digital"}</span>
+          ${edita ? `<button type="button" class="peq${a.ativo ? " warn" : ""}" data-apb="${esc(a.id)}" data-at="${a.ativo ? 0 : 1}">${a.ativo ? "Bloquear" : "Ativar"}</button>` : ""}</div>`).join("") : "Nenhum celular conectado ainda.";
+        $$("[data-apb]", el).forEach(b => b.onclick = async () => { try { await put(`/app-aparelhos/${b.dataset.apb}`, { ativo: b.dataset.at === "1" }); toast(b.dataset.at === "1" ? "Celular ativado." : "Celular bloqueado — o app para de funcionar nele."); celulares(); } catch (e) { toast(e.message, true); } });
+      } catch (_) { $("#apD", el).textContent = ""; } };
+    celulares();
     const dados = () => ({ cpf: $("#cpf", el).value, matricula: $("#mat", el).value, unidade_id: $("#uni", el).value, ativo: $("#atv", el).value === "1",
+      app: $("#apL", el).checked, app_foto: $("#apF", el).checked,
       jornada: { dias: $$("[data-d]", el).filter(i => i.checked).map(i => +i.dataset.d), ...Object.fromEntries($$("[data-j]", el).map(i => [i.dataset.j, i.value])) } });
     const salvar = async () => { const r = await put(`/colaboradores/${encodeURIComponent(p.pid)}`, dados()); Object.assign(p, r); return r; };
     if ($("#cS", el)) $("#cS", el).onclick = async () => { try { await salvar(); toast("Cadastro salvo."); fechar(); } catch (e) { toast(e.message, true); } };
