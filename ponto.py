@@ -416,7 +416,7 @@ def org_pessoas(forcar: bool = False) -> dict:
                                   "setor_id": s["id"], "setor": d.get("nome") or "", "cor": d.get("cor") or "",
                                   "subsetor": p.get("subsetor") or "", "gestor": nomes.get(p.get("gestor_id")) or "",
                                   "escala": p.get("escala") or "", "horario": p.get("horario") or "",
-                                  "email": p.get("email") or ""}
+                                  "email": p.get("email") or "", "admissao": str(p.get("admissao") or "")[:10]}
             _org.update(em=time.time(), pessoas=saida)
         return _org["pessoas"]
 
@@ -511,6 +511,9 @@ def _hash(m: dict, anterior: str) -> str:
 def registrar_marcacao(p: dict, terminal_id: str, unidade_id: str, metodo: str, score: Optional[int],
                        momento_aparelho: str, operador: dict, extra: Optional[dict] = None) -> dict:
     regras = cfg()["regras"]
+    fer = em_ferias(p["pid"], hoje())   # [v10.15] de férias não bate ponto
+    if fer:
+        raise HTTPException(403, f"{p['nome'].split()[0]}, você está de férias até {date.fromisoformat(fer['fim']).strftime('%d/%m')}. Bom descanso! 🌴")
     with TRAVA:
         _carregar_marc()
         ultima = next((m for m in reversed(_marc["lista"]) if m["pid"] == p["pid"]), None)
@@ -579,6 +582,135 @@ def ajustes_do(pid: str, d: str) -> list:
 # ══════════════════════════════════════════════════════════════════════════
 # APURAÇÃO — funções puras (testadas em testes_ponto.py)
 # ══════════════════════════════════════════════════════════════════════════
+# ══════════════════════════════════════════════════════════════════════════
+# [v10.15] FÉRIAS — pedido pelo app, gestor aprova, Admin do Ponto confirma (ou lança direto).
+# Regras da CLT: direito após 12 meses da contratação (data no Organograma); 30 dias por período
+# aquisitivo, em até 3 partes (uma com 14 dias ou mais, as outras com 5 ou mais); não pode começar
+# nos 2 dias antes de feriado ou de folga (art. 134). Dias aprovados ficam travados no ponto.
+# ══════════════════════════════════════════════════════════════════════════
+COL_FER = "pto_ferias"
+_fer: Optional[list] = None
+FER_ATIVAS = ("pedido", "gestor_ok", "aprovado")
+FER_NOMES = {"pedido": "Aguardando o gestor", "gestor_ok": "Aguardando o RH", "aprovado": "Aprovada",
+             "recusado": "Recusada", "cancelado": "Cancelada"}
+
+
+def ferias_todas() -> list:
+    global _fer
+    with TRAVA:
+        if _fer is None:
+            _fer = sorted(_fs_todos(COL_FER), key=lambda f: f.get("inicio") or "")
+        return _fer
+
+
+def _fer_gravar(f: dict) -> None:
+    _fs_set(COL_FER, f["id"], {k: v for k, v in f.items() if k != "_id"})
+    lst = ferias_todas()
+    if not any(x is f for x in lst):
+        lst.append(f)
+        lst.sort(key=lambda x: x.get("inicio") or "")
+
+
+def em_ferias(pid: str, d: str) -> Optional[dict]:
+    """Férias aprovadas que cobrem o dia d (ou None)."""
+    return next((f for f in ferias_todas() if f.get("pid") == pid and f.get("status") == "aprovado"
+                 and (f.get("inicio") or "") <= d <= (f.get("fim") or "")), None)
+
+
+def _mais_anos(d: date, n: int) -> date:
+    try:
+        return d.replace(year=d.year + n)
+    except ValueError:            # 29/02
+        return d.replace(year=d.year + n, day=28)
+
+
+def periodos_ferias(p: dict, ignorar: str = "") -> list:
+    """Períodos aquisitivos já completos da pessoa, com o que foi usado/pedido em cada um."""
+    adm = p.get("admissao") or ""
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", adm):
+        return []
+    a0, hj = date.fromisoformat(adm), date.fromisoformat(hoje())
+    meus = [f for f in ferias_todas() if f.get("pid") == p["pid"] and f.get("status") in FER_ATIVAS and f.get("id") != ignorar]
+    saida, k = [], 1
+    while _mais_anos(a0, k) <= _mais_anos(hj, 2) and k < 80:   # períodos que já fecharam (e os próximos 2 anos, para pedidos futuros)
+        ini, fim = _mais_anos(a0, k - 1), _mais_anos(a0, k) - timedelta(days=1)
+        partes = [f for f in meus if f.get("periodo") == k]
+        saida.append({"n": k, "de": ini.isoformat(), "ate": fim.isoformat(), "libera_em": _mais_anos(a0, k).isoformat(),
+                      "limite": (_mais_anos(a0, k + 1) - timedelta(days=1)).isoformat(),
+                      "usados": sum(int(f.get("dias") or 0) for f in partes), "partes": [int(f.get("dias") or 0) for f in partes],
+                      "vencido": (_mais_anos(a0, k + 1) - timedelta(days=1)).isoformat() < hj.isoformat()})
+        k += 1
+    return saida
+
+
+def validar_ferias(p: dict, inicio: str, dias: int, ignorar: str = "", retroativo: bool = False) -> dict:
+    """Confere as regras e devolve {inicio, fim, dias, periodo}. Recusa com a explicação em português."""
+    if not p.get("admissao"):
+        raise HTTPException(400, "Falta a data de contratação no Organograma. Fale com o RH.")
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", inicio or ""):
+        raise HTTPException(400, "Escolha o primeiro dia das férias.")
+    try:
+        dias = int(dias)
+    except (TypeError, ValueError):
+        raise HTTPException(400, "Informe quantos dias.")
+    if not 5 <= dias <= 30:
+        raise HTTPException(400, "Cada parte das férias tem de 5 a 30 dias.")
+    d0 = date.fromisoformat(inicio)
+    if not retroativo and inicio <= hoje():
+        raise HTTPException(400, "As férias precisam começar a partir de amanhã.")
+    fim = (d0 + timedelta(days=dias - 1)).isoformat()
+    a0 = date.fromisoformat(p["admissao"])
+    if d0 < _mais_anos(a0, 1):
+        raise HTTPException(400, f"Férias só depois de 12 meses de casa: a partir de {_mais_anos(a0, 1).strftime('%d/%m/%Y')}.")
+    # não começar nos 2 dias antes de feriado ou folga (descanso semanal)
+    feriados = [f.get("data") for f in cfg()["feriados"]]
+    for k in (1, 2):
+        dk = (d0 + timedelta(days=k)).isoformat()
+        if dk in feriados or (d0 + timedelta(days=k)).weekday() not in ((p.get("jornada") or {}).get("dias") or [0, 1, 2, 3, 4]):
+            raise HTTPException(400, f"Pela CLT, as férias não podem começar nos 2 dias antes de folga ou feriado ({(d0 + timedelta(days=k)).strftime('%d/%m')} é "
+                                     f"{'feriado' if dk in feriados else 'folga'}). Escolha outro dia de início.")
+    # sem sobrepor outras férias
+    for f in ferias_todas():
+        if f.get("pid") == p["pid"] and f.get("status") in FER_ATIVAS and f.get("id") != ignorar and not (fim < f["inicio"] or inicio > f["fim"]):
+            raise HTTPException(400, f"Já existe férias de {date.fromisoformat(f['inicio']).strftime('%d/%m')} a {date.fromisoformat(f['fim']).strftime('%d/%m')} nesse período.")
+    # período aquisitivo com saldo (o mais antigo primeiro), que já esteja liberado no início das férias
+    per = next((x for x in periodos_ferias(p, ignorar) if x["usados"] < 30 and x["libera_em"] <= inicio), None)
+    if not per:
+        raise HTTPException(400, "Não há saldo de férias liberado para essa data.")
+    saldo = 30 - per["usados"]
+    if dias > saldo:
+        raise HTTPException(400, f"O saldo do período {date.fromisoformat(per['de']).strftime('%d/%m/%Y')}–{date.fromisoformat(per['ate']).strftime('%d/%m/%Y')} é de {saldo} dias.")
+    partes = per["partes"] + [dias]
+    if len(partes) > 3:
+        raise HTTPException(400, "As férias podem ser divididas em no máximo 3 partes.")
+    resto = saldo - dias
+    if 0 < resto < 5:
+        raise HTTPException(400, f"Sobrariam {resto} dia(s): cada parte precisa ter pelo menos 5 dias. Peça {saldo} dias ou no máximo {saldo - 5}.")
+    if not any(x >= 14 for x in partes) and not (resto >= 14 and len(partes) < 3):
+        raise HTTPException(400, "Uma das partes precisa ter pelo menos 14 dias corridos.")
+    if resto and len(partes) == 3:
+        raise HTTPException(400, f"Esta seria a 3ª parte: peça os {saldo} dias que faltam.")
+    return {"inicio": inicio, "fim": fim, "dias": dias, "periodo": per["n"],
+            "periodo_de": per["de"], "periodo_ate": per["ate"], "limite": per["limite"]}
+
+
+def ferias_publica(f: dict) -> dict:
+    p = pessoa(f.get("pid") or "")
+    return {k: f.get(k) for k in ("id", "pid", "inicio", "fim", "dias", "status", "periodo", "periodo_de", "periodo_ate", "limite",
+                                  "pedido_em", "pedido_por", "origem", "obs", "historico", "motivo")} | {
+        "nome": p.get("nome") or f.get("pid"), "setor": p.get("setor") or "", "gestor": p.get("gestor") or "", "situacao": FER_NOMES.get(f.get("status"), f.get("status"))}
+
+
+def criar_ferias(p: dict, inicio: str, dias: int, por: str, origem: str, obs: str = "", status: str = "pedido", retroativo: bool = False) -> dict:
+    with TRAVA:
+        v = validar_ferias(p, inicio, dias, retroativo=retroativo)
+        agora_iso = agora().isoformat(timespec="seconds")
+        f = {"id": uuid.uuid4().hex, "pid": p["pid"], **v, "status": status, "origem": origem, "obs": (obs or "").strip()[:400],
+             "pedido_em": agora_iso, "pedido_por": por, "historico": [{"em": agora_iso, "por": por, "acao": "lançou (RH)" if origem == "rh" else "pediu"}]}
+        _fer_gravar(f)
+        return f
+
+
 def previsto_do_dia(j: dict, d: str, feriados: List[str]) -> dict:
     """Minutos previstos e horários do dia, pela jornada (dias: 0=segunda … 6=domingo)."""
     wd = date.fromisoformat(d).weekday()
@@ -653,8 +785,10 @@ def espelho(pid: str, de: str, ate: str, com_teste: bool = False) -> dict:
         hms = [m["momento"][11:16] for m in ms if m["nsr"] not in fora]
         hms += [a["horario"] for a in ajs if a["tipo"] == "incluir" and hm_ok(a.get("horario"))]
         abon = any(a["tipo"] == "abonar" for a in ajs)
-        prev = previsto_do_dia(p["jornada"], d, feriados)
+        fer = em_ferias(pid, d)
+        prev = {"min": 0, "entrada": None, "saida": None, "intervalo": 0} if fer else previsto_do_dia(p["jornada"], d, feriados)
         r = apurar_dia(hms, prev, regras, abon)
+        r["ferias"] = bool(fer)
         if d >= h:   # o dia ainda está acontecendo: sem falta, sem "batida faltando" e sem saldo
             r["inconsistencias"] = [i for i in r["inconsistencias"] if i not in ("falta", "marcacao_impar", "intervalo_curto")]
             r.update(falta=False, saldo=0, em_andamento=True)
@@ -722,7 +856,7 @@ def r_hoje(request: Request, unidade: str = "", setor: str = ""):
     ms = [m for m in marcacoes(d, d)]
     feriados = [f.get("data") for f in cfg()["feriados"]]
     agora_min = agora().hour * 60 + agora().minute
-    pessoas, cont = [], {"presentes": 0, "intervalo": 0, "sairam": 0, "ausentes": 0, "atrasados": 0, "folga": 0, "sem_cadastro": 0}
+    pessoas, cont = [], {"presentes": 0, "intervalo": 0, "sairam": 0, "ausentes": 0, "atrasados": 0, "folga": 0, "ferias": 0, "sem_cadastro": 0}
     for p in pessoas_todas():
         if not p["ativo"]:
             if p["no_organograma"]:
@@ -733,9 +867,12 @@ def r_hoje(request: Request, unidade: str = "", setor: str = ""):
         if setor and p["setor_id"] != setor:
             continue
         bs = batidas_efetivas(p["pid"], d, ms)   # [v10.10] conta exclusões, edições e fotos do app
-        prev = previsto_do_dia(p["jornada"], d, feriados)
+        fer = em_ferias(p["pid"], d)
+        prev = {"min": 0, "entrada": None, "saida": None, "intervalo": 0} if fer else previsto_do_dia(p["jornada"], d, feriados)
         n = len(bs)
-        if n == 0:
+        if n == 0 and fer:
+            st = "ferias"
+        elif n == 0:
             st = "folga" if not prev["min"] else ("ausente" if prev["entrada"] is not None and agora_min > prev["entrada"] + cfg()["regras"]["tol_marcacao"] else "aguardando")
         else:
             st = ["trabalhando", "intervalo", "trabalhando", "saiu"][min(n, 4) - 1] if n <= 4 else ("trabalhando" if n % 2 else "saiu")
@@ -748,6 +885,8 @@ def r_hoje(request: Request, unidade: str = "", setor: str = ""):
             cont["sairam"] += 1
         elif st == "ausente":
             cont["ausentes"] += 1
+        elif st == "ferias":
+            cont["ferias"] = cont.get("ferias", 0) + 1
         elif st == "folga":
             cont["folga"] += 1
         if atraso:
@@ -1090,6 +1229,8 @@ class Padrao(BaseModel):
 def padrao_do_dia(p: dict, d: str) -> List[str]:
     """Horários da jornada cadastrada para o dia (entrada, saída p/ intervalo, volta, saída)."""
     j = p.get("jornada") or {}
+    if em_ferias(p["pid"], d):
+        return []
     if p.get("jornada_sugerida") or not previsto_do_dia(j, d, [f.get("data") for f in cfg()["feriados"]])["min"]:
         return []
     hs = [j.get("entrada"), j.get("saida_int"), j.get("retorno"), j.get("saida")] if j.get("saida_int") and j.get("retorno") else [j.get("entrada"), j.get("saida")]
@@ -1125,6 +1266,9 @@ def r_tratar_padrao(t: Padrao, request: Request):
                 pulados.append({"pessoa": pid, "data": d, "motivo": "sem cadastro no ponto"})
                 continue
             hs = padrao_do_dia(p, d)
+            if not hs and em_ferias(pid, d):
+                pulados.append({"pessoa": pid, "data": d, "nome": p["nome"], "motivo": "de férias nesse dia"})
+                continue
             if not hs:
                 pulados.append({"pessoa": pid, "data": d, "nome": p["nome"], "motivo": "sem jornada confirmada para esse dia"})
                 continue
@@ -1145,6 +1289,89 @@ def r_tratar_padrao(t: Padrao, request: Request):
                 lista.append(r)
             feitos += 1
     return {"ajustados": feitos, "pulados": pulados}
+
+
+# ─── [v10.15] FÉRIAS no painel ───
+class FeriasRH(BaseModel):
+    pessoa: str
+    inicio: str
+    dias: int
+    obs: str = ""
+    retroativo: bool = False
+
+
+class FeriasAcao(BaseModel):
+    acao: str                 # gestor_ok · aprovar · recusar · cancelar
+    motivo: str = ""
+
+
+@router.get("/ferias")
+def r_ferias(request: Request, pessoa: str = "", status: str = ""):
+    exigir(request, "tratamento", 1, "Ver as férias")
+    lst = [ferias_publica(f) for f in ferias_todas() if (not pessoa or f.get("pid") == pessoa) and (not status or f.get("status") == status)]
+    cont = {k: sum(1 for f in ferias_todas() if f.get("status") == k) for k in FER_NOMES}
+    cont["em_ferias_hoje"] = sum(1 for f in ferias_todas() if f.get("status") == "aprovado" and f["inicio"] <= hoje() <= f["fim"])
+    return {"ferias": lst, "contagem": cont, "hoje": hoje()}
+
+
+@router.get("/ferias/saldo/{pid}")
+def r_ferias_saldo(pid: str, request: Request):
+    exigir(request, "tratamento", 1, "Ver as férias")
+    p = pessoa(pid)
+    return {"pid": pid, "nome": p["nome"], "admissao": p.get("admissao") or "", "periodos": periodos_ferias(p)}
+
+
+@router.post("/ferias")
+def r_ferias_lancar(f: FeriasRH, request: Request):
+    """Admin do Ponto lança as férias direto (já aprovadas)."""
+    exigir(request, "tratamento", 4, "Lançar férias")
+    q = quem(request)
+    p = pessoa(f.pessoa)
+    if not p["cadastrado"]:
+        raise HTTPException(404, "Pessoa sem cadastro no Ponto.")
+    return ferias_publica(criar_ferias(p, f.inicio, f.dias, q["por"], "rh", f.obs, status="aprovado", retroativo=f.retroativo))
+
+
+@router.post("/ferias/{fid}/acao")
+def r_ferias_acao(fid: str, a: FeriasAcao, request: Request):
+    q = quem(request)
+    with TRAVA:
+        f = next((x for x in ferias_todas() if x.get("id") == fid), None)
+        if not f:
+            raise HTTPException(404, "Pedido de férias não encontrado.")
+        st, motivo = f.get("status"), (a.motivo or "").strip()
+        if a.acao == "gestor_ok":
+            exigir(request, "tratamento", 3, "Aprovar férias como gestor")
+            if st != "pedido":
+                raise HTTPException(400, "Esse pedido não está aguardando o gestor.")
+            novo, txt = "gestor_ok", "aprovou (gestor)"
+        elif a.acao == "aprovar":
+            exigir(request, "tratamento", 4, "Aprovar férias")
+            if st not in ("pedido", "gestor_ok"):
+                raise HTTPException(400, "Esse pedido não está aguardando aprovação.")
+            novo, txt = "aprovado", "aprovou (RH)" + (" sem passar pelo gestor" if st == "pedido" else "")
+        elif a.acao == "recusar":
+            exigir(request, "tratamento", 3 if st == "pedido" else 4, "Recusar férias")
+            if st not in ("pedido", "gestor_ok"):
+                raise HTTPException(400, "Só dá para recusar pedido que ainda não foi aprovado.")
+            if len(motivo) < 3:
+                raise HTTPException(400, "Escreva o motivo da recusa (a pessoa vê no app).")
+            novo, txt = "recusado", "recusou"
+        elif a.acao == "cancelar":
+            exigir(request, "tratamento", 4, "Cancelar férias")
+            if st not in FER_ATIVAS:
+                raise HTTPException(400, "Essas férias já estão encerradas.")
+            if len(motivo) < 3:
+                raise HTTPException(400, "Escreva o motivo do cancelamento.")
+            novo, txt = "cancelado", "cancelou"
+        else:
+            raise HTTPException(400, "Ação inválida.")
+        f["status"] = novo
+        if motivo:
+            f["motivo"] = motivo
+        f.setdefault("historico", []).append({"em": agora().isoformat(timespec="seconds"), "por": q["por"], "acao": txt, "motivo": motivo})
+        _fer_gravar(f)
+    return ferias_publica(f)
 
 
 class Desfazer(BaseModel):
