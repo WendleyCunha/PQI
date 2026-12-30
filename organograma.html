@@ -1063,7 +1063,7 @@ function visaoNivel(c,s){
 }
 
 // ─── Lista e edição em tabela ───
-const COLS_LISTA=[["nome","Nome",170],["cargo","Cargo",160],["nivel","Nível",150],["subsetor","Subsetor",130],["gestor_id","Responde a",170],["extras","Também responde a",150],["escala","Escala",90],["horario","Horário",130],["email","E-mail",200],["ramal","Ramal / telefone",130],["vaga","Vaga",70]];
+const COLS_LISTA=[["nome","Nome",170],["cargo","Cargo",160],["nivel","Nível",150],["subsetor","Subsetor",130],["gestor_id","Responde a",170],["extras","Também responde a",150],["escala","Escala",90],["horario","Horário",130],["admissao","Contratação",130],["email","E-mail",200],["ramal","Ramal / telefone",130],["vaga","Vaga",70]];
 let ORG_ORD={k:"",dir:1};
 function larguraCol(k,pad){ try{ const w=JSON.parse(localStorage.getItem("org_cols_w")||"{}")[k]; return w>=50?w:pad; }catch(_){ return pad; } }
 function guardarLargura(k,w){ try{ const m=JSON.parse(localStorage.getItem("org_cols_w")||"{}"); m[k]=Math.round(w); localStorage.setItem("org_cols_w",JSON.stringify(m)); }catch(_){} }
@@ -1080,7 +1080,7 @@ function visaoLista(c,s){
         <td><input data-k="subsetor" list="dl-sub" value="${esc(p.subsetor)}" aria-label="Subsetor"></td>
         <td><select data-k="gestor_id" aria-label="Responde a"><option value="">— topo do setor —</option>${ordenarPessoas(d.pessoas.filter(x=>x.id!==p.id&&!descendentes(d,p.id).has(x.id))).map(x=>`<option value="${x.id}"${x.id===p.gestor_id?" selected":""}>${esc(tx(x.nome)||"(vaga)")}${x.cargo?" — "+esc(x.cargo):""}</option>`).join("")}</select></td>
         <td><span class="muted" style="display:block;padding:7px;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc((p.extras||[]).map(x=>nomeP(d,x)).join(", "))}">${esc((p.extras||[]).map(x=>nomeP(d,x)).join(", ")||"—")}</span></td>
-        <td><input data-k="escala" list="dl-escala" value="${esc(p.escala)}" aria-label="Escala"></td><td><input data-k="horario" value="${esc(p.horario)}" aria-label="Horário"></td>
+        <td><input data-k="escala" list="dl-escala" value="${esc(p.escala)}" aria-label="Escala"></td><td><input data-k="horario" value="${esc(p.horario)}" aria-label="Horário"></td><td><input data-k="admissao" type="date" value="${esc(p.admissao||"")}" aria-label="Data de contratação"></td>
         <td><input data-k="email" value="${esc(p.email)}" aria-label="E-mail"></td><td><input data-k="ramal" value="${esc(p.ramal)}" aria-label="Ramal"></td>
         <td><select data-k="vaga" aria-label="Vaga"><option value="">Não</option><option value="1"${p.vaga?" selected":""}>Sim</option></select></td>
         <td style="white-space:nowrap"><button type="button" class="ib" data-ed title="Editar tudo">✏️</button><button type="button" class="ib" data-del title="Excluir">🗑</button></td></tr>`).join("")
@@ -1307,10 +1307,12 @@ function desenharGaveta(){
       <div class="multi">${(()=>{ const ops=ordenarPessoas(gestores.filter(x=>x.id!==p.gestor_id)); return ops.length?ops.map(x=>`<label><input type="checkbox" data-ex="${x.id}" ${(p.extras||[]).includes(x.id)?"checked":""}> ${esc(tx(x.nome)||"(vaga)")}${x.cargo?` <span class="muted" style="font-size:12px">— ${esc(x.cargo)}</span>`:""}</label>`).join(""):'<span class="muted" style="font-size:13px">Ninguém disponível.</span>'; })()}</div></div>
     <div class="grade"><label class="f">Escala<input id="dwEscala" list="dl-escala" value="${esc(p.escala)}" placeholder="5x2, 6x1, 12x36"></label>
       <label class="f">Horário<input id="dwHorario" value="${esc(p.horario)}" placeholder="08:00 às 17:00"></label></div>
+    <div class="grade"><label class="f">Data de contratação<input id="dwAdmissao" type="date" value="${esc(p.admissao||"")}" max="${new Date().toISOString().slice(0,10)}"></label>
+      <span class="f" style="font-size:12.5px;color:var(--ink-3,#777);align-self:end;padding-bottom:8px">Usada no Ponto para as férias (direito após 12 meses).</span></div>
     <div class="grade"><label class="f">E-mail<input id="dwEmail" type="email" value="${esc(p.email)}"></label><label class="f">Ramal / telefone<input id="dwRamal" value="${esc(p.ramal)}"></label></div>
     <label class="f">Observações<textarea id="dwObs" rows="3">${esc(p.obs)}</textarea></label>`;
   const C=$("#dwCorpo");
-  [["dwNome","nome"],["dwCargo","cargo"],["dwSub2","subsetor"],["dwEscala","escala"],["dwHorario","horario"],["dwEmail","email"],["dwRamal","ramal"],["dwObs","obs"]].forEach(([id,k])=>{ $("#"+id,C).oninput=e=>{ p[k]=e.target.value; }; });
+  [["dwNome","nome"],["dwCargo","cargo"],["dwSub2","subsetor"],["dwEscala","escala"],["dwHorario","horario"],["dwAdmissao","admissao"],["dwEmail","email"],["dwRamal","ramal"],["dwObs","obs"]].forEach(([id,k])=>{ $("#"+id,C).oninput=e=>{ p[k]=e.target.value; }; });
   $("#dwVaga",C).onchange=e=>{ p.vaga=e.target.checked; };
   $("#dwGestor",C).onchange=e=>{ p.gestor_id=e.target.value; p._gSug=false; p.extras=(p.extras||[]).filter(x=>x!==p.gestor_id); desenharGaveta(); };
   $("#dwAbaixo",C).onchange=e=>{ p.abaixo_de=e.target.value; };
@@ -1453,8 +1455,8 @@ function excelJS(){ if(window.ExcelJS) return Promise.resolve(window.ExcelJS);
 async function exportarExcel(lista){
   await salvarTudo();
   const X=await excelJS(), wb=new X.Workbook();
-  const cols=[["setor","Setor"],["subsetor","Subsetor"],["nivel","Nível"],["nivel_nome","Descrição do nível"],["nome","Nome"],["cargo","Cargo"],["gestor","Responde a"],["extras","Também responde a"],["abaixo","Posicionado abaixo de"],["escala","Escala"],["horario","Horário"],["email","E-mail"],["ramal","Ramal / telefone"],["vaga","Vaga em aberto"],["obs","Observações"]];
-  const linhasDe=s=>ordenarPessoas(s.dados.pessoas).map(p=>{ const g=gestorDe(s.dados,p); return {setor:s.dados.nome,subsetor:p.subsetor,nivel:sig(p.nivel),nivel_nome:nomeNivel(p.nivel),nome:p.nome||(p.vaga?"(vaga em aberto)":""),cargo:p.cargo,gestor:g?(g.nome||"(vaga)"):"",extras:(p.extras||[]).map(x=>nomeP(s.dados,x)).join(", "),abaixo:p.abaixo_de?nomeP(s.dados,p.abaixo_de):"",escala:p.escala,horario:p.horario,email:p.email,ramal:p.ramal,vaga:p.vaga?"Sim":"Não",obs:p.obs}; });
+  const cols=[["setor","Setor"],["subsetor","Subsetor"],["nivel","Nível"],["nivel_nome","Descrição do nível"],["nome","Nome"],["cargo","Cargo"],["gestor","Responde a"],["extras","Também responde a"],["abaixo","Posicionado abaixo de"],["escala","Escala"],["horario","Horário"],["admissao","Contratação"],["email","E-mail"],["ramal","Ramal / telefone"],["vaga","Vaga em aberto"],["obs","Observações"]];
+  const linhasDe=s=>ordenarPessoas(s.dados.pessoas).map(p=>{ const g=gestorDe(s.dados,p); return {setor:s.dados.nome,subsetor:p.subsetor,nivel:sig(p.nivel),nivel_nome:nomeNivel(p.nivel),nome:p.nome||(p.vaga?"(vaga em aberto)":""),cargo:p.cargo,gestor:g?(g.nome||"(vaga)"):"",extras:(p.extras||[]).map(x=>nomeP(s.dados,x)).join(", "),abaixo:p.abaixo_de?nomeP(s.dados,p.abaixo_de):"",escala:p.escala,horario:p.horario,admissao:p.admissao?p.admissao.split("-").reverse().join("/"):"",email:p.email,ramal:p.ramal,vaga:p.vaga?"Sim":"Não",obs:p.obs}; });
   const aba=(nome,linhas)=>{ const ws=wb.addWorksheet(nome);
     ws.addRow(cols.map(c=>c[1])); ws.getRow(1).eachCell(c=>{ c.font={bold:true,color:{argb:"FFFFFFFF"}}; c.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF2E4A7A"}}; });
     linhas.forEach(l=>ws.addRow(cols.map(c=>l[c[0]]??"")));

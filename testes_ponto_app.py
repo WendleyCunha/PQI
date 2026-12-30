@@ -252,7 +252,31 @@ def teste_excluir_e_hoje():
     ok(c.post("/api/ponto-app/excluir", headers=cab, json={"ajuste": "naoexiste"}).status_code == 404, "não exclui o que não é dele")
 
 
+def teste_ferias_app():
+    print("Férias pelo app")
+    from datetime import date, timedelta
+    c = montar()
+    preparar(c)
+    _, cab = entrar(c)
+    P._fer = None
+    T.ORG[0]["dados"]["pessoas"][1]["admissao"] = (date.fromisoformat(P.hoje()) - timedelta(days=800)).isoformat()
+    P.org_pessoas(forcar=True)
+    r = c.get("/api/ponto-app/ferias", headers=cab).json()
+    ok(r["admissao"] and r["periodos"][0]["saldo"] == 30, "app mostra a contratação e o saldo de 30 dias")
+    d = date.fromisoformat(P.hoje()) + timedelta(days=1)
+    while d.weekday() != 0:
+        d += timedelta(days=1)
+    r = c.post("/api/ponto-app/ferias", headers=cab, json={"inicio": d.isoformat(), "dias": 3})
+    ok(r.status_code == 400 and "5 a 30" in r.json()["detail"], "pedido fora da regra volta com a explicação")
+    r = c.post("/api/ponto-app/ferias", headers=cab, json={"inicio": d.isoformat(), "dias": 15}).json()
+    ok(r["pedidos"][0]["status"] == "pedido" and r["periodos"][0]["saldo"] == 15, "pede 15 dias: aguardando o gestor; saldo cai para 15")
+    r = c.post(f"/api/ponto-app/ferias/{r['pedidos'][0]['id']}/cancelar", headers=cab).json()
+    ok(r["pedidos"][0]["status"] == "cancelado" and r["periodos"][0]["saldo"] == 30, "cancela o próprio pedido; saldo volta")
+    T.ORG[0]["dados"]["pessoas"][1].pop("admissao", None)
+
+
 if __name__ == "__main__":
+    teste_ferias_app()
     teste_excluir_e_hoje()
     teste_conta()
     teste_digital()

@@ -500,3 +500,54 @@ def r_excluir(e: ExcluirApp, request: Request):
             lista.append(reg)
             return {"ok": True}
     raise HTTPException(400, "Diga qual marcação excluir.")
+
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# [v10.15] FÉRIAS pelo app — a pessoa vê o saldo, pede e acompanha (gestor aprova, depois o RH)
+# ══════════════════════════════════════════════════════════════════════════
+class FeriasPedido(BaseModel):
+    inicio: str
+    dias: int
+    obs: str = ""
+
+
+def _minhas_ferias(pid: str) -> dict:
+    p = P.pessoa(pid)
+    pers = P.periodos_ferias(p)
+    return {"admissao": p.get("admissao") or "", "hoje": P.hoje(),
+            "periodos": [{**x, "saldo": 30 - x["usados"]} for x in pers],
+            "pedidos": [P.ferias_publica(f) for f in reversed(P.ferias_todas()) if f.get("pid") == pid],
+            "jornada_dias": (p.get("jornada") or {}).get("dias") or [0, 1, 2, 3, 4],
+            "feriados": [f.get("data") for f in P.cfg()["feriados"]]}
+
+
+@router.get("/ferias")
+def r_ferias(request: Request):
+    d = aparelho(request)
+    liberado(d.get("pid"))
+    return _minhas_ferias(d["pid"])
+
+
+@router.post("/ferias")
+def r_ferias_pedir(f: FeriasPedido, request: Request):
+    d = aparelho(request)
+    liberado(d.get("pid"))
+    P.criar_ferias(P.pessoa(d["pid"]), f.inicio, f.dias, d.get("nome") or d.get("email"), "app", f.obs)
+    return _minhas_ferias(d["pid"])
+
+
+@router.post("/ferias/{fid}/cancelar")
+def r_ferias_cancelar(fid: str, request: Request):
+    d = aparelho(request)
+    liberado(d.get("pid"))
+    with P.TRAVA:
+        f = next((x for x in P.ferias_todas() if x.get("id") == fid and x.get("pid") == d["pid"]), None)
+        if not f:
+            raise HTTPException(404, "Pedido não encontrado.")
+        if f.get("status") not in ("pedido", "gestor_ok"):
+            raise HTTPException(400, "Férias já aprovadas só o RH pode cancelar.")
+        f["status"] = "cancelado"
+        f.setdefault("historico", []).append({"em": P.agora().isoformat(timespec="seconds"), "por": d.get("nome") or d.get("email"), "acao": "cancelou o pedido (app)"})
+        P._fer_gravar(f)
+    return _minhas_ferias(d["pid"])
