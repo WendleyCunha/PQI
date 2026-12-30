@@ -314,6 +314,7 @@ table.aj td.bts{white-space:normal;min-width:240px}
 .fl-b{position:absolute;top:0;bottom:0;border-radius:6px;font:700 10.5px/20px Inter,sans-serif;font-style:normal;text-align:center;color:#1a1206;overflow:hidden;white-space:nowrap}
 .fl-b.aprovado{background:linear-gradient(90deg,#34D399,#10B981)} .fl-b.pedido{background:linear-gradient(90deg,var(--ouro),var(--ouro2))} .fl-b.gestor_ok{background:linear-gradient(90deg,#22D3EE,#0EA5B7)}
 .st-ferias{--sc:var(--prog)}
+button.pill.pago{border:0;cursor:pointer;font:inherit;font-size:12px;font-weight:600}
 .lote{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:0 0 12px;padding:10px 14px;border-radius:var(--raio);background:var(--sheet);box-shadow:var(--sombra);border:1px solid color-mix(in srgb,var(--steel) 30%,var(--rule))}
 .senha-l{display:flex;gap:8px} .senha-l input{font-family:ui-monospace,Menlo,monospace}
 @media (max-width:1100px){ .pagina-grade{grid-template-columns:1fr} }
@@ -1196,7 +1197,8 @@ const FER_COR = { pedido: "p-warn", gestor_ok: "p-azul", aprovado: "p-ok", recus
 const dBR = d => d ? d.split("-").reverse().join("/") : "";
 async function rFerias(c) {
   PESSOAS = PESSOAS || await api("/pessoas");
-  const r = await api(`/ferias?${new URLSearchParams({ status: filtroFer.status, pessoa: filtroFer.pessoa })}`);
+  const [r, rs] = await Promise.all([api(`/ferias?${new URLSearchParams({ status: filtroFer.status, pessoa: filtroFer.pessoa })}`), api("/ferias/resumo")]);
+  const RES = rs.pessoas.filter(x => !filtroFer.pessoa || x.pid === filtroFer.pessoa);
   const k = r.contagem, adm = pode("tratamento", 4), gest = pode("tratamento", 3);
   CONT.ferias = (gest ? k.pedido : 0) + (adm ? k.gestor_ok : 0); menu();
   const hj = r.hoje, ini = new Date(hj + "T12:00:00");
@@ -1211,6 +1213,16 @@ async function rFerias(c) {
     <div class="lote so-tela"><label class="f" style="margin:0">Colaborador <select id="fP"><option value="">Todos</option>${PESSOAS.map(p => `<option value="${esc(p.pid)}"${p.pid === filtroFer.pessoa ? " selected" : ""}>${esc(p.nome)}</option>`).join("")}</select></label>
       ${filtroFer.status ? `<button type="button" id="fLimpa">✕ ${esc(({ pedido: "Aguardando o gestor", gestor_ok: "Aguardando o RH", aprovado: "Aprovadas", recusado: "Recusadas" })[filtroFer.status] || "")}</button>` : ""}
       ${adm ? '<button type="button" class="primary" id="fLanca" style="margin-left:auto">🌴 Lançar férias</button>' : ""}</div>
+    <h3 style="margin:18px 0 8px">Saldo por colaborador</h3>
+    <div class="tbl-wrap" style="margin-bottom:16px"><table><thead><tr><th>Colaborador</th><th>Contratação</th><th class="num">Dias para tirar</th><th>Sair até</th><th>Prazo final</th><th>Atenção</th><th></th></tr></thead><tbody>
+    ${RES.map(x => `<tr><td><b>${esc(x.nome)}</b><span class="sub">${esc(x.setor)}</span></td>
+      <td>${x.admissao ? dBR(x.admissao) : '<span class="neg">falta no Organograma</span>'}</td>
+      <td class="num"><b style="font-size:16px">${x.saldo}</b>${x.periodos_abertos > 1 ? `<span class="sub">${x.periodos_abertos} períodos</span>` : ""}</td>
+      <td>${x.sair_ate ? `<b>${dBR(x.sair_ate)}</b><span class="sub">para tirar os ${x.periodos.find(p => p.liberado && p.saldo)?.saldo || 30} dias</span>` : (x.proximo_libera ? `<span class="muted">libera em ${dBR(x.proximo_libera)}</span>` : "—")}</td>
+      <td>${x.limite ? dBR(x.limite) : "—"}</td>
+      <td>${x.alerta ? `<span class="pill ${x.nivel === "bad" ? "p-bad" : "p-warn"}">${esc(x.alerta)}</span>` : '<span class="pill p-ok">em dia</span>'}</td>
+      <td class="so-tela" style="white-space:nowrap">${adm && x.admissao ? `<button type="button" class="peq" data-lan="${esc(x.pid)}">🌴 Lançar</button> <button type="button" class="peq" data-baixa="${esc(x.pid)}" title="Férias tiradas antes do sistema (já pagas)">📥 Já tirou</button>` : ""}</td></tr>`).join("") || '<tr><td colspan="7" class="muted" style="padding:14px">Ninguém ativo no ponto.</td></tr>'}
+    </tbody></table></div>
     ${pessoasLinha.length ? `<div class="box fer-linha"><h3 style="margin:0 0 10px">Próximos 90 dias</h3>
       <div class="fl-escala">${dias90.filter((d, i) => i % 15 === 0).map(d => `<span style="left:${pos(d) / 90 * 100}%">${dBR(d).slice(0, 5)}</span>`).join("")}</div>
       ${pessoasLinha.map(([pid, nome]) => `<div class="fl-l"><b>${esc(nome)}</b><div class="fl-t">${naLinha.filter(f => f.pid === pid).map(f => `<i class="fl-b ${f.status}" style="left:${pos(f.inicio) / 90 * 100}%;width:${Math.max(1.2, (pos(f.fim) + 1 - pos(f.inicio)) / 90 * 100)}%" title="${dBR(f.inicio)} a ${dBR(f.fim)} · ${f.dias} dias · ${esc(f.situacao)}">${f.dias}d</i>`).join("")}</div></div>`).join("")}
@@ -1218,14 +1230,17 @@ async function rFerias(c) {
     <div class="tbl-wrap"><table><thead><tr><th>Colaborador</th><th>Férias</th><th class="num">Dias</th><th>Período aquisitivo</th><th>Situação</th><th>Pedido</th><th></th></tr></thead><tbody>
     ${r.ferias.slice().sort((a, b) => (a.status === "pedido" || a.status === "gestor_ok" ? 0 : 1) - (b.status === "pedido" || b.status === "gestor_ok" ? 0 : 1) || b.inicio.localeCompare(a.inicio)).map(f => `<tr>
       <td><b>${esc(f.nome)}</b><span class="sub">${esc(f.setor)}${f.gestor ? " · gestor: " + esc(f.gestor) : ""}</span></td>
-      <td><b>${dBR(f.inicio)}</b> a <b>${dBR(f.fim)}</b>${f.obs ? `<span class="sub">“${esc(f.obs)}”</span>` : ""}</td><td class="num">${f.dias}</td>
+      <td>${f.inicio ? `<b>${dBR(f.inicio)}</b> a <b>${dBR(f.fim)}</b>` : '<span class="muted">sem datas</span>'}${f.origem === "historico" ? ' <span class="pill p-cinza">antes do sistema</span>' : ""}
+        ${f.abono ? ` <span class="pill p-roxo">vende ${f.abono} dias</span>` : ""}${f.adiantar_13 ? ' <span class="pill p-azul">adianta 13º</span>' : ""}
+        ${(f.avisos || []).map(a => `<span class="sub" style="color:var(--amber)">⚠ ${esc(a)}</span>`).join("")}${f.obs ? `<span class="sub">“${esc(f.obs)}”</span>` : ""}</td><td class="num">${f.dias}${f.abono ? `<span class="sub">+${f.abono} vendidos</span>` : ""}</td>
       <td>${dBR(f.periodo_de)} – ${dBR(f.periodo_ate)}<span class="sub${f.limite < r.hoje ? " neg" : ""}">${f.limite < r.hoje ? "⚠ fora do prazo (" + dBR(f.limite) + ")" : "tirar até " + dBR(f.limite)}</span></td>
-      <td><span class="pill ${FER_COR[f.status] || ""}">${esc(f.situacao)}</span>${f.motivo ? `<span class="sub">${esc(f.motivo)}</span>` : ""}</td>
+      <td><span class="pill ${FER_COR[f.status] || ""}">${esc(f.situacao)}</span>${f.status === "aprovado" ? (adm ? ` <button type="button" class="pill ${f.pago ? "p-ok" : "p-cinza"} pago" data-pago="${f.id}" title="Clique para ${f.pago ? "desmarcar" : "marcar como paga"}">${f.pago ? "💰 paga" : "não paga"}</button>` : (f.pago ? ' <span class="pill p-ok">💰 paga</span>' : "")) : ""}${f.motivo ? `<span class="sub">${esc(f.motivo)}</span>` : ""}</td>
       <td>${esc((f.pedido_em || "").slice(0, 10).split("-").reverse().join("/"))}<span class="sub">${f.origem === "rh" ? "lançada pelo RH" : "pelo app"} · ${esc(f.pedido_por || "")}</span></td>
       <td style="white-space:nowrap" class="so-tela">
         ${f.status === "pedido" && gest ? `<button type="button" class="peq primary" data-fa="gestor_ok" data-id="${f.id}">✓ Gestor aprova</button> ` : ""}
         ${(f.status === "pedido" || f.status === "gestor_ok") && adm ? `<button type="button" class="peq${f.status === "gestor_ok" ? " primary" : ""}" data-fa="aprovar" data-id="${f.id}" title="${f.status === "pedido" ? "Aprovar direto, sem passar pelo gestor" : "Confirmar"}">✓ RH aprova</button> ` : ""}
         ${(f.status === "pedido" && gest) || (f.status === "gestor_ok" && adm) ? `<button type="button" class="peq warn" data-fa="recusar" data-id="${f.id}">Recusar</button> ` : ""}
+        ${["pedido", "gestor_ok", "aprovado"].includes(f.status) && adm ? `<button type="button" class="peq" data-fed="${f.id}">✎ Editar</button> ` : ""}
         ${f.status === "aprovado" && adm ? `<button type="button" class="peq" data-fa="cancelar" data-id="${f.id}">Cancelar</button>` : ""}
         <button type="button" class="peq" data-fh="${f.id}" title="Histórico">🕘</button></td></tr>`).join("") || '<tr><td colspan="7" class="muted" style="padding:18px">Nenhuma férias por aqui.</td></tr>'}
     </tbody></table></div>
@@ -1246,10 +1261,44 @@ async function rFerias(c) {
       <div class="acts"><button type="button" id="mC">Voltar</button><button type="button" class="warn" id="mS">${acao === "recusar" ? "Recusar" : "Cancelar férias"}</button></div>`, (el, fechar) => {
       $("#mC", el).onclick = fechar; $("#mS", el).onclick = () => exec($("#mM", el).value); });
   });
+  $$("[data-lan]", c).forEach(b => b.onclick = () => { filtroFer.pessoa = b.dataset.lan; $("#fLanca").click(); });
+  $$("[data-pago]", c).forEach(b => b.onclick = async () => { const f = r.ferias.find(x => x.id === b.dataset.pago);
+    try { await put(`/ferias/${f.id}`, { pago: !f.pago }); toast(f.pago ? "Marcada como não paga." : "Marcada como paga 💰"); rFerias(c); } catch (e) { toast(e.message, true); } });
+  $$("[data-baixa]", c).forEach(b => b.onclick = () => { const x = RES.find(y => y.pid === b.dataset.baixa);
+    const pers = x.periodos.filter(p => p.liberado && p.saldo > 0);
+    if (!pers.length) return toast("Não há saldo liberado para baixar.", true);
+    abrirDlg(`<h3>📥 Férias já tiradas · ${esc(x.nome)}</h3><p class="cap">Para férias de antes do sistema: só abate o saldo (sem conferir as regras). A validação oficial continua com vocês.</p>
+      <div class="grade"><label class="f" style="grid-column:1/-1">Período aquisitivo<select id="bP">${pers.map(p => `<option value="${p.n}">${dBR(p.de)} – ${dBR(p.ate)} · saldo ${p.saldo} dias</option>`).join("")}</select></label>
+        <label class="f">Dias de descanso<input type="number" id="bD" min="0" max="30" value="30"></label><label class="f">Dias vendidos<input type="number" id="bA" min="0" max="10" value="0"></label>
+        <label class="f">Primeiro dia (se souber)<input type="date" id="bI"></label>
+        <label class="chk" style="align-self:end;padding-bottom:8px"><input type="checkbox" id="bG" checked> já pagas</label></div>
+      <label class="f" style="margin-top:10px">Observação<input id="bO" placeholder="opcional — ex.: conforme recibo de férias 2025"></label>
+      <div class="acts"><button type="button" id="bC">Cancelar</button><button type="button" class="primary" id="bS">Baixar</button></div>`, (el, fechar) => {
+      $("#bC", el).onclick = fechar;
+      $("#bS", el).onclick = async () => { try { await post("/ferias/baixa", { pessoa: x.pid, periodo: +$("#bP", el).value, dias: +$("#bD", el).value || 0, abono: +$("#bA", el).value || 0, inicio: $("#bI", el).value, pago: $("#bG", el).checked, obs: $("#bO", el).value });
+        toast("Baixa registrada; o saldo foi atualizado."); fechar(); rFerias(c); } catch (e) { toast(e.message, true); } };
+    }); });
+  $$("[data-fed]", c).forEach(b => b.onclick = () => { const f = r.ferias.find(x => x.id === b.dataset.fed);
+    abrirDlg(`<h3>✎ Editar férias · ${esc(f.nome)}</h3><p class="cap">${f.inicio ? `${dBR(f.inicio)} a ${dBR(f.fim)}` : "sem datas"} · ${f.dias} dias${f.abono ? ` + ${f.abono} vendidos` : ""} · ${esc(f.situacao)}</p>
+      <div class="grade"><label class="f">Primeiro dia<input type="date" id="eI" value="${esc(f.inicio || "")}"></label><label class="f">Dias de descanso<input type="number" id="eD" min="0" max="30" value="${f.dias}"></label>
+        <label class="f">Dias vendidos<input type="number" id="eA" min="0" max="10" value="${f.abono || 0}"></label>
+        <label class="chk" style="align-self:end;padding-bottom:8px"><input type="checkbox" id="e13"${f.adiantar_13 ? " checked" : ""}> adiantar 13º</label>
+        <label class="chk"><input type="checkbox" id="eG"${f.pago ? " checked" : ""}> paga</label>
+        <label class="chk"><input type="checkbox" id="eS"${f.origem === "historico" ? " checked disabled" : ""}> ajuste manual (não conferir as regras)</label></div>
+      <label class="f" style="margin-top:10px">Observação<input id="eO" value="${esc(f.obs || "")}"></label>
+      <label class="f" style="margin-top:10px">Motivo da alteração<input id="eM" placeholder="vai para o histórico"></label>
+      <div class="acts"><button type="button" id="eC">Cancelar</button><button type="button" class="primary" id="eOk">Salvar</button></div>`, (el, fechar) => {
+      $("#eC", el).onclick = fechar;
+      $("#eOk", el).onclick = async () => { try { await put(`/ferias/${f.id}`, { inicio: $("#eI", el).value, dias: +$("#eD", el).value || 0, abono: +$("#eA", el).value || 0, adiantar_13: $("#e13", el).checked,
+          pago: $("#eG", el).checked, obs: $("#eO", el).value, sem_regras: $("#eS", el).checked, motivo: $("#eM", el).value });
+        toast("Férias atualizadas."); fechar(); rFerias(c); } catch (e) { toast(e.message, true); } };
+    }); });
   if ($("#fLanca")) $("#fLanca").onclick = () => abrirDlg(`<h3>🌴 Lançar férias</h3><p class="cap">Lançadas pelo RH já entram aprovadas e travam os dias no ponto.</p>
       <div class="grade"><label class="f" style="grid-column:1/-1">Colaborador<select id="lP">${PESSOAS.map(p => `<option value="${esc(p.pid)}"${p.pid === filtroFer.pessoa ? " selected" : ""}>${esc(p.nome)} · ${esc(p.setor)}</option>`).join("")}</select></label>
         <label class="f">Primeiro dia<input type="date" id="lI"></label><label class="f">Dias<input type="number" id="lD" min="5" max="30" value="30"></label></div>
       <div id="lS" class="box" style="margin:12px 0 0;font-size:13.5px">…</div>
+      <div class="grade" style="margin-top:10px"><label class="f">Vender dias (abono)<input type="number" id="lA" min="0" max="10" value="0"></label>
+        <label class="chk" style="align-self:end;padding-bottom:8px"><input type="checkbox" id="l13"> adiantar 1ª parcela do 13º</label></div>
       <label class="chk" style="margin-top:10px"><input type="checkbox" id="lR"> já começaram (lançamento atrasado)</label>
       <label class="f" style="margin-top:10px">Observação<input id="lO" placeholder="opcional"></label>
       <div class="acts"><button type="button" id="lC">Cancelar</button><button type="button" class="primary" id="lOk">Lançar</button></div>`, (el, fechar) => {
@@ -1259,7 +1308,7 @@ async function rFerias(c) {
         : `Contratação: <b>${dBR(s.admissao)}</b><br>${s.periodos.filter(x => x.libera_em <= INI.hoje || x.usados).map(x => `Período ${dBR(x.de)}–${dBR(x.ate)}: <b>${30 - x.usados} dia(s)</b> de saldo${x.partes.length ? ` (já marcado: ${x.partes.join(" + ")})` : ""} · ${x.vencido && x.usados < 30 ? `<b class="neg">⚠ vencidas desde ${dBR(x.limite)} (CLT: pagamento em dobro)</b>` : "tirar até " + dBR(x.limite)}`).join("<br>") || "Ainda sem período completo (12 meses)."}`;
       } catch (e) { $("#lS", el).textContent = e.message; } };
     $("#lP", el).onchange = saldo; saldo();
-    $("#lOk", el).onclick = async () => { try { await post("/ferias", { pessoa: $("#lP", el).value, inicio: $("#lI", el).value, dias: +$("#lD", el).value, obs: $("#lO", el).value, retroativo: $("#lR", el).checked });
+    $("#lOk", el).onclick = async () => { try { await post("/ferias", { pessoa: $("#lP", el).value, inicio: $("#lI", el).value, dias: +$("#lD", el).value, obs: $("#lO", el).value, retroativo: $("#lR", el).checked, abono: +$("#lA", el).value || 0, adiantar_13: $("#l13", el).checked });
       toast("Férias lançadas e aprovadas."); fechar(); rFerias(c); } catch (e) { toast(e.message, true); } };
   });
 }

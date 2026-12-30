@@ -624,6 +624,11 @@ def _mais_anos(d: date, n: int) -> date:
         return d.replace(year=d.year + n, day=28)
 
 
+def _consumo(f: dict) -> int:
+    """Dias que saem do saldo: dias de descanso + dias vendidos (abono)."""
+    return int(f.get("dias") or 0) + int(f.get("abono") or 0)
+
+
 def periodos_ferias(p: dict, ignorar: str = "") -> list:
     """Períodos aquisitivos já completos da pessoa, com o que foi usado/pedido em cada um."""
     adm = p.get("admissao") or ""
@@ -637,13 +642,14 @@ def periodos_ferias(p: dict, ignorar: str = "") -> list:
         partes = [f for f in meus if f.get("periodo") == k]
         saida.append({"n": k, "de": ini.isoformat(), "ate": fim.isoformat(), "libera_em": _mais_anos(a0, k).isoformat(),
                       "limite": (_mais_anos(a0, k + 1) - timedelta(days=1)).isoformat(),
-                      "usados": sum(int(f.get("dias") or 0) for f in partes), "partes": [int(f.get("dias") or 0) for f in partes],
+                      "usados": sum(_consumo(f) for f in partes), "partes": [int(f.get("dias") or 0) for f in partes if int(f.get("dias") or 0) > 0],
+                      "abono": sum(int(f.get("abono") or 0) for f in partes),
                       "vencido": (_mais_anos(a0, k + 1) - timedelta(days=1)).isoformat() < hj.isoformat()})
         k += 1
     return saida
 
 
-def validar_ferias(p: dict, inicio: str, dias: int, ignorar: str = "", retroativo: bool = False) -> dict:
+def validar_ferias(p: dict, inicio: str, dias: int, ignorar: str = "", retroativo: bool = False, abono: int = 0, adiantar_13: bool = False) -> dict:
     """Confere as regras e devolve {inicio, fim, dias, periodo}. Recusa com a explicação em português."""
     if not p.get("admissao"):
         raise HTTPException(400, "Falta a data de contratação no Organograma. Fale com o RH.")
@@ -678,32 +684,48 @@ def validar_ferias(p: dict, inicio: str, dias: int, ignorar: str = "", retroativ
     if not per:
         raise HTTPException(400, "Não há saldo de férias liberado para essa data.")
     saldo = 30 - per["usados"]
-    if dias > saldo:
-        raise HTTPException(400, f"O saldo do período {date.fromisoformat(per['de']).strftime('%d/%m/%Y')}–{date.fromisoformat(per['ate']).strftime('%d/%m/%Y')} é de {saldo} dias.")
+    abono = int(abono or 0)
+    if abono < 0 or abono + per["abono"] > 10:
+        ja = f" (já vendidos: {per['abono']})" if per["abono"] else ""
+        raise HTTPException(400, f"Dá para vender no máximo 1/3 das férias: 10 dias por período{ja}.")
+    if dias + abono > saldo:
+        raise HTTPException(400, f"O saldo do período {date.fromisoformat(per['de']).strftime('%d/%m/%Y')}–{date.fromisoformat(per['ate']).strftime('%d/%m/%Y')} é de {saldo} dias"
+                                 + (f" (você pediu {dias} de descanso + {abono} vendidos)." if abono else "."))
+    if adiantar_13 and any(f.get("adiantar_13") and (f.get("inicio") or "")[:4] == inicio[:4] and f.get("id") != ignorar
+                           and f.get("status") in FER_ATIVAS for f in ferias_todas() if f.get("pid") == p["pid"]):
+        raise HTTPException(400, f"O adiantamento do 13º de {inicio[:4]} já foi pedido em outras férias.")
     partes = per["partes"] + [dias]
     if len(partes) > 3:
         raise HTTPException(400, "As férias podem ser divididas em no máximo 3 partes.")
-    resto = saldo - dias
+    resto = saldo - dias - abono
     if 0 < resto < 5:
         raise HTTPException(400, f"Sobrariam {resto} dia(s): cada parte precisa ter pelo menos 5 dias. Peça {saldo} dias ou no máximo {saldo - 5}.")
     if not any(x >= 14 for x in partes) and not (resto >= 14 and len(partes) < 3):
         raise HTTPException(400, "Uma das partes precisa ter pelo menos 14 dias corridos.")
     if resto and len(partes) == 3:
         raise HTTPException(400, f"Esta seria a 3ª parte: peça os {saldo} dias que faltam.")
-    return {"inicio": inicio, "fim": fim, "dias": dias, "periodo": per["n"],
-            "periodo_de": per["de"], "periodo_ate": per["ate"], "limite": per["limite"]}
+    pedido_em = hoje()
+    avisos = []
+    if abono and pedido_em > (date.fromisoformat(per["ate"]) - timedelta(days=15)).isoformat():
+        avisos.append("Venda de dias pedida depois do prazo legal (15 dias antes do fim do período aquisitivo): a empresa decide.")
+    if adiantar_13 and pedido_em[5:7] != "01":
+        avisos.append("Adiantamento do 13º pedido fora de janeiro: a empresa decide.")
+    return {"inicio": inicio, "fim": fim, "dias": dias, "periodo": per["n"], "abono": abono, "adiantar_13": bool(adiantar_13),
+            "periodo_de": per["de"], "periodo_ate": per["ate"], "limite": per["limite"], "avisos": avisos}
 
 
 def ferias_publica(f: dict) -> dict:
     p = pessoa(f.get("pid") or "")
     return {k: f.get(k) for k in ("id", "pid", "inicio", "fim", "dias", "status", "periodo", "periodo_de", "periodo_ate", "limite",
                                   "pedido_em", "pedido_por", "origem", "obs", "historico", "motivo")} | {
+        "abono": int(f.get("abono") or 0), "adiantar_13": bool(f.get("adiantar_13")), "avisos": f.get("avisos") or [], "pago": bool(f.get("pago")),
         "nome": p.get("nome") or f.get("pid"), "setor": p.get("setor") or "", "gestor": p.get("gestor") or "", "situacao": FER_NOMES.get(f.get("status"), f.get("status"))}
 
 
-def criar_ferias(p: dict, inicio: str, dias: int, por: str, origem: str, obs: str = "", status: str = "pedido", retroativo: bool = False) -> dict:
+def criar_ferias(p: dict, inicio: str, dias: int, por: str, origem: str, obs: str = "", status: str = "pedido", retroativo: bool = False,
+                 abono: int = 0, adiantar_13: bool = False) -> dict:
     with TRAVA:
-        v = validar_ferias(p, inicio, dias, retroativo=retroativo)
+        v = validar_ferias(p, inicio, dias, retroativo=retroativo, abono=abono, adiantar_13=adiantar_13)
         agora_iso = agora().isoformat(timespec="seconds")
         f = {"id": uuid.uuid4().hex, "pid": p["pid"], **v, "status": status, "origem": origem, "obs": (obs or "").strip()[:400],
              "pedido_em": agora_iso, "pedido_por": por, "historico": [{"em": agora_iso, "por": por, "acao": "lançou (RH)" if origem == "rh" else "pediu"}]}
@@ -1298,6 +1320,55 @@ class FeriasRH(BaseModel):
     dias: int
     obs: str = ""
     retroativo: bool = False
+    abono: int = 0
+    adiantar_13: bool = False
+
+
+class FeriasBaixa(BaseModel):
+    """Férias de antes do sistema (já tiradas/pagas): só abatem o saldo, sem conferir as regras."""
+    pessoa: str
+    periodo: int
+    dias: int
+    abono: int = 0
+    inicio: str = ""
+    pago: bool = True
+    obs: str = ""
+
+
+class FeriasEdicao(BaseModel):
+    inicio: str = ""
+    dias: int = 0
+    abono: int = 0
+    adiantar_13: bool = False
+    pago: Optional[bool] = None
+    obs: Optional[str] = None
+    sem_regras: bool = False
+    motivo: str = ""
+
+
+def resumo_ferias(p: dict) -> dict:
+    """Saldo liberado, data limite para sair de férias e alerta (para o painel)."""
+    hj = hoje()
+    pers = periodos_ferias(p)
+    livres = [x for x in pers if x["libera_em"] <= hj and x["usados"] < 30]
+    saldo = sum(30 - x["usados"] for x in livres)
+    alvo = livres[0] if livres else None
+    sair_ate = ((date.fromisoformat(alvo["limite"]) - timedelta(days=30 - alvo["usados"] - 1)).isoformat() if alvo else "")
+    prox = next((x for x in pers if x["libera_em"] > hj), None)
+    if not p.get("admissao"):
+        alerta, nivel = "Sem data de contratação", "bad"
+    elif alvo and alvo["limite"] < hj:
+        alerta, nivel = "Férias vencidas (pagamento em dobro)", "bad"
+    elif alvo and sair_ate < hj:
+        alerta, nivel = "Já passou da data para sair com o período inteiro", "bad"
+    elif alvo and (date.fromisoformat(sair_ate) - date.fromisoformat(hj)).days <= 60:
+        alerta, nivel = "Data limite chegando", "warn"
+    else:
+        alerta, nivel = "", "ok"
+    return {"pid": p["pid"], "nome": p["nome"], "setor": p["setor"], "admissao": p.get("admissao") or "", "saldo": saldo,
+            "periodos_abertos": len(livres), "sair_ate": sair_ate, "limite": alvo["limite"] if alvo else "",
+            "proximo_libera": prox["libera_em"] if prox else "", "alerta": alerta, "nivel": nivel,
+            "periodos": [{"n": x["n"], "de": x["de"], "ate": x["ate"], "saldo": 30 - x["usados"], "liberado": x["libera_em"] <= hj} for x in pers]}
 
 
 class FeriasAcao(BaseModel):
@@ -1312,6 +1383,71 @@ def r_ferias(request: Request, pessoa: str = "", status: str = ""):
     cont = {k: sum(1 for f in ferias_todas() if f.get("status") == k) for k in FER_NOMES}
     cont["em_ferias_hoje"] = sum(1 for f in ferias_todas() if f.get("status") == "aprovado" and f["inicio"] <= hoje() <= f["fim"])
     return {"ferias": lst, "contagem": cont, "hoje": hoje()}
+
+
+@router.get("/ferias/resumo")
+def r_ferias_resumo(request: Request):
+    exigir(request, "tratamento", 1, "Ver as férias")
+    lst = [resumo_ferias(p) for p in pessoas_todas() if p["cadastrado"] and p["ativo"]]
+    ordem = {"bad": 0, "warn": 1, "ok": 2}
+    return {"pessoas": sorted(lst, key=lambda x: (ordem[x["nivel"]], x["sair_ate"] or "9999", x["nome"].lower()))}
+
+
+@router.post("/ferias/baixa")
+def r_ferias_baixa(b: FeriasBaixa, request: Request):
+    """Baixar férias de antes do sistema (já tiradas, normalmente já pagas). Só abate o saldo."""
+    exigir(request, "tratamento", 4, "Baixar férias já tiradas")
+    q = quem(request)
+    p = pessoa(b.pessoa)
+    if not p["cadastrado"]:
+        raise HTTPException(404, "Pessoa sem cadastro no Ponto.")
+    with TRAVA:
+        per = next((x for x in periodos_ferias(p) if x["n"] == b.periodo), None)
+        if not per:
+            raise HTTPException(400, "Período aquisitivo inválido (confira a data de contratação).")
+        dias, abono = int(b.dias or 0), int(b.abono or 0)
+        if dias < 0 or abono < 0 or dias + abono < 1 or dias + abono > 30 - per["usados"]:
+            raise HTTPException(400, f"Esse período tem {30 - per['usados']} dia(s) de saldo.")
+        inicio = b.inicio if re.fullmatch(r"\d{4}-\d{2}-\d{2}", b.inicio or "") else ""
+        agora_iso = agora().isoformat(timespec="seconds")
+        f = {"id": uuid.uuid4().hex, "pid": p["pid"], "inicio": inicio, "fim": (date.fromisoformat(inicio) + timedelta(days=dias - 1)).isoformat() if inicio and dias else "",
+             "dias": dias, "abono": abono, "adiantar_13": False, "periodo": per["n"], "periodo_de": per["de"], "periodo_ate": per["ate"], "limite": per["limite"],
+             "status": "aprovado", "origem": "historico", "pago": bool(b.pago), "obs": (b.obs or "").strip()[:400], "pedido_em": agora_iso, "pedido_por": q["por"],
+             "historico": [{"em": agora_iso, "por": q["por"], "acao": "baixou como já tiradas" + (" e pagas" if b.pago else "")}]}
+        _fer_gravar(f)
+    return ferias_publica(f)
+
+
+@router.put("/ferias/{fid}")
+def r_ferias_editar(fid: str, e: FeriasEdicao, request: Request):
+    """Admin edita férias (datas, dias, venda, 13º, pago). Com 'sem_regras' não confere a CLT (ajuste manual)."""
+    exigir(request, "tratamento", 4, "Editar férias")
+    q = quem(request)
+    with TRAVA:
+        f = next((x for x in ferias_todas() if x.get("id") == fid), None)
+        if not f:
+            raise HTTPException(404, "Férias não encontradas.")
+        antes = f"{f.get('inicio') or '—'} · {f.get('dias')}d · venda {f.get('abono') or 0} · 13º {'sim' if f.get('adiantar_13') else 'não'} · {'paga' if f.get('pago') else 'não paga'}"
+        if e.inicio or e.dias:
+            dias = int(e.dias or f.get("dias") or 0)
+            ini = e.inicio or f.get("inicio") or ""
+            if e.sem_regras or f.get("origem") == "historico":
+                if not 0 <= dias <= 30 or (ini and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", ini)):
+                    raise HTTPException(400, "Datas ou dias inválidos.")
+                f.update(inicio=ini, dias=dias, abono=int(e.abono or 0), adiantar_13=bool(e.adiantar_13),
+                         fim=(date.fromisoformat(ini) + timedelta(days=dias - 1)).isoformat() if ini and dias else "")
+            else:
+                v = validar_ferias(pessoa(f["pid"]), ini, dias, ignorar=fid, retroativo=True, abono=e.abono, adiantar_13=e.adiantar_13)
+                f.update(v)
+        if e.pago is not None:
+            f["pago"] = bool(e.pago)
+        if e.obs is not None:
+            f["obs"] = e.obs.strip()[:400]
+        depois = f"{f.get('inicio') or '—'} · {f.get('dias')}d · venda {f.get('abono') or 0} · 13º {'sim' if f.get('adiantar_13') else 'não'} · {'paga' if f.get('pago') else 'não paga'}"
+        f.setdefault("historico", []).append({"em": agora().isoformat(timespec="seconds"), "por": q["por"],
+                                              "acao": f"editou ({antes} → {depois})" + (" sem conferir regras" if e.sem_regras else ""), "motivo": (e.motivo or "").strip()})
+        _fer_gravar(f)
+    return ferias_publica(f)
 
 
 @router.get("/ferias/saldo/{pid}")
@@ -1329,7 +1465,7 @@ def r_ferias_lancar(f: FeriasRH, request: Request):
     p = pessoa(f.pessoa)
     if not p["cadastrado"]:
         raise HTTPException(404, "Pessoa sem cadastro no Ponto.")
-    return ferias_publica(criar_ferias(p, f.inicio, f.dias, q["por"], "rh", f.obs, status="aprovado", retroativo=f.retroativo))
+    return ferias_publica(criar_ferias(p, f.inicio, f.dias, q["por"], "rh", f.obs, status="aprovado", retroativo=f.retroativo, abono=f.abono, adiantar_13=f.adiantar_13))
 
 
 @router.post("/ferias/{fid}/acao")

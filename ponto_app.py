@@ -510,13 +510,15 @@ class FeriasPedido(BaseModel):
     inicio: str
     dias: int
     obs: str = ""
+    abono: int = 0             # dias vendidos (abono pecuniário, até 1/3)
+    adiantar_13: bool = False  # adiantar a 1ª parcela do 13º junto com as férias
 
 
 def _minhas_ferias(pid: str) -> dict:
     p = P.pessoa(pid)
     pers = P.periodos_ferias(p)
     return {"admissao": p.get("admissao") or "", "hoje": P.hoje(),
-            "periodos": [{**x, "saldo": 30 - x["usados"]} for x in pers],
+            "periodos": [{**x, "saldo": 30 - x["usados"]} for x in pers], "venda_max": 10,
             "pedidos": [P.ferias_publica(f) for f in reversed(P.ferias_todas()) if f.get("pid") == pid],
             "jornada_dias": (p.get("jornada") or {}).get("dias") or [0, 1, 2, 3, 4],
             "feriados": [f.get("data") for f in P.cfg()["feriados"]]}
@@ -533,7 +535,7 @@ def r_ferias(request: Request):
 def r_ferias_pedir(f: FeriasPedido, request: Request):
     d = aparelho(request)
     liberado(d.get("pid"))
-    P.criar_ferias(P.pessoa(d["pid"]), f.inicio, f.dias, d.get("nome") or d.get("email"), "app", f.obs)
+    P.criar_ferias(P.pessoa(d["pid"]), f.inicio, f.dias, d.get("nome") or d.get("email"), "app", f.obs, abono=f.abono, adiantar_13=f.adiantar_13)
     return _minhas_ferias(d["pid"])
 
 
