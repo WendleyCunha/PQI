@@ -121,6 +121,11 @@ def local_mais_perto(lat: float, lng: float) -> Optional[dict]:
 
 def pid_do_email(email: str) -> str:
     e = (email or "").strip().lower()
+    if not e:
+        return ""
+    for pid, c in P.colabs().items():          # [v10.9] e-mail de login guardado no cadastro do ponto
+        if str(c.get("email_login") or "").strip().lower() == e:
+            return pid
     for pid, o in P.org_pessoas().items():
         if str(o.get("email") or "").strip().lower() == e:
             return pid

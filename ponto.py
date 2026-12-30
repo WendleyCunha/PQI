@@ -456,6 +456,7 @@ def pessoa(pid: str) -> dict:
             "jornada": c.get("jornada") or jornada_do_horario(base.get("horario")),
             "jornada_sugerida": not c.get("jornada"),
             "app": bool(c.get("app")), "app_foto": bool(c.get("app_foto", True)),   # [v10.8] app de ponto do celular
+            "email_login": (c.get("email_login") or base.get("email") or "").strip().lower(),   # [v10.9] login do PQI da pessoa
             "digitais": [{"dedo": x.get("dedo"), "qualidade": x.get("qualidade"), "em": x.get("em"), "por": x.get("por")}
                          for x in c.get("digitais") or []],
             "cadastrado": bool(c)}
@@ -660,7 +661,7 @@ def espelho(pid: str, de: str, ate: str, com_teste: bool = False) -> dict:
                  feriado=next((f.get("nome") for f in cfg()["feriados"] if f.get("data") == d), None),
                  marcacoes=[{"nsr": m["nsr"], "hora": m["momento"][11:16], "terminal_id": m.get("terminal_id"),
                              "metodo": m.get("metodo"), "desconsiderada": m["nsr"] in fora, "gps": m.get("gps")} for m in ms],
-                 ajustes=[{k: a.get(k) for k in ("id", "tipo", "horario", "nsr", "inconsistencia", "motivo", "por", "criado_em", "origem", "foto_id", "nsr_relogio")} for a in ajs])
+                 ajustes=[{k: a.get(k) for k in ("id", "tipo", "horario", "nsr", "inconsistencia", "motivo", "por", "criado_em", "origem", "foto_id", "nsr_relogio", "substitui")} for a in ajs])
         linhas.append(r)
     tot = {k: sum(l[k] for l in linhas) for k in ("previsto", "trabalhado", "atraso")}
     tot["saldo"] = sum(l["saldo"] for l in linhas)
@@ -941,6 +942,116 @@ def r_ajustes(request: Request, de: str = "", ate: str = ""):
     de, ate = iso_ok(de, pd), iso_ok(ate, pa)
     nomes = {p["pid"]: p["nome"] for p in pessoas_todas()}
     return [{**a, "nome": nomes.get(a["pid"], a["pid"])} for a in reversed(ajustes()) if de <= a.get("data", "") <= ate][:500]
+
+
+def gravar_email_login(pid: str, email: str, por: str) -> None:
+    """[v10.9] Guarda no cadastro do ponto o e-mail do login da pessoa (vale quando o Organograma não tem)."""
+    with TRAVA:
+        atual = dict(colabs().get(pid) or {})
+        if not atual:
+            raise HTTPException(400, "Salve o cadastro do ponto da pessoa antes de criar o login.")
+        if atual.get("email_login") == email:
+            return
+        atual["email_login"] = email
+        hist = list(atual.get("historico") or [])[-40:]
+        hist.append({"em": agora().isoformat(timespec="seconds"), "por": por, "campos": ["email_login"]})
+        atual["historico"] = hist
+        _fs_set(COL_COLAB, pid, atual)
+        colabs()[pid] = atual
+
+
+class EditarBatida(BaseModel):
+    pessoa: str
+    data: str
+    nsr: Optional[int] = None          # batida registrada (relógio/app)
+    ajuste: Optional[str] = None       # batida incluída por ajuste
+    horario: Optional[str] = None      # novo horário — vazio = excluir
+    motivo: str
+
+
+@router.post("/batidas/editar")
+def r_editar_batida(e: EditarBatida, request: Request):
+    """[v10.9] Editar ou excluir a batida de alguém (administrador da área).
+    A batida registrada continua guardada (NSR e selo): ela passa a ser desconsiderada e,
+    se houver horário novo, entra uma inclusão no lugar. Tudo com autor, data e motivo."""
+    exigir(request, "tratamento", 4, "Editar ou excluir batida")
+    q = quem(request)
+    motivo = (e.motivo or "").strip()
+    if len(motivo) < 5:
+        raise HTTPException(400, "Escreva o motivo (é obrigatório e fica no histórico).")
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", e.data or "") or e.data > hoje():
+        raise HTTPException(400, "Data inválida.")
+    if not pessoa(e.pessoa)["cadastrado"]:
+        raise HTTPException(404, "Pessoa sem cadastro no Ponto.")
+    novo = None
+    if e.horario:
+        novo = hm_ok(e.horario)
+        if not novo:
+            raise HTTPException(400, "Horário inválido (HH:MM).")
+    agora_iso = agora().isoformat(timespec="seconds")
+    base = {"pid": e.pessoa, "data": e.data, "por": q["por"], "email": q["email"], "criado_em": agora_iso, "origem": "edicao"}
+    with TRAVA:
+        lista = ajustes()
+        novos, antes = [], ""
+        if e.nsr is not None:
+            m = next((x for x in marcacoes(e.data, e.data) if x["nsr"] == e.nsr and x["pid"] == e.pessoa), None)
+            if not m:
+                raise HTTPException(400, "Batida não encontrada neste dia.")
+            if any(a["tipo"] == "desconsiderar" and a.get("nsr") == e.nsr for a in ajustes_do(e.pessoa, e.data)):
+                raise HTTPException(400, "Essa batida já foi excluída.")
+            antes = m["momento"][11:16]
+            if novo == antes:
+                raise HTTPException(400, "O horário novo é igual ao atual.")
+            novos.append({**base, "id": uuid.uuid4().hex, "tipo": "desconsiderar", "nsr": e.nsr,
+                          "motivo": (f"Editada {antes} → {novo}: " if novo else "Excluída: ") + motivo})
+        elif e.ajuste:
+            a = next((x for x in lista if x.get("id") == e.ajuste and x.get("pid") == e.pessoa and x.get("data") == e.data
+                      and x.get("tipo") == "incluir" and not x.get("cancelado")), None)
+            if not a:
+                raise HTTPException(404, "Batida incluída não encontrada.")
+            antes = a.get("horario") or ""
+            if novo == antes:
+                raise HTTPException(400, "O horário novo é igual ao atual.")
+            a.update(cancelado=True, cancelado_por=q["por"], cancelado_email=q["email"], cancelado_em=agora_iso,
+                     cancelado_motivo=(f"Editada {antes} → {novo}: " if novo else "Excluída: ") + motivo)
+            _fs_set(COL_AJ, a["id"], {k: v for k, v in a.items()})
+        else:
+            raise HTTPException(400, "Diga qual batida editar.")
+        if novo:
+            inc = {**base, "id": uuid.uuid4().hex, "tipo": "incluir", "horario": novo, "motivo": f"Editada {antes} → {novo}: {motivo}",
+                   "substitui": f"NSR {e.nsr}" if e.nsr is not None else f"ajuste {e.ajuste}"}
+            if e.ajuste:   # a foto do comprovante continua ligada à batida editada
+                velho = next(x for x in lista if x.get("id") == e.ajuste)
+                for k in ("foto_id", "nsr_relogio"):
+                    if velho.get(k):
+                        inc[k] = velho[k]
+            novos.append(inc)
+        for r in novos:
+            _fs_set(COL_AJ, r["id"], r)
+            lista.append(r)
+    return {"ok": True, "antes": antes, "depois": novo}
+
+
+class Desfazer(BaseModel):
+    motivo: str
+
+
+@router.post("/ajustes/{aid}/desfazer")
+def r_desfazer_ajuste(aid: str, d: Desfazer, request: Request):
+    """[v10.9] Desfaz um ajuste (ex.: restaura uma batida excluída, tira um abono). O ajuste
+    fica no histórico, marcado como desfeito, com autor e motivo."""
+    exigir(request, "tratamento", 4, "Desfazer ajuste")
+    q = quem(request)
+    if len((d.motivo or "").strip()) < 5:
+        raise HTTPException(400, "Escreva o motivo (é obrigatório e fica no histórico).")
+    with TRAVA:
+        a = next((x for x in ajustes() if x.get("id") == aid and not x.get("cancelado")), None)
+        if not a:
+            raise HTTPException(404, "Ajuste não encontrado (ou já desfeito).")
+        a.update(cancelado=True, cancelado_por=q["por"], cancelado_email=q["email"],
+                 cancelado_em=agora().isoformat(timespec="seconds"), cancelado_motivo="Desfeito: " + d.motivo.strip()[:500])
+        _fs_set(COL_AJ, a["id"], {k: v for k, v in a.items()})
+    return {"ok": True}
 
 
 @router.get("/integridade")
