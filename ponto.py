@@ -688,6 +688,21 @@ def r_inicio(request: Request):
             "nomes_inc": NOMES_INC, "tipos_ajuste": TIPOS_AJUSTE}
 
 
+def batidas_efetivas(pid: str, d: str, ms: list) -> list:
+    """[v10.10] O que vale no dia: batidas registradas que não foram excluídas + incluídas por ajuste
+    (foto do app, edição, inclusão do RH). Cada uma com a origem, para mostrar a prova."""
+    ajs = ajustes_do(pid, d)
+    fora = {a.get("nsr") for a in ajs if a["tipo"] == "desconsiderar"}
+    nomes_u = {u.get("id"): u.get("nome") for u in cfg()["unidades"]}
+    saida = [{"hora": m["momento"][11:16], "nsr": m["nsr"], "metodo": m.get("metodo"), "unidade": _unidade_nome(m.get("unidade_id")),
+              "gps": ({**m["gps"], "local_nome": nomes_u.get((m.get("gps") or {}).get("local"), "")} if m.get("gps") else None)}
+             for m in ms if m["pid"] == pid and m["data"] == d and m["nsr"] not in fora and m.get("metodo") != "teste"]
+    saida += [{"hora": a["horario"], "ajuste": a["id"], "metodo": "foto_app" if a.get("foto_id") else ("edicao" if a.get("substitui") else "ajuste"),
+               "foto_id": a.get("foto_id") or "", "nsr_relogio": a.get("nsr_relogio") or "", "por": a.get("por"), "motivo": a.get("motivo")}
+              for a in ajs if a["tipo"] == "incluir" and hm_ok(a.get("horario"))]
+    return sorted(saida, key=lambda x: x["hora"])
+
+
 @router.get("/hoje")
 def r_hoje(request: Request, unidade: str = "", setor: str = ""):
     exigir(request, "hoje", 1, "Ver o Hoje")
@@ -705,14 +720,14 @@ def r_hoje(request: Request, unidade: str = "", setor: str = ""):
             continue
         if setor and p["setor_id"] != setor:
             continue
-        bs = [m for m in ms if m["pid"] == p["pid"] and m.get("metodo") != "teste"]
+        bs = batidas_efetivas(p["pid"], d, ms)   # [v10.10] conta exclusões, edições e fotos do app
         prev = previsto_do_dia(p["jornada"], d, feriados)
         n = len(bs)
         if n == 0:
             st = "folga" if not prev["min"] else ("ausente" if prev["entrada"] is not None and agora_min > prev["entrada"] + cfg()["regras"]["tol_marcacao"] else "aguardando")
         else:
             st = ["trabalhando", "intervalo", "trabalhando", "saiu"][min(n, 4) - 1] if n <= 4 else ("trabalhando" if n % 2 else "saiu")
-        atraso = bool(bs and prev["entrada"] is not None and minutos(bs[0]["momento"][11:16]) - prev["entrada"] > cfg()["regras"]["tol_marcacao"])
+        atraso = bool(bs and prev["entrada"] is not None and minutos(bs[0]["hora"]) - prev["entrada"] > cfg()["regras"]["tol_marcacao"])
         if st in ("trabalhando",):
             cont["presentes"] += 1
         elif st == "intervalo":
@@ -729,12 +744,13 @@ def r_hoje(request: Request, unidade: str = "", setor: str = ""):
                         "unidade": _unidade_nome(p["unidade_id"]), "status": st, "atraso": atraso,
                         "previsto": [fmt_min(prev["entrada"]) if prev["entrada"] is not None else None,
                                      fmt_min(prev["saida"]) if prev["saida"] is not None else None],
-                        "batidas": [m["momento"][11:16] for m in bs]})
+                        "batidas": [b["hora"] for b in bs], "detalhes": bs})
     nomes_t = {t["id"]: t.get("nome") for t in cfg()["terminais"]}
+    fora_hoje = {a.get("nsr") for a in ajustes() if a.get("data") == d and a.get("tipo") == "desconsiderar" and not a.get("cancelado")}   # [v10.10]
     feed = [{"nsr": m["nsr"], "hora": m["momento"][11:19], "nome": m["nome"], "setor": m.get("setor"),
              "tipo": tipo_da_batida(m), "terminal": nomes_t.get(m.get("terminal_id"), m.get("terminal_id")),
              "unidade": _unidade_nome(m.get("unidade_id")), "metodo": m.get("metodo")}
-            for m in reversed(ms) if (not unidade or m.get("unidade_id") == unidade)][:80]
+            for m in reversed(ms) if (not unidade or m.get("unidade_id") == unidade) and m["nsr"] not in fora_hoje][:80]
     return {"data": d, "agora": agora().isoformat(timespec="seconds"), "kpis": cont, "pessoas": pessoas, "feed": feed,
             "terminais": [{**terminal_publico(t), "batidas_hoje": sum(1 for m in ms if m.get("terminal_id") == t["id"]),
                            "online": bool(t.get("ultimo_sinal") and (agora() - datetime.fromisoformat(t["ultimo_sinal"])).total_seconds() < 180)}
@@ -868,7 +884,7 @@ def r_espelho(request: Request, pessoa: str, de: str = "", ate: str = "", teste:
 
 # ── TRATAMENTO ───────────────────────────────────────────────────────────
 @router.get("/tratamento")
-def r_tratamento(request: Request, de: str = "", ate: str = "", unidade: str = "", todas: bool = False):
+def r_tratamento(request: Request, de: str = "", ate: str = "", unidade: str = "", todas: bool = False, pessoa: str = ""):
     exigir(request, "tratamento", 1, "Ver o tratamento")
     pd, pa = periodo_padrao()
     de, ate = iso_ok(de, pd), iso_ok(ate, pa)
@@ -876,7 +892,7 @@ def r_tratamento(request: Request, de: str = "", ate: str = "", unidade: str = "
         ate = (agora().date() - timedelta(days=1)).isoformat()
     saida = []
     for p in pessoas_todas():
-        if not p["ativo"] or (unidade and p["unidade_id"] != unidade):
+        if not p["ativo"] or (unidade and p["unidade_id"] != unidade) or (pessoa and p["pid"] != pessoa):
             continue
         if ate < de:
             break
@@ -890,6 +906,28 @@ def r_tratamento(request: Request, de: str = "", ate: str = "", unidade: str = "
                               "marcacoes": l["marcacoes"]})
     saida.sort(key=lambda x: (-x["severidade"], x["data"], x["nome"]))
     return {"de": de, "ate": ate, "itens": saida}
+
+
+@router.get("/tratamento/dias")
+def r_tratamento_dias(request: Request, de: str = "", ate: str = "", unidade: str = "", pessoa: str = "", todos_dias: bool = False):
+    """[v10.10] Tratamento no formato do Espelho: um dia por linha (com batidas, previsto, trabalhado,
+    saldo e ocorrências). Com uma pessoa e todos_dias, vêm todos os dias do período; senão, só os dias com pendência."""
+    exigir(request, "tratamento", 1, "Ver o tratamento")
+    pd, pa = periodo_padrao()
+    de, ate = iso_ok(de, pd), iso_ok(ate, pa)
+    if ate > hoje():
+        ate = hoje()
+    linhas = []
+    if ate >= de:
+        for p in pessoas_todas():
+            if not p["ativo"] or (unidade and p["unidade_id"] != unidade) or (pessoa and p["pid"] != pessoa):
+                continue
+            for l in espelho(p["pid"], de, ate)["dias"]:
+                if (todos_dias and pessoa) or l["pendentes"]:
+                    linhas.append({**l, "pid": p["pid"], "nome": p["nome"], "setor": p["setor"],
+                                   "padrao": padrao_do_dia(p, l["data"])})
+    linhas.sort(key=lambda x: (x["data"], x["nome"].lower()) if not pessoa else (x["data"],))
+    return {"de": de, "ate": ate, "hoje": hoje(), "linhas": linhas}
 
 
 class Ajuste(BaseModel):
@@ -1030,6 +1068,71 @@ def r_editar_batida(e: EditarBatida, request: Request):
             _fs_set(COL_AJ, r["id"], r)
             lista.append(r)
     return {"ok": True, "antes": antes, "depois": novo}
+
+
+class Padrao(BaseModel):
+    itens: List[dict]                  # [{pessoa, data}]
+    motivo: str
+
+
+def padrao_do_dia(p: dict, d: str) -> List[str]:
+    """Horários da jornada cadastrada para o dia (entrada, saída p/ intervalo, volta, saída)."""
+    j = p.get("jornada") or {}
+    if p.get("jornada_sugerida") or not previsto_do_dia(j, d, [f.get("data") for f in cfg()["feriados"]])["min"]:
+        return []
+    hs = [j.get("entrada"), j.get("saida_int"), j.get("retorno"), j.get("saida")] if j.get("saida_int") and j.get("retorno") else [j.get("entrada"), j.get("saida")]
+    return [hm_ok(h) for h in hs if hm_ok(h)]
+
+
+@router.post("/tratamento/padrao")
+def r_tratar_padrao(t: Padrao, request: Request):
+    """[v10.10] Ajustar em lote: deixa cada dia escolhido com as batidas da jornada cadastrada.
+    As batidas registradas ficam guardadas (desconsideradas) e os horários da jornada entram como inclusão.
+    Tudo com autor, data e motivo no histórico."""
+    exigir(request, "tratamento", 4, "Ajustar em lote")
+    q = quem(request)
+    motivo = (t.motivo or "").strip()
+    if len(motivo) < 5:
+        raise HTTPException(400, "Escreva o motivo (é obrigatório e fica no histórico).")
+    if not t.itens or len(t.itens) > 2000:
+        raise HTTPException(400, "Escolha os dias (até 2000 de uma vez).")
+    feitos, pulados, vistos = 0, [], set()
+    agora_iso = agora().isoformat(timespec="seconds")
+    with TRAVA:
+        lista = ajustes()
+        for it in t.itens:
+            pid, d = str(it.get("pessoa") or ""), str(it.get("data") or "")
+            if (pid, d) in vistos:
+                continue
+            vistos.add((pid, d))
+            if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", d) or d >= hoje():
+                pulados.append({"pessoa": pid, "data": d, "motivo": "dia inválido ou ainda em andamento"})
+                continue
+            p = pessoa(pid)
+            if not p["cadastrado"]:
+                pulados.append({"pessoa": pid, "data": d, "motivo": "sem cadastro no ponto"})
+                continue
+            hs = padrao_do_dia(p, d)
+            if not hs:
+                pulados.append({"pessoa": pid, "data": d, "nome": p["nome"], "motivo": "sem jornada confirmada para esse dia"})
+                continue
+            base = {"pid": pid, "data": d, "por": q["por"], "email": q["email"], "criado_em": agora_iso, "origem": "padrao"}
+            ajs = ajustes_do(pid, d)
+            fora = {a.get("nsr") for a in ajs if a["tipo"] == "desconsiderar"}
+            novos = [{**base, "id": uuid.uuid4().hex, "tipo": "desconsiderar", "nsr": m["nsr"], "motivo": "Ajuste para a jornada: " + motivo}
+                     for m in marcacoes(d, d) if m["pid"] == pid and m["nsr"] not in fora]
+            for a in ajs:
+                if a["tipo"] == "incluir":
+                    a.update(cancelado=True, cancelado_por=q["por"], cancelado_email=q["email"], cancelado_em=agora_iso,
+                             cancelado_motivo="Trocada pela jornada: " + motivo)
+                    _fs_set(COL_AJ, a["id"], {k: v for k, v in a.items()})
+            novos += [{**base, "id": uuid.uuid4().hex, "tipo": "incluir", "horario": h, "motivo": "Ajuste para a jornada: " + motivo,
+                       "substitui": "jornada"} for h in hs]
+            for r in novos:
+                _fs_set(COL_AJ, r["id"], r)
+                lista.append(r)
+            feitos += 1
+    return {"ajustados": feitos, "pulados": pulados}
 
 
 class Desfazer(BaseModel):
@@ -1307,7 +1410,7 @@ def r_regras(r: Regras, request: Request):
 # ══════════════════════════════════════════════════════════════════════════
 @router.get("/app-foto/{fid}")
 def r_app_foto(fid: str, request: Request):
-    exigir(request, ["espelho", "tratamento", "cadastros"], 1, "Ver a foto do comprovante")
+    exigir(request, ["hoje", "espelho", "tratamento", "cadastros"], 1, "Ver a foto do comprovante")
     f = _fs_get("pto_app_foto", fid)
     if not f:
         raise HTTPException(404, "Foto não encontrada.")

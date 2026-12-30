@@ -225,7 +225,35 @@ def teste_unidades():
     ok(abs(PA.distancia_m(*SEDE, SEDE[0] + 0.0009, SEDE[1]) - 100) < 2, "conta da distância (~100 m)")
 
 
+def teste_excluir_e_hoje():
+    print("Excluir no app sai do PQI · Hoje mostra foto e digital com a prova")
+    c = montar()
+    preparar(c)
+    _, cab = entrar(c)
+    cel = Celular()
+    op = c.post("/api/ponto-app/digital/opcoes", headers=cab).json()
+    c.post("/api/ponto-app/digital/cadastrar", headers=cab, json=cel.cadastrar(op["challenge"]))
+    ds = c.post("/api/ponto-app/digital/desafio", headers=cab).json()["challenge"]
+    b = c.post("/api/ponto-app/marcar", headers=cab, json=cel.assinar(ds, SEDE[0] + 0.0009, SEDE[1])).json()
+    hoje = P.hoje()
+    f = c.post("/api/ponto-app/foto", headers=cab, json={"ts": hoje + "T07:31", "origem": "leitura", "foto": "data:image/jpeg;base64,AAAA"}).json()
+    h = c.get("/api/ponto/hoje").json()
+    br = next(p for p in h["pessoas"] if p["pid"] == "loja.p2")
+    ok(br["batidas"][0] == "07:31" and len(br["batidas"]) == 2, "Hoje conta a foto do app junto com a digital, em ordem")
+    ok(br["detalhes"][0]["foto_id"] and br["detalhes"][1]["gps"]["local_nome"] == "Sede Nações Unidas", "cada batida traz a prova (foto ou local da digital)")
+    ok(c.get(f"/api/ponto/app-foto/{br['detalhes'][0]['foto_id']}").status_code == 200, "a foto abre a partir do Hoje")
+    ok(c.post("/api/ponto-app/excluir", headers=cab, json={"ajuste": f["ajuste"]}).json()["ok"], "excluir a foto no app")
+    ok(c.post("/api/ponto-app/excluir", headers=cab, json={"nsr": b["nsr"], "data": hoje}).json()["ok"], "excluir a digital no app")
+    br = next(p for p in c.get("/api/ponto/hoje").json()["pessoas"] if p["pid"] == "loja.p2")
+    ok(br["batidas"] == [], "Hoje não mostra mais o que foi excluído no app")
+    ok(not [x for x in c.get("/api/ponto/hoje").json()["feed"] if x["nsr"] == b["nsr"]], "nem nas batidas em tempo real")
+    aj = c.get(f"/api/ponto/ajustes?de={hoje}&ate={hoje}").json()
+    ok(any("colaborador no app" in (a.get("cancelado_motivo") or a.get("motivo") or "") for a in aj), "o histórico registra que foi o colaborador, pelo app")
+    ok(c.post("/api/ponto-app/excluir", headers=cab, json={"ajuste": "naoexiste"}).status_code == 404, "não exclui o que não é dele")
+
+
 if __name__ == "__main__":
+    teste_excluir_e_hoje()
     teste_conta()
     teste_digital()
     teste_foto()

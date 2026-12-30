@@ -88,6 +88,29 @@ def main():
     hist = c.get(f"/api/ponto/ajustes?de={hoje}&ate={hoje}").json()
     ok(any(a.get("cancelado") and "engano" in a.get("cancelado_motivo", "") for a in hist), "histórico mostra o que foi desfeito, com motivo")
     ok(len(hist) >= 3, f"tudo ficou no histórico ({len(hist)} registros)")
+
+    print("Tratamento no formato do Espelho + Ajustar em lote")
+    T.USUARIO.update(papel="usuario", abas={"tratamento": 4, "espelho": 1})
+    from datetime import date, timedelta
+    ontem = (date.fromisoformat(hoje) - timedelta(days=1)).isoformat()
+    anteontem = (date.fromisoformat(hoje) - timedelta(days=2)).isoformat()
+    r = c.get(f"/api/ponto/tratamento/dias?de={anteontem}&ate={hoje}").json()
+    ok(all(l["pendentes"] for l in r["linhas"]) and any(l["data"] == ontem for l in r["linhas"]), "Todos: só os dias com problema")
+    r1 = c.get(f"/api/ponto/tratamento/dias?de={anteontem}&ate={hoje}&pessoa=loja.p2&todos_dias=true").json()
+    ok([l["data"] for l in r1["linhas"]] == [anteontem, ontem, hoje], "um colaborador: todos os dias do período, como no Espelho")
+    ok(r1["linhas"][0]["padrao"] == ["08:00", "12:00", "13:00", "17:00"], "cada dia traz os horários da jornada")
+    T.USUARIO.update(papel="usuario", abas={"tratamento": 3, "espelho": 1})
+    ok(c.post("/api/ponto/tratamento/padrao", json={"itens": [{"pessoa": "loja.p2", "data": ontem}], "motivo": "acerto do mês"}).status_code == 403,
+       "ajuste em lote exige Admin")
+    T.USUARIO.update(papel="usuario", abas={"tratamento": 4, "espelho": 1})
+    x = c.post("/api/ponto/tratamento/padrao", json={"itens": [{"pessoa": "loja.p2", "data": ontem}, {"pessoa": "loja.p2", "data": anteontem},
+                                                              {"pessoa": "loja.p2", "data": hoje}], "motivo": "acerto do mês"}).json()
+    ok(x["ajustados"] == 2 and len(x["pulados"]) == 1, "ajusta os dias passados; hoje fica de fora (em andamento)")
+    d = c.get(f"/api/ponto/espelho?pessoa=loja.p2&de={ontem}&ate={ontem}").json()["dias"][0]
+    ok(d["batidas"] == ["08:00", "12:00", "13:00", "17:00"] and not d["pendentes"] and d["saldo"] == 0, "dia fica OK: batidas da jornada, sem ocorrência")
+    r2 = c.get(f"/api/ponto/tratamento/dias?de={anteontem}&ate={ontem}").json()
+    ok(not r2["linhas"], "os dias ajustados saem da lista de pendências")
+    T.ORG[0]["dados"]["pessoas"][0]["email"] = "ana@ks"
     print(f"\n{OK} verificações ok.")
 
 
