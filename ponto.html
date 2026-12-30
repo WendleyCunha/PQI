@@ -172,7 +172,7 @@ dialog .acts{display:flex;gap:10px;justify-content:flex-end;margin-top:16px;posi
 .resultado dt{color:var(--ink-3)} .resultado dd{margin:0;font-weight:600}
 .cfg-term{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--ink-3);margin-top:12px}
 .cfg-term select{width:auto}
-body.quiosque .bar,body.quiosque .side-rg,body.quiosque footer.doc-foot,body.quiosque .so-normal{display:none!important}
+body.quiosque .topo,body.quiosque .bar,body.quiosque .side-rg,body.quiosque footer.doc-foot,body.quiosque .so-normal{display:none!important}
 body.quiosque .wrap{padding:16px}
 body.quiosque .terminal{min-height:calc(100vh - 32px)}
 .sair-q{position:fixed;right:12px;top:12px;z-index:30;opacity:.25} .sair-q:hover{opacity:1}
@@ -206,18 +206,98 @@ a.nsr{font-size:11px;color:var(--ink-3);text-decoration:none} a.nsr:hover{text-d
   .doc-head{grid-template-columns:1fr} .terminal{grid-template-columns:1fr}
 }
 @media print{ .bar,.side-rg,.acoes,.filtros,.subnav,.so-tela{display:none!important} body{background:#fff} .wrap{padding:0} .shell-item{display:block} .tbl-wrap{max-height:none;overflow:visible} }
+
+/* ═══════════ [v10.9] VISUAL NOVO — topo com faixa, abas no alto, cartões ═══════════ */
+:root{--raio:14px;--sombra:0 1px 2px rgba(16,24,40,.05),0 8px 24px -12px rgba(16,24,40,.18);--noite:#0E1830;--noite2:#1D3260}
+html{background:var(--paper)}
+body{min-height:100vh;background:radial-gradient(1200px 500px at 85% -120px,color-mix(in srgb,var(--steel) 14%,transparent),transparent 70%),var(--paper)}
+.topo{position:sticky;top:0;z-index:30;color:#E9EEF8;background:linear-gradient(120deg,var(--noite) 0%,var(--noite2) 55%,#2E4A7A 100%);
+  box-shadow:0 10px 30px -18px rgba(5,10,25,.9);padding-top:env(safe-area-inset-top,0px)}
+.topo::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.5;
+  background-image:linear-gradient(rgba(255,255,255,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.045) 1px,transparent 1px);background-size:28px 28px;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 30%,#000 70%,transparent);mask-image:linear-gradient(90deg,transparent,#000 30%,#000 70%,transparent)}
+.topo::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:linear-gradient(90deg,var(--amber),#F2C45A 40%,transparent 85%)}
+.topo-in{position:relative;max-width:1480px;margin:0 auto;padding:14px 28px 0;display:grid;grid-template-columns:auto 1fr auto;gap:8px 24px;align-items:center}
+.marca{display:flex;align-items:center;gap:12px;min-width:0}
+.marca .logo{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;flex:none;color:#1B1405;
+  background:radial-gradient(circle at 30% 25%,#FFE7A6,#F2C45A 45%,#C98A0B);box-shadow:0 6px 18px -6px rgba(242,196,90,.7),inset 0 1px 0 rgba(255,255,255,.6)}
+.marca .logo svg{width:24px;height:24px}
+.marca b{display:block;font:700 22px/1 "IBM Plex Sans Condensed",sans-serif;letter-spacing:.01em}
+.marca small{display:block;font-size:12px;color:#9FB0CE;margin-top:3px;letter-spacing:.04em}
+.topo-dir{display:flex;align-items:center;gap:14px;justify-self:end}
+.rel-topo{font:700 26px/1 "IBM Plex Sans Condensed",sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.02em}
+.rel-topo small{font-size:14px;color:#9FB0CE;margin-left:2px}
+.rel-topo span{display:block;font:500 11px "IBM Plex Sans",sans-serif;color:#9FB0CE;letter-spacing:.06em;text-transform:uppercase;margin-top:3px;text-align:right}
+.topo .who{color:#C9D4E8;margin:0;font-size:13px}
+.topo .btn{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.18);color:#fff;backdrop-filter:blur(6px)}
+.topo .btn:hover{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.35)}
+.abas{grid-column:1/-1;display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;margin-top:6px}
+.abas::-webkit-scrollbar{display:none}
+.aba{position:relative;display:inline-flex;align-items:center;gap:8px;padding:11px 16px 13px;border:0;border-radius:12px 12px 0 0;background:none;
+  color:#B9C6DE;font:600 15px "IBM Plex Sans Condensed",sans-serif;letter-spacing:.02em;white-space:nowrap;cursor:pointer}
+.aba svg{width:18px;height:18px}
+.aba:hover{color:#fff;background:rgba(255,255,255,.06)}
+.aba.ativo{color:var(--ink);background:var(--paper)}
+.aba.ativo svg{color:var(--amber)}
+.aba .n{font:700 11px "IBM Plex Sans",sans-serif;background:var(--bad);color:#fff;border-radius:999px;padding:1px 7px}
+.wrap{max-width:1480px;margin:0 auto;padding:26px 28px 64px}
+section > header{border-bottom:0;padding-bottom:0;margin-bottom:18px;align-items:center}
+section h2{font-size:28px;letter-spacing:-.01em}
+section > header::before{content:"";width:6px;align-self:stretch;border-radius:6px;background:linear-gradient(var(--amber),var(--steel))}
+.box,.kpi,.filtros,.tbl-wrap,.doc-head,.pess,.terminal{border-radius:var(--raio);box-shadow:var(--sombra);border-color:color-mix(in srgb,var(--rule) 70%,transparent)}
+.kpi{border-top:0;position:relative;overflow:hidden;padding:14px 18px}
+.kpi::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--kc,var(--rule))}
+.kpi::after{content:"";position:absolute;right:-30px;top:-30px;width:90px;height:90px;border-radius:50%;background:var(--kc,var(--rule));opacity:.08}
+.kpi b{font-size:32px}
+button.kpi:hover{transform:translateY(-1px);transition:transform .15s}
+.doc-head{border-left:0;background:linear-gradient(135deg,var(--sheet),color-mix(in srgb,var(--steel-soft) 55%,var(--sheet)))}
+th{background:color-mix(in srgb,var(--steel-soft) 50%,var(--sheet));text-transform:uppercase;font-size:11.5px;letter-spacing:.05em;color:var(--ink-3)}
+.subnav{border-bottom:0;gap:6px;background:var(--sheet);border-radius:999px;padding:4px;display:inline-flex;box-shadow:var(--sombra)}
+.subnav button{border:0;border-radius:999px;padding:8px 16px;font-size:15px;margin:0}
+.subnav button[aria-selected="true"]{background:var(--noite2);color:#fff}
+button.primary{background:linear-gradient(180deg,#3A5C93,var(--steel));box-shadow:0 6px 14px -8px var(--steel)}
+dialog{border-radius:18px;box-shadow:0 30px 80px -20px rgba(5,10,25,.6)}
+dialog::backdrop{background:rgba(8,14,30,.55);backdrop-filter:blur(3px)}
+footer.doc-foot{border-top:0;text-align:center}
+/* batidas clicáveis no espelho */
+table.esp .bt{cursor:default;border:1px solid transparent}
+table.esp .bt.edit{cursor:pointer}
+table.esp .bt.edit:hover{border-color:var(--steel);background:var(--steel-soft);color:var(--steel)}
+table.esp .bt.editada{box-shadow:inset 0 -2px 0 var(--amber)}
+/* página da pessoa (no lugar da janela) */
+.pagina-top{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+.voltar{border-radius:999px}
+.avatar{width:58px;height:58px;border-radius:18px;display:grid;place-items:center;flex:none;color:#fff;font:700 22px "IBM Plex Sans Condensed",sans-serif;
+  background:linear-gradient(135deg,var(--noite2),var(--steel));box-shadow:0 8px 20px -10px var(--steel)}
+.pagina-top h2{margin:0;font-size:30px;line-height:1.05}
+.pagina-top .cap{margin:4px 0 0}
+.pagina-grade{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:0 18px;align-items:start}
+.pagina-grade .box{margin:0 0 18px}
+.pagina .acts{position:sticky;bottom:14px;z-index:5;display:flex;gap:10px;justify-content:flex-end;align-items:center;padding:10px 12px;margin:4px 0 0 auto;width:max-content;max-width:100%;
+  background:color-mix(in srgb,var(--sheet) 92%,transparent);backdrop-filter:blur(8px);border:1px solid var(--rule);border-radius:999px;box-shadow:0 14px 34px -14px rgba(10,18,40,.45)}
+.pagina .acts button{border-radius:999px}
+.login-st .sub{display:block;color:var(--ink-3);font-size:12.5px;margin-top:2px}
+.login-st{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:12px;background:var(--paper);border:1px dashed var(--rule);margin-bottom:12px}
+.login-st .ic{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;flex:none;font-size:18px;background:var(--steel-soft)}
+.login-st.ok .ic{background:var(--ok-soft)} .login-st.bad .ic{background:var(--bad-soft)}
+.senha-l{display:flex;gap:8px} .senha-l input{font-family:ui-monospace,Menlo,monospace}
+@media (max-width:1100px){ .pagina-grade{grid-template-columns:1fr} }
+@media (max-width:860px){ .topo-in{padding:12px 14px 0;grid-template-columns:1fr auto} .topo .who{display:none} .marca small{display:none} .wrap{padding:18px 14px 50px} }
+@media print{ .topo{display:none!important} }
 </style>
 </head>
 <body>
-<div class="bar"><div class="bar-in">
-  <span class="who"><i class="dot" id="dot"></i><span id="whoTxt">Carregando…</span></span>
-  <a class="btn peq" href="/" target="_top" title="Voltar ao Painel de Sistemas">⌂ Painel de Sistemas</a>
-</div></div>
+<header class="topo"><div class="topo-in">
+  <div class="marca"><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg></span>
+    <div><b>Ponto</b><small>KING STAR · REGISTRO DE JORNADA</small></div></div>
+  <div></div>
+  <div class="topo-dir"><span class="who"><i class="dot" id="dot"></i><span id="whoTxt">Carregando…</span></span>
+    <div class="rel-topo" id="relTopo">--:--</div>
+    <a class="btn peq" href="/" target="_top" title="Voltar ao Painel de Sistemas">⌂ Painel</a></div>
+  <nav class="abas" id="menu" aria-label="Seções do Ponto"></nav>
+</div></header>
 <div class="wrap">
-  <div class="shell-item">
-    <nav class="side-rg" id="menu" aria-label="Seções do Ponto"></nav>
-    <div class="conteudo-item"><main id="root"><p class="cap">Carregando…</p></main></div>
-  </div>
+  <main id="root"><p class="cap">Carregando…</p></main>
   <footer class="doc-foot">Ponto · registro por digital. A batida nunca é alterada nem apagada: cada uma tem número sequencial (NSR) e selo encadeado; ajuste é sempre um registro novo, com motivo e autor. Pessoas vêm do Organograma.</footer>
 </div>
 <div class="toasts" id="toasts" aria-live="polite"></div>
@@ -286,7 +366,7 @@ const ICO = {
   tratamento: SV + '<path d="M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0zM12 9v4M12 17h.01"/></svg>',
   cadastros: SV + '<circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1"/><path d="M17 11l2 2 4-4"/></svg>',
 };
-const SECOES = [["hoje", "Hoje"], ["marcar", "Bater ponto"], "sep", ["espelho", "Espelho"], ["tratamento", "Tratamento"], "sep", ["cadastros", "Cadastros"]];
+const SECOES = [["hoje", "Hoje"], ["espelho", "Espelho"], ["tratamento", "Tratamento"], ["cadastros", "Cadastros"]];   // [v10.9] "Bater ponto" saiu do menu (o modo terminal abre por Cadastros › Terminais)
 const MIN_ABA = { marcar: 2, cadastros: 3 };
 function nivelAba(id) { if (ABAS_N && id in ABAS_N) return Number(ABAS_N[id]) || 0; const n = NIVEL_SIS; return n < (MIN_ABA[id] || 1) ? 0 : (n >= 3 ? 4 : n); }
 const pode = (aba, n) => nivelAba(aba) >= n;
@@ -295,10 +375,11 @@ const CONT = {};
 let timerHoje = null, timerRelogio = null, PARAR_LEITURA = null;
 
 function menu() {
-  const vis = SECOES.filter(x => x === "sep" || nivelAba(x[0]) >= 1);
-  if (!vis.some(x => x !== "sep" && x[0] === secao)) secao = (vis.find(x => x !== "sep") || ["hoje"])[0];
-  $("#menu").innerHTML = vis.map(x => x === "sep" ? '<div class="side-sep"></div>' :
-    `<button type="button" class="side-btn${x[0] === secao ? " ativo" : ""}" data-s="${x[0]}" title="${x[1]}">${ICO[x[0]]}<span>${x[1]}</span>${CONT[x[0]] ? `<span class="n">${CONT[x[0]]}</span>` : ""}</button>`).join("");
+  const vis = SECOES.filter(x => nivelAba(x[0]) >= 1);
+  if (secao !== "marcar" && !vis.some(x => x[0] === secao)) secao = (vis[0] || ["hoje"])[0];
+  if (secao === "marcar" && nivelAba("marcar") < 1) secao = (vis[0] || ["hoje"])[0];
+  $("#menu").innerHTML = vis.map(x =>
+    `<button type="button" class="aba${x[0] === secao ? " ativo" : ""}" data-s="${x[0]}">${ICO[x[0]]}<span>${x[1]}</span>${CONT[x[0]] ? `<span class="n">${CONT[x[0]]}</span>` : ""}</button>`).join("");
   $$("[data-s]", $("#menu")).forEach(b => b.onclick = () => ir(b.dataset.s));
 }
 function parar() {
@@ -491,7 +572,7 @@ async function rEspelho(c) {
   const e = await api(`/espelho?${q}`);
   filtroEsp.de = e.de; filtroEsp.ate = e.ate;
   const p = e.pessoa, t = e.totais, j = p.jornada || {};
-  const ajusta = pode("tratamento", 3);
+  const ajusta = pode("tratamento", 3), admArea = pode("tratamento", 4);   // [v10.9] Admin da aba Tratamento edita/exclui batidas
   c.innerHTML = `<section>
     <div class="filtros so-tela"><label class="f busca" style="grid-column:span 2">Pessoa<select id="eP">${PESSOAS.map(x => `<option value="${esc(x.pid)}"${x.pid === filtroEsp.pessoa ? " selected" : ""}>${esc(x.nome)} · ${esc(x.setor)}</option>`).join("")}</select></label>
       <label class="f">De<input type="date" id="eDe" value="${e.de}"></label><label class="f">Até<input type="date" id="eAte" value="${e.ate}"></label>
@@ -506,20 +587,22 @@ async function rEspelho(c) {
     <div class="acoes so-tela"><button type="button" onclick="window.print()">Imprimir espelho</button></div>
     <div class="tbl-wrap"><table class="esp"><thead><tr><th>Dia</th><th>Batidas</th><th class="num">Previsto</th><th class="num">Trabalhado</th><th class="num">Saldo</th><th>Ocorrências</th>${ajusta ? '<th class="so-tela"></th>' : ""}</tr></thead><tbody>
     ${e.dias.map(l => {
-      const bts = l.marcacoes.map(m => `<span class="bt${m.desconsiderada ? " fora" : ""}${m.metodo === "teste" ? " teste" : ""}" title="NSR ${m.nsr}${m.metodo === "digital_app" ? " · digital do celular" + (m.gps ? ` a ${m.gps.distancia} m do local` : "") : ""}${m.desconsiderada ? " · desconsiderada" : ""}">${esc(m.hora)}${m.metodo === "digital_app" ? " 📱" : ""}</span>`)
-        .concat(l.ajustes.filter(a => a.tipo === "incluir").map(a => a.foto_id
-          ? `<a href="#" class="bt ajuste" data-foto="${esc(a.foto_id)}" title="Foto do comprovante (app de ponto)${a.nsr_relogio ? " · NSR do relógio " + esc(a.nsr_relogio) : ""} — clique para ver">${esc(a.horario)} 📷</a>`
-          : `<span class="bt ajuste" title="Incluída por ${esc(a.por)}: ${esc(a.motivo)}">${esc(a.horario)}</span>`)).join("");
+      const ed = admArea ? " edit" : "";
+      const bts = l.marcacoes.map(m => { const dx = l.ajustes.find(a => a.tipo === "desconsiderar" && a.nsr === m.nsr);
+          return `<span class="bt${m.desconsiderada ? " fora" : ""}${m.metodo === "teste" ? " teste" : ""}${ed}" data-bn="${m.nsr}" data-dia="${l.data}" title="NSR ${m.nsr}${m.metodo === "digital_app" ? " · digital do celular" + (m.gps ? ` a ${m.gps.distancia} m do local` : "") : ""}${dx ? ` · ${esc(dx.motivo)} (${esc(dx.por)})` : ""}${admArea ? " — clique para editar" : ""}">${esc(m.hora)}${m.metodo === "digital_app" ? " 📱" : ""}</span>`; })
+        .concat(l.ajustes.filter(a => a.tipo === "incluir").map(a => `<span class="bt ajuste${a.substitui ? " editada" : ""}${ed}" data-ba="${esc(a.id)}" data-dia="${l.data}" title="${a.substitui ? "Editada" : "Incluída"} por ${esc(a.por)}: ${esc(a.motivo)}${admArea ? " — clique para editar" : ""}">${esc(a.horario)}${a.foto_id ? ` <a href="#" data-foto="${esc(a.foto_id)}" title="Ver a foto do comprovante">📷</a>` : ""}</span>`)).join("");
       const fds = !l.previsto && !l.batidas.length;
       return `<tr class="${fds ? "fds" : ""}${l.pendentes.length ? " pend" : ""}"><td><b>${dataBR(l.data).slice(0, 5)}</b> <span class="muted">${l.dia_semana}</span>${l.feriado ? ` <span class="pill p-azul">${esc(l.feriado)}</span>` : ""}</td>
         <td>${bts || (l.abonado ? '<span class="pill p-aco">abonado</span>' : '<span class="muted">—</span>')}</td>
         <td class="num">${l.previsto ? hhmm(l.previsto) : '<span class="muted">folga</span>'}${l.em_andamento && l.data === INI.hoje ? '<span class="sub">em andamento</span>' : ""}</td><td class="num">${l.trabalhado ? hhmm(l.trabalhado) : "—"}</td>
         <td class="num ${l.saldo < 0 ? "neg" : l.saldo > 0 ? "pos" : ""}">${l.saldo ? (l.saldo > 0 ? "+" : "") + hhmm(l.saldo) : "—"}</td>
-        <td>${l.inconsistencias.map(i => pillInc(i, l.tratadas.includes(i))).join(" ")}${l.ajustes.filter(a => a.tipo !== "incluir").map(a => ` <span class="pill p-aco" title="${esc(a.por)}: ${esc(a.motivo)}">${esc(INI.tipos_ajuste[a.tipo])}</span>`).join("")}</td>
+        <td>${l.inconsistencias.map(i => pillInc(i, l.tratadas.includes(i))).join(" ")}${l.ajustes.filter(a => a.tipo !== "incluir" && a.tipo !== "desconsiderar").map(a => ` <span class="pill p-aco" title="${esc(a.por)}: ${esc(a.motivo)}">${esc(INI.tipos_ajuste[a.tipo])}</span>`).join("")}</td>
         ${ajusta ? `<td class="so-tela">${l.data < INI.hoje || l.batidas.length ? `<button type="button" class="peq" data-aj="${l.data}">Ajustar</button>` : ""}</td>` : ""}</tr>`; }).join("")}
     </tbody><tfoot><tr><td colspan="2"><b>Total</b></td><td class="num"><b>${hhmm(t.previsto)}</b></td><td class="num"><b>${hhmm(t.trabalhado)}</b></td><td class="num ${t.saldo < 0 ? "neg" : "pos"}"><b>${t.saldo > 0 ? "+" : ""}${hhmm(t.saldo)}</b></td><td colspan="${ajusta ? 2 : 1}"></td></tr></tfoot></table></div>
-    <p class="cap" style="margin-top:10px">Azul = batida incluída em ajuste · 📷 = foto do comprovante enviada pelo app (clique para ver) · 📱 = digital do celular · riscada = desconsiderada · amarela = teste. Tolerância: ${INI.regras.tol_marcacao} min por batida, ${INI.regras.tol_dia} min no dia. Dia com batida faltando não soma saldo até ser tratado.</p></section>`;
-  $$("[data-foto]", c).forEach(a => a.onclick = async ev => { ev.preventDefault();   // [v10.8] foto do comprovante (app)
+    <p class="cap" style="margin-top:10px">${admArea ? "<b>Clique numa batida para editar ou excluir</b> (fica no histórico, com o motivo). " : ""}Azul = batida incluída em ajuste · sublinhada = editada · 📷 = foto do comprovante enviada pelo app (clique para ver) · 📱 = digital do celular · riscada = desconsiderada · amarela = teste. Tolerância: ${INI.regras.tol_marcacao} min por batida, ${INI.regras.tol_dia} min no dia. Dia com batida faltando não soma saldo até ser tratado.</p></section>`;
+  if (admArea) $$("[data-bn],[data-ba]", c).forEach(b => b.onclick = ev => { if (ev.target.closest("[data-foto]")) return;
+    dlgBatida(p, e.dias.find(l => l.data === b.dataset.dia), b.dataset.bn ? +b.dataset.bn : null, b.dataset.ba || null, () => rEspelho(c)); });
+  $$("[data-foto]", c).forEach(a => a.onclick = async ev => { ev.preventDefault(); ev.stopPropagation();   // [v10.8] foto do comprovante (app)
     try { const f = await api(`/app-foto/${a.dataset.foto}`);
       abrirDlg(`<h3>Comprovante · ${dataBR(f.data)} ${esc(f.horario)}</h3><p class="cap">Foto enviada pelo app de ponto${f.nsr_relogio ? " · NSR do relógio " + esc(f.nsr_relogio) : ""}.</p>
         <img src="${esc(f.img)}" alt="Comprovante" style="max-width:100%;max-height:70vh;display:block;margin:0 auto;border-radius:6px;background:#fff">
@@ -530,6 +613,38 @@ async function rEspelho(c) {
   $("#eAte").onchange = ev => { filtroEsp.ate = ev.target.value; rEspelho(c); };
   $("#eT").onchange = ev => { filtroEsp.teste = ev.target.checked; rEspelho(c); };
   $$("[data-aj]", c).forEach(b => b.onclick = () => dlgAjuste(p, e.dias.find(l => l.data === b.dataset.aj), () => rEspelho(c)));
+}
+
+// [v10.9] editar / excluir / restaurar uma batida (Admin da aba Tratamento)
+function dlgBatida(p, dia, nsr, aid, depois) {
+  const m = nsr != null ? dia.marcacoes.find(x => x.nsr === nsr) : null;
+  const a = aid ? dia.ajustes.find(x => x.id === aid) : null;
+  const hora = m ? m.hora : a.horario;
+  const dx = m && dia.ajustes.find(x => x.tipo === "desconsiderar" && x.nsr === nsr);
+  const origem = m ? (m.metodo === "digital_app" ? "Digital do celular (app)" : m.metodo === "teste" ? "Teste" : "Relógio / leitor") + ` · NSR ${m.nsr}`
+    : (a.foto_id ? "Foto do comprovante (app)" : a.substitui ? "Editada" : "Incluída em ajuste") + ` · por ${esc(a.por)}`;
+  if (dx) {   // excluída: só dá para restaurar
+    return abrirDlg(`<h3>Batida excluída · ${esc(hora)}</h3><p class="cap">${dataBR(dia.data)} · ${esc(p.nome)} · ${origem}</p>
+      <div class="alerta">${esc(dx.motivo)}<br><span class="muted" style="font-size:13px">por ${esc(dx.por)} em ${esc((dx.criado_em || "").replace("T", " ").slice(0, 16))}</span></div>
+      <label class="f">Motivo para restaurar (obrigatório)<textarea id="bM" placeholder="Ex.: excluída por engano"></textarea></label>
+      <div class="acts"><button type="button" id="bC">Fechar</button><button type="button" class="primary" id="bR">↺ Restaurar batida</button></div>`, (el, fechar) => {
+      $("#bC", el).onclick = fechar;
+      $("#bR", el).onclick = async () => { try { await post(`/ajustes/${dx.id}/desfazer`, { motivo: $("#bM", el).value }); toast("Batida restaurada."); fechar(); depois(); } catch (e) { toast(e.message, true); } };
+    });
+  }
+  abrirDlg(`<h3>Batida das ${esc(hora)}</h3><p class="cap">${dataBR(dia.data)} · ${esc(p.nome)} · ${origem}</p>
+    <div class="aviso">A batida original continua guardada (com NSR e selo) para auditoria. A edição entra como ajuste, com o seu nome, data e motivo.</div>
+    <div class="grade"><label class="f">Horário certo<input type="time" id="bH" value="${esc(hora)}"></label></div>
+    <label class="f" style="margin-top:12px">Motivo (obrigatório)<textarea id="bM" placeholder="Ex.: bateu duas vezes · relógio adiantado · confirmado com o gestor"></textarea></label>
+    <div class="acts"><button type="button" id="bC">Cancelar</button><button type="button" class="warn" id="bX">🗑 Excluir batida</button><button type="button" class="primary" id="bS">Salvar horário</button></div>`, (el, fechar) => {
+    $("#bC", el).onclick = fechar;
+    const enviar = async horario => {
+      try { await post("/batidas/editar", { pessoa: p.pid, data: dia.data, nsr: m ? m.nsr : null, ajuste: a ? a.id : null, horario, motivo: $("#bM", el).value });
+        toast(horario ? `Batida ajustada para ${horario}.` : "Batida excluída."); fechar(); depois(); } catch (e) { toast(e.message, true); }
+    };
+    $("#bS", el).onclick = () => { const h = $("#bH", el).value; if (!h) return toast("Informe o horário.", true); enviar(h); };
+    $("#bX", el).onclick = () => { if (confirm(`Excluir a batida das ${hora}? Ela deixa de contar no espelho (o registro original fica guardado).`)) enviar(null); };
+  });
 }
 
 function dlgAjuste(p, dia, depois, inconsistencia) {
@@ -585,8 +700,8 @@ async function rTratamento(c) {
   if (filtroTr.sub === "hist") {
     const l = await api(`/ajustes?de=${filtroTr.de}&ate=${filtroTr.ate}`);
     c.innerHTML = `<section>${head}${subnav}${filtros()}<div class="tbl-wrap"><table><thead><tr><th>Dia</th><th>Pessoa</th><th>Ajuste</th><th>Motivo</th><th>Quem fez</th><th>Quando</th></tr></thead><tbody>
-      ${l.map(a => `<tr><td>${dataBR(a.data)}</td><td>${esc(a.nome)}</td><td>${esc(INI.tipos_ajuste[a.tipo])}${a.horario ? " · " + esc(a.horario) : ""}${a.nsr ? " · NSR " + a.nsr : ""}${a.inconsistencia ? " · " + esc(INI.nomes_inc[a.inconsistencia] || a.inconsistencia) : ""}</td>
-        <td style="white-space:normal;max-width:380px">${esc(a.motivo)}</td><td>${esc(a.por)}</td><td>${esc((a.criado_em || "").replace("T", " ").slice(0, 16))}</td></tr>`).join("") || '<tr><td colspan="6" class="muted">Nenhum ajuste no período.</td></tr>'}</tbody></table></div></section>`;
+      ${l.map(a => `<tr${a.cancelado ? ' style="opacity:.6"' : ""}><td>${dataBR(a.data)}</td><td>${esc(a.nome)}</td><td>${a.origem === "edicao" ? (a.tipo === "incluir" ? "Batida editada" : a.motivo.startsWith("Excluída") ? "Batida excluída" : "Batida substituída") : esc(INI.tipos_ajuste[a.tipo])}${a.horario ? " · " + esc(a.horario) : ""}${a.nsr ? " · NSR " + a.nsr : ""}${a.inconsistencia ? " · " + esc(INI.nomes_inc[a.inconsistencia] || a.inconsistencia) : ""}${a.cancelado ? ' <span class="pill p-cinza">desfeito</span>' : ""}</td>
+        <td style="white-space:normal;max-width:380px">${esc(a.motivo)}${a.cancelado ? `<span class="sub">${esc(a.cancelado_motivo || "")} — ${esc(a.cancelado_por || "")} em ${esc((a.cancelado_em || "").replace("T", " ").slice(0, 16))}</span>` : ""}</td><td>${esc(a.por)}</td><td>${esc((a.criado_em || "").replace("T", " ").slice(0, 16))}</td></tr>`).join("") || '<tr><td colspan="6" class="muted">Nenhum ajuste no período.</td></tr>'}</tbody></table></div></section>`;
     ligarFiltros(); return;
   }
   const r = await api(`/tratamento?de=${filtroTr.de}&ate=${filtroTr.ate}&unidade=${encodeURIComponent(filtroTr.unidade)}`);
@@ -651,8 +766,9 @@ async function rCadastros(c) {
     c.innerHTML = `<section>${head}${subnav}${aviso}
       <div class="box"><h3>O terminal é o login</h3><ol class="passos">
         <li>Ligue o leitor de digital no aparelho (PC com o programa do leitor, ou celular Android com o app).</li>
-        <li>Entre no PQI com o login que tem a aba <b>Bater ponto</b> e abra <b>Ponto → Bater ponto</b>. Pronto: o aparelho vira o terminal daquele login, sozinho.</li>
+        <li>Entre no PQI com o login que tem a aba <b>Bater ponto</b>, abra <b>Ponto → Cadastros → Terminais</b> e clique em <b>Abrir modo terminal</b>. Pronto: o aparelho vira o terminal daquele login, sozinho.</li>
         <li>A unidade também é automática: a do cadastro de ponto de quem está logado (mesmo e-mail no Organograma) ou, se não houver, a de quem bater o primeiro ponto ali. Se precisar, corrija abaixo.</li></ol></div>
+      ${pode("marcar", 2) ? '<div class="acoes"><button type="button" class="primary" id="abrirTerm">☝ Abrir modo terminal neste aparelho</button></div>' : ""}
       <div class="tbl-wrap"><table><thead><tr><th>Terminal (login)</th><th>Unidade</th><th>Situação</th><th>Último sinal</th>${edita ? "<th></th>" : ""}</tr></thead><tbody>
       ${INI.terminais.map(t => `<tr><td><b>${esc(t.nome)}</b><span class="sub">${esc(t.login || t.id)}</span></td>
         <td>${edita ? `<select data-un="${esc(t.id)}" style="width:auto">${optUnidades(t.unidade_id, "— automática —")}</select>` : esc(unidadeNome(t.unidade_id) || "—")} ${t.unidade_id && t.unidade_auto ? '<span class="pill p-azul">automática</span>' : ""}</td>
@@ -664,6 +780,7 @@ async function rCadastros(c) {
         <div class="acoes"><select id="tsP" style="width:auto;min-width:260px"><option value="">Carregando pessoas…</option></select><button type="button" class="primary" id="tsB">Registrar batida de teste</button><span id="tsR" class="muted" style="font-size:13px"></span></div></div>` : ""}</section>`;
     lig();
     const recarregar = async () => { INI = await api("/inicio"); rCadastros(c); };
+    if ($("#abrirTerm")) $("#abrirTerm").onclick = () => ir("marcar");
     $$("[data-un]", c).forEach(s => s.onchange = async () => { try { await put(`/terminais/${s.dataset.un}`, { unidade_id: s.value }); toast("Unidade do terminal salva."); recarregar(); } catch (e) { toast(e.message, true); } });
     $$("[data-bl]", c).forEach(b => b.onclick = async () => { const t = INI.terminais.find(x => x.id === b.dataset.bl); try { await put(`/terminais/${t.id}`, { ativo: !t.ativo }); toast(t.ativo ? "Terminal bloqueado." : "Terminal ativado."); recarregar(); } catch (e) { toast(e.message, true); } });
     $$("[data-ex]", c).forEach(b => b.onclick = async () => { if (!confirm("Excluir este terminal? Se o login abrir “Bater ponto” de novo, ele volta a ser criado.")) return; try { await del(`/terminais/${b.dataset.ex}`); toast("Terminal excluído."); recarregar(); } catch (e) { toast(e.message, true); } });
@@ -732,11 +849,21 @@ async function rCadastros(c) {
   $$("[data-p]", c).forEach(tr => tr.onclick = () => dlgColab(lista.find(p => p.pid === tr.dataset.p), () => { PESSOAS = null; rCadastros(c); }));
 }
 
+// [v10.9] página da pessoa no lugar da janela (pop-up)
+function abrirPagina(html, montar, voltar) {
+  fecharDlg(); const c = $("#root");
+  c.innerHTML = `<section class="pagina">${html}</section>`; window.scrollTo(0, 0);
+  if (montar) montar(c, () => voltar && voltar());
+}
+
 function dlgColab(p, depois) {
   const edita = pode("cadastros", 3), exclui = pode("cadastros", 4), dis = edita ? "" : "disabled";
   const j = p.jornada || {};
   const hora = (k, rot) => `<label class="f">${rot}<input type="time" data-j="${k}" value="${esc(j[k] || "")}" ${dis}></label>`;
-  abrirDlg(`<h3>${esc(p.nome)}</h3><p class="cap">${esc(p.cargo)} · ${esc(p.setor)}${p.gestor ? " · responde a " + esc(p.gestor) : ""}${p.escala ? " · escala " + esc(p.escala) : ""}${p.horario ? " · horário no Organograma: " + esc(p.horario) : ""}</p>
+  const ini = (p.nome || "?").split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0]).join("").toUpperCase();
+  abrirPagina(`<div class="pagina-top"><button type="button" class="voltar" id="cV">← Colaboradores</button><span class="avatar">${esc(ini)}</span>
+      <div><h2>${esc(p.nome)}</h2><p class="cap">${esc(p.cargo)} · ${esc(p.setor)}${p.gestor ? " · responde a " + esc(p.gestor) : ""}${p.escala ? " · escala " + esc(p.escala) : ""}${p.horario ? " · horário no Organograma: " + esc(p.horario) : ""}</p></div></div>
+    <div class="pagina-grade"><div>
     <div class="box"><h3>Dados do ponto</h3><div class="grade">
       <label class="f">CPF *<input id="cpf" value="${esc(p.cpf ? p.cpf.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4") : "")}" inputmode="numeric" placeholder="000.000.000-00" ${dis}></label>
       <label class="f">Matrícula<input id="mat" value="${esc(p.matricula)}" ${dis}></label>
@@ -745,18 +872,53 @@ function dlgColab(p, depois) {
     <div class="box"><h3>Jornada ${p.jornada_sugerida && j.entrada ? '<span class="pill p-azul">sugerida pelo horário do Organograma — confira</span>' : ""}</h3>
       <div class="dias-sem">${DIAS.map((d, i) => `<label><input type="checkbox" data-d="${i}"${(j.dias || []).includes(i) ? " checked" : ""} ${dis}>${d}</label>`).join("")}</div>
       <div class="grade" style="margin-top:10px">${hora("entrada", "Entrada")}${hora("saida_int", "Saída p/ intervalo")}${hora("retorno", "Volta do intervalo")}${hora("saida", "Saída")}</div></div>
-    <div class="box"><h3>App de ponto (celular)</h3>
-      <label class="chk"><input type="checkbox" id="apL"${p.app ? " checked" : ""} ${dis}> <span><b>Liberado para usar o app</b> — entra uma vez com o login do PQI (mesmo e-mail do Organograma) e bate com a digital do celular, só dentro do raio de um local com GPS.</span></label>
-      <label class="chk" style="margin-top:6px"><input type="checkbox" id="apF"${p.app_foto ? " checked" : ""} ${dis}> <span><b>Pode registrar por foto do comprovante</b> — a foto entra no espelho como inclusão, com a imagem para conferir.</span></label>
-      <div id="apD" class="muted" style="font-size:13px;margin-top:8px">Carregando celulares…</div></div>
     <div class="box"><h3>Digitais</h3>
       <div class="dedos">${p.digitais.length ? p.digitais.map(d => `<span class="dedo tem">☝ ${esc(DEDOS[d.dedo] || "Dedo " + d.dedo)} <span class="muted" style="font-size:12px">${esc((d.em || "").slice(0, 10).split("-").reverse().join("/"))} · ${esc(d.por || "")}</span>${exclui ? ` <button type="button" class="peq warn" data-xd="${d.dedo}" title="Excluir esta digital">✕</button>` : ""}</span>`).join("") : '<span class="muted">Nenhuma digital cadastrada. Cadastre 2 dedos (se um machucar, o outro funciona).</span>'}</div>
       ${edita ? `<div class="grade" style="margin-top:12px"><label class="f">Dedo<select id="dd">${Object.entries(DEDOS).map(([k, n]) => `<option value="${k}"${+k === (p.digitais.length ? 7 : 2) ? " selected" : ""}>${n}</option>`).join("")}</select></label>
         </div>
         <label class="chk" style="margin-top:10px;align-items:flex-start"><input type="checkbox" id="lgpd"> <span>A pessoa leu e aceitou o <b>termo de uso da biometria</b>: a digital é usada só para registrar o ponto, fica guardada cifrada (nunca a imagem) e é apagada no desligamento (LGPD, dado sensível).</span></label>
         <div class="acoes"><button type="button" id="dL"${INI.cripto_ok ? "" : " disabled"}>☝ Ler digital no leitor</button>${INI.admin ? `<button type="button" class="peq" id="dT"${INI.cripto_ok ? "" : " disabled"}>Gravar digital de teste</button>` : ""}<span class="muted" id="dMsg" style="font-size:13px"></span></div>` : ""}</div>
-    <div class="acts"><button type="button" id="cC">${edita ? "Cancelar" : "Fechar"}</button>${edita ? '<button type="button" class="primary" id="cS">Salvar cadastro</button>' : ""}</div>`, (el, fechar) => {
-    $("#cC", el).onclick = fechar;
+    </div><div>
+    <div class="box"><h3>Login do PQI</h3><div id="lgBox" class="muted">Carregando…</div></div>
+    <div class="box"><h3>App de ponto (celular)</h3>
+      <label class="chk"><input type="checkbox" id="apL"${p.app ? " checked" : ""} ${dis}> <span><b>Liberado para usar o app</b> — entra uma vez com o login do PQI (mesmo e-mail do Organograma) e bate com a digital do celular, só dentro do raio de um local com GPS.</span></label>
+      <label class="chk" style="margin-top:6px"><input type="checkbox" id="apF"${p.app_foto ? " checked" : ""} ${dis}> <span><b>Pode registrar por foto do comprovante</b> — a foto entra no espelho como inclusão, com a imagem para conferir.</span></label>
+      <div id="apD" class="muted" style="font-size:13px;margin-top:8px">Carregando celulares…</div></div>
+    </div></div>
+    <div class="acts"><button type="button" id="cC">${edita ? "Cancelar" : "Voltar"}</button>${edita ? '<button type="button" class="primary" id="cS">Salvar cadastro</button>' : ""}</div>`, (el, fechar) => {
+    $("#cC", el).onclick = fechar; $("#cV", el).onclick = fechar;
+    const loginBox = async () => {   // [v10.9] login do PQI da pessoa (criar / trocar senha)
+      const bx = $("#lgBox", el); let L;
+      try { L = await api(`/login-colab/${encodeURIComponent(p.pid)}`); } catch (e) { bx.textContent = e.message; return; }
+      const st = !L.email ? ["bad", "✉️", "Sem e-mail", "Não há e-mail desta pessoa no Organograma. Informe abaixo o e-mail do login."]
+        : !L.existe ? ["", "👤", "Ainda sem login", `Crie o login com ${L.email} para a pessoa usar o app de ponto.`]
+        : !L.ativo ? ["bad", "⛔", "Login desativado", L.email + " — definir uma senha nova reativa."]
+        : L.bloqueado ? ["bad", "🔒", "Login bloqueado", L.email + " — errou a senha várias vezes. Uma senha nova libera."]
+        : ["ok", "✅", "Tem login", `${L.email} · ${L.ultimo_login ? "último acesso " + L.ultimo_login.slice(0, 16).replace("T", " ") : "ainda não entrou"}`];
+      bx.className = "";
+      bx.innerHTML = `<div class="login-st ${st[0]}"><span class="ic">${st[1]}</span><div><b>${st[2]}</b><span class="sub">${esc(st[3])}</span></div></div>` +
+        (!L.pode ? '<p class="cap" style="margin:0">Só quem é <b>Admin</b> em Cadastros do Ponto cria ou troca o login.</p>'
+        : `<div class="grade"><label class="f">E-mail do login<input id="lgE" type="email" value="${esc(L.email)}" ${L.existe ? "disabled" : ""} placeholder="nome@kingstar.com.br"></label>
+            <label class="f">${L.existe ? "Senha nova" : "Senha"}<span class="senha-l"><input id="lgS" autocomplete="new-password" placeholder="mín. 8, letras e números"><button type="button" class="peq" id="lgG" title="Gerar uma senha">🎲 Gerar</button></span></label></div>
+          <p class="cap" style="margin:8px 0 0">O login nasce <b>sem nenhum sistema liberado</b> — serve para o app de ponto. Acesso a sistemas continua em Usuários. No 1º acesso ao PQI a pessoa troca a senha.</p>
+          <div class="acoes" style="margin-bottom:0"><button type="button" class="primary" id="lgOk">${L.existe ? "Definir senha nova" : "Criar login"}</button><span id="lgR" class="muted" style="font-size:13px"></span></div>`);
+      if (!L.pode) return;
+      $("#lgG", el).onclick = () => { const A = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ", N = "23456789", r = n => crypto.getRandomValues(new Uint32Array(1))[0] % n;
+        let x = ""; for (let i = 0; i < 7; i++) x += A[r(A.length)]; for (let i = 0; i < 3; i++) x += N[r(N.length)]; $("#lgS", el).value = x; };
+      $("#lgOk", el).onclick = async () => {
+        const senha = $("#lgS", el).value, email = $("#lgE", el).value.trim();
+        if (!senha) return toast("Digite ou gere a senha.", true);
+        try {
+          if (!p.cadastrado) await salvar();
+          const r = await post(`/login-colab/${encodeURIComponent(p.pid)}`, { email, senha });
+          toast(r.acao === "criado" ? "Login criado." : "Senha nova definida.");
+          await loginBox();
+          $("#lgR", el).innerHTML = `Passe para a pessoa: <b>${esc(r.email)}</b> · senha <b style="font-family:ui-monospace,monospace">${esc(senha)}</b>`;
+          if ($("#apL", el) && !$("#apL", el).checked) { $("#apL", el).checked = true; toast("Marquei “Liberado para usar o app” — clique em Salvar cadastro."); }
+        } catch (e) { toast(e.message, true); }
+      };
+    };
+    loginBox();
     const celulares = async () => {   // [v10.8] celulares conectados ao app de ponto
       try { const l = await api(`/app-aparelhos?pid=${encodeURIComponent(p.pid)}`);
         $("#apD", el).innerHTML = l.length ? l.map(a => `<div style="display:flex;gap:8px;align-items:center;margin-top:4px"><span>${a.ativo ? "📱" : "⛔"} ${esc((a.aparelho || "Celular").slice(0, 60))}</span>
@@ -796,9 +958,13 @@ function dlgColab(p, depois) {
       if (!confirm("Excluir esta digital? (No desligamento, exclua todas — exigência da LGPD.)")) return;
       try { Object.assign(p, await del(`/colaboradores/${encodeURIComponent(p.pid)}/digital/${b.dataset.xd}`)); toast("Digital excluída."); dlgColab(p, depois); } catch (e) { toast(e.message, true); }
     });
-  });
-  const d = $("#dlg"); d.onclose = () => depois && depois();
+  }, depois);
 }
+
+// ═══ relógio do topo ═══
+(() => { const tick = () => { const d = new Date(), el = $("#relTopo"); if (!el) return;
+  el.innerHTML = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}<small>:${String(d.getSeconds()).padStart(2, "0")}</small><span>${d.toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "short" })}</span>`; };
+  tick(); setInterval(tick, 1000); })();
 
 // ═══ início ═══
 (async () => {

@@ -3760,6 +3760,78 @@ import ponto as pto
 pto.ligar(app, usuario_atual=usuario_atual, exigir_aba=_exigir_aba, nivel_aba=_nivel_aba)
 
 
+# [v10.9] LOGIN DO COLABORADOR criado dentro do Ponto (Cadastros › pessoa). Só para quem é Admin da aba
+# Cadastros do Ponto. O login nasce sem nenhum sistema liberado (serve para o app de ponto do celular);
+# acesso a sistemas continua sendo dado em Usuários. Senha de administrador só o administrador troca.
+class LoginColab(BaseModel):
+    email: str = ""
+    senha: str
+
+
+def _login_colab_alvo(pid: str) -> tuple:
+    p = pto.pessoa(pid)
+    if not p.get("cadastrado") and not p.get("no_organograma"):
+        raise HTTPException(status_code=404, detail="Pessoa não encontrada.")
+    return p, (p.get("email_login") or "").strip().lower()
+
+
+@app.get("/api/ponto/login-colab/{pid}")
+def ponto_login_colab(pid: str, request: Request):
+    pto.exigir(request, "cadastros", 1, "Ver o login da pessoa")
+    p, email = _login_colab_alvo(pid)
+    u = db.usuario_ler(email) if email and _EMAIL_VALIDO.match(email) else None
+    ate = seg.bloqueado_ate(f"email:{email}") if email else None
+    return {"email": email, "existe": bool(u), "ativo": bool(u and u.get("ativo", True)), "nome": (u or {}).get("nome") or "",
+            "admin": bool(u and u.get("papel") == "admin"), "ultimo_login": (u or {}).get("ultimo_login") or "",
+            "bloqueado": bool(ate), "pode": pto.nivel(request, "cadastros") >= 4}
+
+
+@app.post("/api/ponto/login-colab/{pid}")
+def ponto_login_colab_salvar(pid: str, payload: LoginColab, request: Request):
+    pto.exigir(request, "cadastros", 4, "Criar ou trocar o login da pessoa")
+    quem_faz = usuario_atual(request)
+    p, email_atual = _login_colab_alvo(pid)
+    if not p.get("cadastrado"):
+        raise HTTPException(status_code=400, detail="Salve o cadastro do ponto da pessoa antes de criar o login.")
+    email = (payload.email or email_atual).strip().lower()
+    if not _EMAIL_VALIDO.match(email):
+        raise HTTPException(status_code=400, detail="E-mail inválido.")
+    erro = seg.senha_aceitavel(payload.senha or "")
+    if erro:
+        raise HTTPException(status_code=400, detail=erro)
+    dono = pta.pid_do_email(email)
+    if dono and dono != pid:
+        raise HTTPException(status_code=400, detail="Esse e-mail já é de outra pessoa do ponto.")
+    u = db.usuario_ler(email)
+    if u:
+        if u.get("papel") == "admin" and quem_faz.get("papel") != "admin":
+            raise HTTPException(status_code=403, detail="A senha de um administrador só pode ser trocada por um administrador.")
+        db.usuario_atualizar(email, {"senha_hash": seg.gerar_hash(payload.senha), "trocar_senha": True, "ativo": True,
+                                     "versao_sessao": int(u.get("versao_sessao", 1)) + 1,
+                                     "alterado_em": datetime.now().isoformat(), "alterado_por": quem_faz["email"]})
+        try:
+            dbs.sessoes_revogar_email(email, quem_faz["email"])
+            _cache_sessoes.clear()
+        except Exception:
+            pass
+        seg.limpar_falhas(f"email:{email}")
+        _esquecer_cache(email)
+        _log(request, "usuario", email, "Senha redefinida no Ponto (Cadastros)")
+        acao = "senha"
+    else:
+        criado = db.usuario_criar(email, {
+            "email": email, "nome": p.get("nome") or email, "papel": "usuario", "modulos": [], "ativo": True,
+            "perfil": "", "departamentos": [], "senha_hash": seg.gerar_hash(payload.senha), "versao_sessao": 1,
+            "trocar_senha": True, "criado_em": datetime.now().isoformat(), "criado_por": quem_faz["email"]})
+        if not criado:
+            raise HTTPException(status_code=409, detail="Já existe um usuário com esse e-mail.")
+        _log(request, "usuario", email, f"Login criado no Ponto (Cadastros) para {p.get('nome') or pid}, sem sistemas liberados.")
+        acao = "criado"
+    if email != (p.get("email") or "").strip().lower() or email != email_atual:
+        pto.gravar_email_login(pid, email, quem_faz.get("nome") or quem_faz["email"])
+    return {"ok": True, "acao": acao, "email": email}
+
+
 # [v10.8] APP DE PONTO DO CELULAR — rotas em ponto_app.py. Entra uma vez com o login do PQI (mesmas travas
 # de senha errada → Liberações) e o celular fica com um token próprio; sem cookie, sem sessão do Painel.
 def _login_app_ponto(email: str, senha: str, request: Request) -> dict:
