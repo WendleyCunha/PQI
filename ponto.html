@@ -379,6 +379,23 @@ tr.clic:hover td{background:color-mix(in srgb,var(--ouro) 9%,var(--sheet))}
 table.esp .bt.ajuste,.esp-chips .bt.ajuste{background:var(--prog-soft);color:var(--prog)}
 .pagina .acts{background:color-mix(in srgb,var(--sheet) 88%,transparent)}
 .slot{background:transparent}
+
+/* [v10.12] topo fino: uma linha só (marca · abas · relógio) */
+.topo-in{grid-template-columns:auto 1fr auto;padding:8px 22px;gap:18px;min-height:56px}
+.marca .logo{width:34px;height:34px;border-radius:10px} .marca .logo svg{width:19px;height:19px}
+.marca b{font-size:18px} .marca small{font-size:10px;margin-top:2px}
+.abas{grid-column:auto;margin:0;gap:4px;align-items:center}
+.aba{padding:7px 14px;border-radius:999px;font-size:14px}
+.aba svg{width:16px;height:16px}
+.aba.ativo{box-shadow:0 6px 16px -8px rgba(240,203,78,.8)}
+.rel-topo{font-size:20px;display:flex;align-items:baseline;gap:8px}
+.rel-topo small{font-size:12px;margin-left:-6px}
+.rel-topo span{display:inline;margin:0;font-size:10.5px}
+.topo .who{font-size:12px}
+.topo::after{height:2px}
+body.no-painel .topo .btn[href="/"]{display:none}
+@media (max-width:1100px){ .marca small{display:none} .rel-topo span{display:none} }
+@media (max-width:860px){ .topo-in{grid-template-columns:1fr auto} .abas{grid-column:1/-1;order:3} }
 /* [v10.10] impressão do espelho: uma folha A4 por pessoa */
 #impressao{display:none}
 @media print{
@@ -423,11 +440,10 @@ table.esp .bt.ajuste,.esp-chips .bt.ajuste{background:var(--prog-soft);color:var
 <header class="topo"><div class="topo-in">
   <div class="marca"><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg></span>
     <div><b>Ponto</b><small>KING STAR · REGISTRO DE JORNADA</small></div></div>
-  <div></div>
+  <nav class="abas" id="menu" aria-label="Seções do Ponto"></nav>
   <div class="topo-dir"><span class="who"><i class="dot" id="dot"></i><span id="whoTxt">Carregando…</span></span>
     <div class="rel-topo" id="relTopo">--:--</div>
     <a class="btn peq" href="/" target="_top" title="Voltar ao Painel de Sistemas">⌂ Painel</a></div>
-  <nav class="abas" id="menu" aria-label="Seções do Ponto"></nav>
 </div></header>
 <div class="wrap">
   <main id="root"><p class="cap">Carregando…</p></main>
@@ -1392,6 +1408,7 @@ function dlgColab(p, depois) {
   }, depois);
 }
 
+try { if (window.top !== window) document.body.classList.add("no-painel"); } catch (_) { document.body.classList.add("no-painel"); }   // dentro do Painel: o Painel já tem o botão de início
 // ═══ relógio do topo ═══
 (() => { const tick = () => { const d = new Date(), el = $("#relTopo"); if (!el) return;
   el.innerHTML = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}<small>:${String(d.getSeconds()).padStart(2, "0")}</small><span>${d.toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "short" })}</span>`; };
