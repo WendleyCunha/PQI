@@ -379,6 +379,59 @@ body.abas-ocultas .tabs-bar { display: none !important; }
 .toast-adm .acoes-t button{background:var(--gold);color:#16130b;border:0;border-radius:8px;padding:7px 12px;font:600 12.5px 'Inter',sans-serif;cursor:pointer;}
 .toast-adm .acoes-t button.sec{background:none;border:1px solid var(--line);color:var(--ink);}
 @media (max-width:760px){.navbar{padding:10px 14px;gap:10px}.nav-title p,.user-info,.btn-full span,.btn-theme span,.btn-home span,.btn-abas span:not(.n){display:none}}
+
+/* ═══════════ [v10.12] HUB NOVO — de fora a fora, tela parada, cards no estilo do app de ponto ═══════════ */
+.home-view{max-width:none;padding:26px clamp(18px,3vw,44px) 28px;scrollbar-width:none;display:flex;flex-direction:column}
+.home-view::-webkit-scrollbar{display:none;width:0;height:0}
+.field{background:
+  radial-gradient(1100px 620px at -6% -12%,rgba(240,203,78,.16),transparent 62%),
+  radial-gradient(900px 620px at 108% 18%,rgba(139,92,246,.14),transparent 62%),
+  radial-gradient(800px 560px at 40% 118%,rgba(34,211,238,.10),transparent 62%),var(--void)}
+.boas-vindas{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:16px;margin-bottom:18px}
+.bv-ola{padding:22px 28px;border-radius:24px;display:flex;flex-direction:column;justify-content:center}
+.bv-lado{border-radius:24px;padding:16px 18px}
+.bv-ola h1{margin-top:10px} .bv-ola .bv-chip{align-self:flex-start}
+.bv-ola p{max-width:none}
+.busca-wrap{max-width:520px;margin-top:14px}
+.bv-kpi{border-radius:16px;position:relative;overflow:hidden}
+.bv-kpi::after{content:"";position:absolute;right:-18px;top:-18px;width:60px;height:60px;border-radius:50%;background:var(--gold);opacity:.10}
+.bv-kpi b{font-size:28px}
+.secao-sis{margin:2px 2px 12px}
+.grid{grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.card{--ac:#F0CB4E;--ac2:#E8B33D;border-radius:20px;padding:16px 16px 14px;gap:8px;min-height:158px;border:1px solid transparent;
+  background:linear-gradient(160deg,color-mix(in srgb,var(--panel) 96%,#fff 4%),var(--panel-2)) padding-box,
+             linear-gradient(140deg,color-mix(in srgb,var(--ac) 55%,transparent),transparent 40%,transparent 65%,color-mix(in srgb,var(--ac2) 35%,transparent)) border-box;
+  box-shadow:0 16px 34px -24px rgba(0,0,0,.75);transition:transform .25s cubic-bezier(.2,.9,.25,1.15),box-shadow .25s,background .25s;
+  animation:cardEntra .5s cubic-bezier(.2,.9,.25,1.1) both;animation-delay:calc(var(--i,0) * 35ms)}
+.bv-ola{padding:18px 26px} .bv-ola h1{font-size:clamp(22px,2.3vw,30px)} .bv-ola h1 br{display:none} .bv-ola h1 b{margin-left:.25em}
+.bv-ola p{margin-top:6px} .busca-wrap{margin-top:12px}
+.bv-lado{gap:8px;padding:14px 16px} .bv-kpi{padding:9px 12px} .bv-kpi b{font-size:24px}
+.boas-vindas{margin-bottom:14px}
+.grid{grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:12px}
+.card{min-height:0;padding:14px 14px 12px;gap:6px}
+.card .icone{width:40px;height:40px;border-radius:13px;font-size:19px}
+.card h3{font-size:14.5px;margin-top:2px}
+.card p{font-size:11.5px;-webkit-line-clamp:2;line-clamp:2;flex:none;min-height:2.8em}
+.card .ir{margin-top:auto}
+@keyframes cardEntra{from{opacity:0;transform:translateY(10px) scale(.98)}}
+.card:nth-child(5n+2){--ac:#A78BFA;--ac2:#8B5CF6} .card:nth-child(5n+3){--ac:#22D3EE;--ac2:#0EA5B7}
+.card:nth-child(5n+4){--ac:#34D399;--ac2:#10B981} .card:nth-child(5n+5){--ac:#FB7185;--ac2:#E11D48}
+.card::after{top:auto;bottom:-50px;right:-40px;width:170px;height:170px;background:radial-gradient(circle,color-mix(in srgb,var(--ac) 22%,transparent),transparent 70%);transition:transform .35s}
+.card:hover{transform:translateY(-4px);border-color:transparent;box-shadow:0 26px 44px -26px color-mix(in srgb,var(--ac) 70%,#000)}
+.card:hover::after{transform:scale(1.25)}
+.card .icone{width:46px;height:46px;border-radius:15px;display:grid;place-items:center;font-size:22px;
+  background:radial-gradient(circle at 32% 28%,#fff8,transparent 45%),linear-gradient(145deg,var(--ac),var(--ac2));
+  box-shadow:0 0 0 4px color-mix(in srgb,var(--ac) 14%,transparent),0 10px 22px -10px var(--ac2);transition:transform .3s}
+.card:hover .icone{transform:rotate(-8deg) scale(1.06)}
+.card .icone span{filter:drop-shadow(0 2px 2px rgba(0,0,0,.25))}
+.card .tag{border:1px solid color-mix(in srgb,var(--ink-faint) 30%,transparent);background:color-mix(in srgb,var(--panel) 80%,transparent)!important;color:var(--ink-muted)!important}
+.card h3{font-size:15.5px;margin-top:4px;letter-spacing:-.01em}
+.card p{font-size:12px}
+.card .ir{align-self:flex-start;color:var(--ink);background:color-mix(in srgb,var(--ac) 16%,transparent);border:1px solid color-mix(in srgb,var(--ac) 35%,transparent);
+  border-radius:999px;padding:5px 12px 5px 13px;font-size:12px;transition:background .2s,color .2s}
+.card:hover .ir{background:linear-gradient(180deg,var(--ac),var(--ac2));color:#14110a;border-color:transparent}
+:root[data-theme="light"] .card{box-shadow:0 14px 30px -22px rgba(60,45,10,.35)}
+:root[data-theme="light"] .card .ir{color:#3a2e0a}
 </style>
 </head>
 <body>
@@ -593,14 +646,14 @@ function renderGrid(lista){
     return;
   }
   grid.innerHTML = lista.map((s, i) => `
-    <button class="card" data-ir="${i}">
+    <button class="card" data-ir="${i}" style="--i:${i}">
       <div class="topo-card">
-        <span class="icone">${s.icone || "🔗"}</span>
+        <span class="icone"><span>${s.icone || "🔗"}</span></span>
         <span class="tag ${s.tipo}">${TAG_LABEL[s.tipo] || s.tipo}</span>
       </div>
       <h3>${s.nome}</h3>
       <p>${s.descricao || ''}</p>
-      <div class="ir">Abrir no Shell ${iconeSetaCard()}</div>
+      <div class="ir"><span>Abrir</span> ${iconeSetaCard()}</div>
     </button>
   `).join('');
 

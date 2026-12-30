@@ -300,6 +300,13 @@ table.esp .bt.editada{box-shadow:inset 0 -2px 0 var(--amber)}
   background:var(--sheet);color:var(--bad);border:2px dashed var(--bad);box-shadow:0 20px 50px -14px rgba(0,0,0,.55);transition:bottom .22s cubic-bezier(.2,.9,.3,1.2),transform .15s,background .15s}
 #lixeira .lx-ic{font-size:28px} #lixeira.on{bottom:26px}
 #lixeira.sobre{background:var(--bad);color:#fff;transform:translateX(-50%) scale(1.12);border-style:solid}
+.bt.dup{outline:2px dashed var(--amber);outline-offset:1px}
+table.aj td.bts{white-space:normal;min-width:240px}
+.mais{border:1px dashed var(--rule);background:none;color:var(--ink-3);border-radius:6px;padding:0 8px;font:600 15px/22px Inter,sans-serif;margin-left:2px;vertical-align:middle}
+.mais:hover{border-color:var(--ouro);color:var(--steel);background:var(--steel-soft)}
+.pill .x{border:0;background:none;padding:0 0 0 4px;font-size:11px;color:inherit;cursor:pointer;opacity:.7} .pill .x:hover{opacity:1}
+.integ{display:flex;flex-direction:column;gap:2px;margin:0 0 12px;padding:10px 14px;border-radius:var(--raio);background:var(--ok-soft);border-left:5px solid var(--ok);font-size:13.5px;cursor:help}
+.integ.bad{background:var(--bad-soft);border-left-color:var(--bad)} .integ b{font-size:14.5px}
 .lote{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:0 0 12px;padding:10px 14px;border-radius:var(--raio);background:var(--sheet);box-shadow:var(--sombra);border:1px solid color-mix(in srgb,var(--steel) 30%,var(--rule))}
 .senha-l{display:flex;gap:8px} .senha-l input{font-family:ui-monospace,Menlo,monospace}
 @media (max-width:1100px){ .pagina-grade{grid-template-columns:1fr} }
@@ -625,8 +632,9 @@ async function comprovante(nsr) {
       <dt class="muted">Empregador</dt><dd style="margin:0">${esc(m.empregador)}</dd><dt class="muted">Trabalhador</dt><dd style="margin:0"><b>${esc(m.nome)}</b> ${m.cpf ? "· CPF " + esc(m.cpf) : ""}</dd>
       <dt class="muted">Data e hora</dt><dd style="margin:0"><b>${dataBR(m.data)} ${esc(m.hora)}</b> (Brasília)</dd><dt class="muted">NSR</dt><dd style="margin:0">${m.nsr}</dd>
       <dt class="muted">Local</dt><dd style="margin:0">${esc(m.terminal || "")}${m.unidade ? " · " + esc(m.unidade) : ""}</dd><dt class="muted">Identificação</dt><dd style="margin:0">${m.metodo === "digital" ? "Digital" : m.metodo === "digital_app" ? "Digital do celular (app)" : '<span class="pill p-roxo">Teste (sem leitor)</span>'}</dd>
-      ${m.gps ? `<dt class="muted">GPS</dt><dd style="margin:0">${m.gps.distancia} m do local · precisão ${m.gps.precisao} m · <a href="https://www.google.com/maps?q=${m.gps.lat},${m.gps.lng}" target="_blank" rel="noopener">ver no mapa</a></dd>` : ""}
+      ${m.gps ? `<dt class="muted">GPS</dt><dd style="margin:0">✓ ${m.gps.distancia} m do local · precisão ${m.gps.precisao} m · <a href="https://www.google.com/maps?q=${m.gps.lat},${m.gps.lng}" target="_blank" rel="noopener">abrir no mapa</a></dd>` : ""}
       <dt class="muted">Selo</dt><dd style="margin:0;font:12px ui-monospace,monospace;word-break:break-all">${esc(m.hash)}</dd></dl></div>
+      ${m.gps ? `<iframe title="Mapa" src="https://maps.google.com/maps?q=${m.gps.lat},${m.gps.lng}&z=17&output=embed" style="width:100%;height:260px;border:0;border-radius:10px" loading="lazy" referrerpolicy="no-referrer"></iframe>` : ""}
       <div class="acts"><button type="button" onclick="window.print()">Imprimir</button><button type="button" class="primary" id="fx">Fechar</button></div>`, (el, fechar) => { $("#fx", el).onclick = fechar; });
   } catch (e) { toast(e.message, true); }
 }
@@ -822,8 +830,8 @@ function dlgBatida(p, dia, nsr, aid, depois) {
     return abrirDlg(`<h3>Batida excluída · ${esc(hora)}</h3><p class="cap">${dataBR(dia.data)} · ${esc(p.nome)} · ${origem}</p>
       <div class="alerta">${esc(dx.motivo)}<br><span class="muted" style="font-size:13px">por ${esc(dx.por)} em ${esc((dx.criado_em || "").replace("T", " ").slice(0, 16))}</span></div>
       <label class="f">Motivo para restaurar (obrigatório)<textarea id="bM" placeholder="Ex.: excluída por engano"></textarea></label>
-      <div class="acts"><button type="button" id="bC">Fechar</button><button type="button" class="primary" id="bR">↺ Restaurar batida</button></div>`, (el, fechar) => {
-      $("#bC", el).onclick = fechar;
+      <div class="acts"><button type="button" id="bV" style="margin-right:auto">🧾 Ver comprovante</button><button type="button" id="bC">Fechar</button><button type="button" class="primary" id="bR">↺ Restaurar batida</button></div>`, (el, fechar) => {
+      $("#bC", el).onclick = fechar; $("#bV", el).onclick = () => comprovante(m.nsr);
       $("#bR", el).onclick = async () => { try { await post(`/ajustes/${dx.id}/desfazer`, { motivo: $("#bM", el).value }); toast("Batida restaurada."); fechar(); depois(); } catch (e) { toast(e.message, true); } };
     });
   }
@@ -831,8 +839,9 @@ function dlgBatida(p, dia, nsr, aid, depois) {
     <div class="aviso">A batida original continua guardada (com NSR e selo) para auditoria. A edição entra como ajuste, com o seu nome, data e motivo.</div>
     <div class="grade"><label class="f">Horário certo<input type="time" id="bH" value="${esc(hora)}"></label></div>
     <label class="f" style="margin-top:12px">Motivo (obrigatório)<textarea id="bM" placeholder="Ex.: bateu duas vezes · relógio adiantado · confirmado com o gestor"></textarea></label>
-    <div class="acts"><button type="button" id="bC">Cancelar</button><button type="button" class="warn" id="bX">🗑 Excluir batida</button><button type="button" class="primary" id="bS">Salvar horário</button></div>`, (el, fechar) => {
+    <div class="acts">${m || (a && a.foto_id) ? '<button type="button" id="bV" style="margin-right:auto">🧾 Ver comprovante</button>' : ""}<button type="button" id="bC">Cancelar</button><button type="button" class="warn" id="bX">🗑 Excluir batida</button><button type="button" class="primary" id="bS">Salvar horário</button></div>`, (el, fechar) => {
     $("#bC", el).onclick = fechar;
+    if ($("#bV", el)) $("#bV", el).onclick = () => m ? comprovante(m.nsr) : verFoto(a.foto_id);
     const enviar = async horario => {
       try { await post("/batidas/editar", { pessoa: p.pid, data: dia.data, nsr: m ? m.nsr : null, ajuste: a ? a.id : null, horario, motivo: $("#bM", el).value });
         toast(horario ? `Batida ajustada para ${horario}.` : "Batida excluída."); fechar(); depois(); } catch (e) { toast(e.message, true); }
@@ -878,7 +887,7 @@ function dlgAjuste(p, dia, depois, inconsistencia) {
 // ═══════════════════════════════════════════════════════════════════════
 let filtroTr = { de: "", ate: "", unidade: "", tipo: "", sub: "pend", pessoa: "", todosDias: true, marcados: [] };
 async function rTratamento(c) {
-  const subnav = `<nav class="subnav" role="tablist">${[["pend", "Dias e ocorrências"], ["hist", "Histórico de ajustes"], ["integ", "Integridade das batidas"]].map(([k, n]) => `<button type="button" role="tab" data-sub="${k}" aria-selected="${filtroTr.sub === k}">${n}</button>`).join("")}</nav>`;
+  const subnav = `<nav class="subnav" role="tablist">${[["pend", "Ocorrências"], ...(pode("tratamento", 3) ? [["ajuste", "Ajuste"]] : []), ["hist", "Histórico"]].map(([k, n]) => `<button type="button" role="tab" data-sub="${k}" aria-selected="${filtroTr.sub === k}">${n}</button>`).join("")}</nav>`;
   const filtros = () => `<div class="filtros"><label class="f">De<input type="date" id="tDe" value="${filtroTr.de}"></label><label class="f">Até<input type="date" id="tAte" value="${filtroTr.ate}"></label>
     ${INI.unidades.length ? `<label class="f">Unidade<select id="tUn">${optUnidades(filtroTr.unidade)}</select></label>` : ""}</div>`;
   const ligarFiltros = () => {
@@ -888,18 +897,15 @@ async function rTratamento(c) {
     $$("[data-sub]", c).forEach(b => b.onclick = () => { filtroTr.sub = b.dataset.sub; rTratamento(c); });
   };
   const head = `<header><h2>Tratamento</h2><p>Tudo que precisa de decisão antes do fechamento. O dia de hoje entra amanhã.</p></header>`;
-  if (filtroTr.sub === "integ") {
-    const r = await api("/integridade");
-    c.innerHTML = `<section>${head}${subnav}<div class="box" style="border-left:6px solid ${r.ok ? "var(--ok)" : "var(--bad)"}">
-      <h3>${r.ok ? "✓ Corrente de batidas íntegra" : "⚠ Problema na corrente de batidas"}</h3>
-      <p>${r.conferidas} batida(s) conferidas desde ${dataBR(r.desde)}. Cada batida carrega o selo da anterior: se alguém alterar ou apagar uma batida direto no banco, ela aparece aqui.</p>
-      ${r.quebras.length ? `<p class="conflito">Selo não confere nos NSR: ${r.quebras.join(", ")}</p>` : ""}${r.buracos.length ? `<p class="conflito">NSR faltando: ${r.buracos.join(", ")}</p>` : ""}</div></section>`;
-    $$("[data-sub]", c).forEach(b => b.onclick = () => { filtroTr.sub = b.dataset.sub; rTratamento(c); });
-    return;
-  }
+  if (filtroTr.sub === "integ") filtroTr.sub = "hist";   // [v10.12] a integridade fica junto do Histórico
+  if (filtroTr.sub === "ajuste") return rAjuste(c, head, subnav, ligarFiltros);
   if (filtroTr.sub === "hist") {
-    const l = await api(`/ajustes?de=${filtroTr.de}&ate=${filtroTr.ate}`);
-    c.innerHTML = `<section>${head}${subnav}${filtros()}<div class="tbl-wrap"><table><thead><tr><th>Dia</th><th>Pessoa</th><th>Ajuste</th><th>Motivo</th><th>Quem fez</th><th>Quando</th></tr></thead><tbody>
+    const [l, ig] = await Promise.all([api(`/ajustes?de=${filtroTr.de}&ate=${filtroTr.ate}`), api("/integridade").catch(() => null)]);
+    const integ = ig ? `<div class="integ ${ig.ok ? "ok" : "bad"}" title="Cada batida guarda o selo da anterior (como uma corrente). Se alguém alterar ou apagar uma batida direto no banco de dados, fora do PQI, a corrente quebra e aparece aqui. É a prova de que o ponto não foi adulterado.">
+      <b>${ig.ok ? "🔒 Batidas íntegras" : "⚠ Atenção: corrente de batidas quebrada"}</b>
+      <span>${ig.conferidas} batida(s) conferidas desde ${dataBR(ig.desde)} — nenhuma foi alterada nem apagada fora do PQI.${ig.ok ? "" : ""}</span>
+      ${ig.quebras.length ? `<span class="neg">Selo não confere nos NSR: ${ig.quebras.join(", ")}</span>` : ""}${ig.buracos.length ? `<span class="neg">NSR faltando: ${ig.buracos.join(", ")}</span>` : ""}</div>` : "";
+    c.innerHTML = `<section>${head}${subnav}${integ}${filtros()}<div class="tbl-wrap"><table><thead><tr><th>Dia</th><th>Pessoa</th><th>Ajuste</th><th>Motivo</th><th>Quem fez</th><th>Quando</th></tr></thead><tbody>
       ${l.map(a => `<tr${a.cancelado ? ' style="opacity:.6"' : ""}><td>${dataBR(a.data)}</td><td>${esc(a.nome)}</td><td>${a.origem === "edicao" ? (a.tipo === "incluir" ? "Batida editada" : a.motivo.startsWith("Excluída") ? "Batida excluída" : "Batida substituída") : esc(INI.tipos_ajuste[a.tipo])}${a.horario ? " · " + esc(a.horario) : ""}${a.nsr ? " · NSR " + a.nsr : ""}${a.inconsistencia ? " · " + esc(INI.nomes_inc[a.inconsistencia] || a.inconsistencia) : ""}${a.cancelado ? ' <span class="pill p-cinza">desfeito</span>' : ""}</td>
         <td style="white-space:normal;max-width:380px">${esc(a.motivo)}${a.cancelado ? `<span class="sub">${esc(a.cancelado_motivo || "")} — ${esc(a.cancelado_por || "")} em ${esc((a.cancelado_em || "").replace("T", " ").slice(0, 16))}</span>` : ""}</td><td>${esc(a.por)}</td><td>${esc((a.criado_em || "").replace("T", " ").slice(0, 16))}</td></tr>`).join("") || '<tr><td colspan="6" class="muted">Nenhum ajuste no período.</td></tr>'}</tbody></table></div></section>`;
     ligarFiltros(); return;
@@ -978,6 +984,114 @@ async function rTratamento(c) {
   });
 }
 
+// ═══════════════════════════════════════════════════════════════════════
+// [v10.12] TRATAMENTO › AJUSTE — tudo num lugar: incluir, editar, excluir, restaurar, ver comprovante,
+// eliminar duplicada, arrastar para a lixeira, abonar, justificar, ajustar para a jornada (dia ou lote)
+// ═══════════════════════════════════════════════════════════════════════
+const DUP_MIN = () => Math.max(10, +(INI.regras.duplicada_min || 0));   // batidas a até 10 min uma da outra = duplicada
+const minHM = h => +h.slice(0, 2) * 60 + +h.slice(3, 5);
+function duplicadas(l) {
+  const lim = DUP_MIN();
+  const ef = l.marcacoes.filter(m => !m.desconsiderada && m.metodo !== "teste").map(m => ({ k: "n" + m.nsr, h: m.hora, nsr: m.nsr }))
+    .concat(l.ajustes.filter(a => a.tipo === "incluir").map(a => ({ k: "a" + a.id, h: a.horario, aid: a.id }))).sort((a, b) => a.h.localeCompare(b.h));
+  const dups = []; let ult = null;
+  for (const b of ef) { if (ult && minHM(b.h) - minHM(ult.h) <= lim) dups.push(b); else ult = b; }
+  return dups;
+}
+async function rAjuste(c, head, subnav, ligarFiltros) {
+  PESSOAS = PESSOAS || await api("/pessoas");
+  if (!PESSOAS.length) { c.innerHTML = `<section>${head}${subnav}<div class="box muted">Ninguém cadastrado no ponto ainda.</div></section>`; ligarFiltros(); return; }
+  if (!filtroTr.pessoa || !PESSOAS.some(p => p.pid === filtroTr.pessoa)) filtroTr.pessoa = PESSOAS[0].pid;
+  const r = await api(`/tratamento/dias?${new URLSearchParams({ de: filtroTr.de, ate: filtroTr.ate, pessoa: filtroTr.pessoa, todos_dias: true })}`);
+  filtroTr.de = filtroTr.de || r.de; filtroTr.ate = filtroTr.ate || r.ate;
+  const pes = PESSOAS.find(x => x.pid === filtroTr.pessoa), P = { pid: pes.pid, nome: pes.nome };
+  const linhas = r.linhas, adm = pode("tratamento", 4), inclui = pode("tratamento", 3);
+  const dups = linhas.map(duplicadas), totDup = dups.reduce((s, d) => s + d.length, 0);
+  const marcados = new Set((filtroTr.marcAj || []).filter(d => linhas.some(l => l.data === d)));
+  const podeJor = l => adm && l.data < r.hoje && l.padrao.length;
+  const refaz = () => rTratamento(c);
+  const pillAj = a => `<span class="pill p-aco">${esc(INI.tipos_ajuste[a.tipo])}${a.inconsistencia ? ": " + esc(INI.nomes_inc[a.inconsistencia] || a.inconsistencia) : ""}${adm ? ` <button type="button" class="x" data-desf="${esc(a.id)}" title="Desfazer">✕</button>` : ""}</span>`;
+  c.innerHTML = `<section>${head}${subnav}
+    <div class="filtros"><label class="f" style="grid-column:span 2">Colaborador<select id="tP">${PESSOAS.map(x => `<option value="${esc(x.pid)}"${x.pid === filtroTr.pessoa ? " selected" : ""}>${esc(x.nome)} · ${esc(x.setor)}</option>`).join("")}</select></label>
+      <label class="f">De<input type="date" id="tDe" value="${filtroTr.de}"></label><label class="f">Até<input type="date" id="tAte" value="${filtroTr.ate}"></label></div>
+    <div class="lote so-tela">${adm ? `<label class="chk"><input type="checkbox" id="jAll"> <b>Marcar todos os dias</b></label>
+      <button type="button" class="primary" id="jLote" disabled>⚡ Ajustar para a jornada</button>` : ""}
+      ${adm ? `<button type="button" id="jDup"${totDup ? "" : " disabled"}>🧹 Eliminar duplicadas${totDup ? ` (${totDup})` : ""}</button>` : ""}
+      <span class="muted" style="font-size:13px">Clique numa batida: <b>comprovante, editar, excluir ou restaurar</b>${adm ? " · segure e arraste até a lixeira" : ""} · <b>＋</b> inclui uma batida.</span></div>
+    <div class="tbl-wrap"><table class="esp aj"><thead><tr>${adm ? "<th></th>" : ""}<th>Dia</th><th>Batidas</th><th class="num">Previsto</th><th class="num">Trabalhado</th><th class="num">Saldo</th><th>Ocorrências e ajustes</th><th></th></tr></thead><tbody>
+    ${linhas.map((l, k) => { const dk = new Set(dups[k].map(d => d.k)), fds = !l.previsto && !l.batidas.length;
+      const extras = l.ajustes.filter(a => ["abonar", "justificar"].includes(a.tipo));
+      return `<tr data-row="${k}" class="${fds ? "fds" : ""}${l.pendentes.length ? " pend" : ""}">${adm ? `<td style="width:34px">${podeJor(l) ? `<input type="checkbox" data-mj="${l.data}"${marcados.has(l.data) ? " checked" : ""} style="width:17px;height:17px;accent-color:var(--steel)">` : ""}</td>` : ""}
+        <td><b>${dataBR(l.data).slice(0, 5)}</b> <span class="muted">${l.dia_semana}</span>${l.feriado ? ` <span class="pill p-azul">${esc(l.feriado)}</span>` : ""}</td>
+        <td class="bts">${chipsDia(l, true, dk)}${inclui && l.data <= r.hoje ? `<button type="button" class="mais" data-add="${k}" title="Incluir batida">＋</button>` : ""}</td>
+        <td class="num">${l.previsto ? hhmm(l.previsto) : '<span class="muted">folga</span>'}${l.em_andamento ? '<span class="sub">em andamento</span>' : ""}</td><td class="num">${l.trabalhado ? hhmm(l.trabalhado) : "—"}</td>
+        <td class="num ${l.saldo < 0 ? "neg" : l.saldo > 0 ? "pos" : ""}">${l.saldo ? (l.saldo > 0 ? "+" : "") + hhmm(l.saldo) : "—"}</td>
+        <td style="white-space:normal">${l.inconsistencias.map(i => pillInc(i, l.tratadas.includes(i))).join(" ")}${dk.size ? ` <span class="pill p-warn">${dk.size} duplicada(s)${adm ? ` <button type="button" class="x" data-dup="${k}" title="Eliminar">🧹</button>` : ""}</span>` : ""} ${extras.map(pillAj).join(" ")}</td>
+        <td class="so-tela" style="white-space:nowrap">${podeJor(l) ? `<button type="button" class="peq" data-jor="${k}" title="Deixar o dia com as batidas da jornada (${esc(l.padrao.join(" · "))})">⚡ Jornada</button> ` : ""}${inclui && l.data <= r.hoje ? `<button type="button" class="peq" data-mais="${k}" title="Abonar, justificar…">⋯</button>` : ""}</td></tr>`; }).join("") || '<tr><td colspan="8" class="muted" style="padding:18px">Nenhum dia no período.</td></tr>'}
+    </tbody></table></div>
+    <p class="cap" style="margin-top:10px">Tudo que é feito aqui vira ajuste no Histórico, com autor, data e motivo — a batida registrada nunca é apagada. Riscada = excluída (clique para restaurar) · contorno laranja = duplicada · 📷 foto · 📱 digital do celular · azul = incluída · sublinhada = editada.</p></section>`;
+  ligarFiltros();
+  $("#tP").onchange = e => { filtroTr.pessoa = e.target.value; filtroTr.marcAj = []; refaz(); };
+  ligarFotos(c);
+  // clique na batida
+  $$("tr[data-row] .bt", c).forEach(b => b.addEventListener("click", ev => {
+    if (ev.target.closest("[data-foto]") || Date.now() - (b._arrastou || 0) < 400) return;
+    const l = linhas[+b.closest("tr").dataset.row], nsr = b.dataset.bn ? +b.dataset.bn : null, aid = b.dataset.ba || null;
+    if (adm) return dlgBatida(P, l, nsr, aid, refaz);
+    const a = aid && l.ajustes.find(x => x.id === aid);
+    if (nsr != null) comprovante(nsr); else if (a && a.foto_id) verFoto(a.foto_id); else toast(`Incluída por ${a.por}: ${a.motivo}`);
+  }));
+  if (adm) ligarLixeira(c, linhas.map(l => ({ ...l, nome: P.nome })), refaz);
+  // incluir batida
+  $$("[data-add]", c).forEach(b => b.onclick = () => { const l = linhas[+b.dataset.add];
+    abrirDlg(`<h3>＋ Incluir batida · ${dataBR(l.data)}</h3><p class="cap">${esc(P.nome)} · batidas do dia: ${l.batidas.join(" · ") || "nenhuma"}</p>
+      <div class="grade"><label class="f">Horário<input type="time" id="iH"></label></div>
+      <label class="f" style="margin-top:12px">Motivo (obrigatório)<textarea id="iM">Esqueceu de bater o ponto</textarea></label>
+      <div class="acts"><button type="button" id="iC">Cancelar</button><button type="button" class="primary" id="iS">Incluir</button></div>`, (el, fechar) => {
+      $("#iC", el).onclick = fechar; $("#iH", el).focus();
+      $("#iS", el).onclick = async () => { try { await post("/ajustes", { pessoa: P.pid, data: l.data, tipo: "incluir", horario: $("#iH", el).value, motivo: $("#iM", el).value }); toast("Batida incluída."); fechar(); refaz(); } catch (e) { toast(e.message, true); } };
+    }); });
+  // abonar, justificar, desconsiderar… (janela completa)
+  $$("[data-mais]", c).forEach(b => b.onclick = () => dlgAjuste(P, linhas[+b.dataset.mais], refaz));
+  // desfazer abono / justificativa
+  $$("[data-desf]", c).forEach(b => b.onclick = () => abrirDlg(`<h3>Desfazer o ajuste?</h3><p class="cap">Ele sai do espelho e fica no Histórico como desfeito.</p>
+      <label class="f">Motivo (obrigatório)<textarea id="dM">Lançado por engano</textarea></label>
+      <div class="acts"><button type="button" id="dC">Cancelar</button><button type="button" class="primary" id="dS">Desfazer</button></div>`, (el, fechar) => {
+      $("#dC", el).onclick = fechar;
+      $("#dS", el).onclick = async () => { try { await post(`/ajustes/${b.dataset.desf}/desfazer`, { motivo: $("#dM", el).value }); toast("Ajuste desfeito."); fechar(); refaz(); } catch (e) { toast(e.message, true); } };
+    }));
+  // duplicadas
+  const eliminar = async (lista, motivo) => { let n = 0;
+    for (const [l, d] of lista) { await post("/batidas/editar", { pessoa: P.pid, data: l.data, nsr: d.nsr ?? null, ajuste: d.aid || null, horario: null, motivo }); n++; }
+    return n; };
+  const pedirDup = lista => abrirDlg(`<h3>🧹 Eliminar ${lista.length} batida(s) duplicada(s)?</h3>
+      <p class="cap">Batidas a até ${DUP_MIN()} min da anterior: ${lista.map(([l, d]) => `${dataBR(l.data).slice(0, 5)} ${d.h}`).join(" · ")}. Fica a primeira de cada grupo.</p>
+      <label class="f">Motivo (obrigatório)<textarea id="uM">Marcação duplicada</textarea></label>
+      <div class="acts"><button type="button" id="uC">Cancelar</button><button type="button" class="primary" id="uS">🧹 Eliminar</button></div>`, (el, fechar) => {
+      $("#uC", el).onclick = fechar;
+      $("#uS", el).onclick = async () => { $("#uS", el).disabled = true; try { const n = await eliminar(lista, $("#uM", el).value); toast(`${n} duplicada(s) eliminada(s).`); fechar(); refaz(); } catch (e) { toast(e.message, true); $("#uS", el).disabled = false; } };
+    });
+  $$("[data-dup]", c).forEach(b => b.onclick = () => { const k = +b.dataset.dup; pedirDup(dups[k].map(d => [linhas[k], d])); });
+  if ($("#jDup")) $("#jDup").onclick = () => pedirDup(linhas.flatMap((l, k) => dups[k].map(d => [l, d])));
+  // jornada: um dia ou os marcados
+  const pedirJornada = sel => abrirDlg(`<h3>⚡ Ajustar ${sel.length} dia(s) para a jornada</h3><p class="cap">${esc(P.nome)} · cada dia fica com <b>${esc(sel[0].padrao.join(" · "))}</b>. As batidas registradas ficam guardadas para auditoria.</p>
+      <label class="f">Motivo (obrigatório)<textarea id="jM">Acerto do ponto conforme a jornada</textarea></label>
+      <div class="acts"><button type="button" id="jC">Cancelar</button><button type="button" class="primary" id="jS">⚡ Ajustar</button></div>`, (el, fechar) => {
+      $("#jC", el).onclick = fechar;
+      $("#jS", el).onclick = async () => { $("#jS", el).disabled = true;
+        try { const x = await post("/tratamento/padrao", { itens: sel.map(l => ({ pessoa: P.pid, data: l.data })), motivo: $("#jM", el).value });
+          filtroTr.marcAj = []; toast(`${x.ajustados} dia(s) ajustado(s).` + (x.pulados.length ? ` ${x.pulados.length} de fora (${x.pulados[0].motivo}).` : "")); fechar(); refaz(); }
+        catch (e) { toast(e.message, true); $("#jS", el).disabled = false; } };
+    });
+  $$("[data-jor]", c).forEach(b => b.onclick = () => pedirJornada([linhas[+b.dataset.jor]]));
+  const atual = () => { filtroTr.marcAj = [...marcados]; const b = $("#jLote"); if (!b) return;
+    b.disabled = !marcados.size; b.textContent = `⚡ Ajustar para a jornada${marcados.size ? ` (${marcados.size})` : ""}`;
+    const eleg = linhas.filter(podeJor); $("#jAll").checked = eleg.length > 0 && eleg.every(l => marcados.has(l.data)); };
+  $$("[data-mj]", c).forEach(i => i.onchange = () => { i.checked ? marcados.add(i.dataset.mj) : marcados.delete(i.dataset.mj); atual(); });
+  if ($("#jAll")) $("#jAll").onchange = e => { linhas.filter(podeJor).forEach(l => e.target.checked ? marcados.add(l.data) : marcados.delete(l.data)); $$("[data-mj]", c).forEach(i => i.checked = marcados.has(i.dataset.mj)); atual(); };
+  if ($("#jLote")) { atual(); $("#jLote").onclick = () => pedirJornada(linhas.filter(l => marcados.has(l.data))); }
+}
+
 // [v10.11] segurar a batida → aparece a lixeira embaixo → soltar nela exclui (com motivo, fica no histórico)
 function ligarLixeira(c, linhas, depois) {
   let lixo = $("#lixeira");
@@ -1008,7 +1122,7 @@ function ligarLixeira(c, linhas, depois) {
     const fim = e => {
       removeEventListener("pointermove", move); removeEventListener("pointerup", fim); removeEventListener("pointercancel", fim);
       const ok = e.type === "pointerup" && sobre(e.clientX, e.clientY);
-      lixo.classList.remove("on", "sobre"); fant.remove(); chip.classList.remove("saindo");
+      lixo.classList.remove("on", "sobre"); fant.remove(); chip.classList.remove("saindo"); chip._arrastou = Date.now();
       if (ok) confirmar(chip);
     };
     addEventListener("pointermove", move); addEventListener("pointerup", fim); addEventListener("pointercancel", fim);
@@ -1029,9 +1143,10 @@ function ligarLixeira(c, linhas, depois) {
 }
 
 // [v10.10] batidas do dia em ordem, com a prova (📱 digital do celular · 📷 foto)
-function chipsDia(l, clicaveis) {
-  const bs = l.marcacoes.filter(m => m.metodo !== "teste" || filtroEsp.teste).map(m => ({ h: m.hora, html: `<span class="bt${m.desconsiderada ? " fora" : ""}${m.metodo === "teste" ? " teste" : ""}${clicaveis ? " edit" : ""}" data-bn="${m.nsr}" title="NSR ${m.nsr}${m.metodo === "digital_app" ? " · digital do celular" + (m.gps ? ` a ${m.gps.distancia} m do local` : "") : ""}${m.desconsiderada ? " · excluída" : ""}">${esc(m.hora)}${m.metodo === "digital_app" ? " 📱" : ""}</span>` }))
-    .concat(l.ajustes.filter(a => a.tipo === "incluir").map(a => ({ h: a.horario, html: `<span class="bt ajuste${a.substitui ? " editada" : ""}${clicaveis ? " edit" : ""}" data-ba="${esc(a.id)}" title="${a.substitui ? "Editada" : "Incluída"} por ${esc(a.por)}: ${esc(a.motivo)}">${esc(a.horario)}${a.foto_id ? ` <a href="#" data-foto="${esc(a.foto_id)}" title="Ver a foto do comprovante">📷</a>` : ""}</span>` })));
+function chipsDia(l, clicaveis, dupKeys) {
+  const dupC = k => dupKeys && dupKeys.has(k) ? " dup" : "";
+  const bs = l.marcacoes.filter(m => m.metodo !== "teste" || filtroEsp.teste).map(m => ({ h: m.hora, html: `<span class="bt${m.desconsiderada ? " fora" : ""}${m.metodo === "teste" ? " teste" : ""}${clicaveis ? " edit" : ""}${dupC("n" + m.nsr)}" data-bn="${m.nsr}" title="NSR ${m.nsr}${m.metodo === "digital_app" ? " · digital do celular" + (m.gps ? ` a ${m.gps.distancia} m do local` : "") : ""}${m.desconsiderada ? " · excluída" : ""}">${esc(m.hora)}${m.metodo === "digital_app" ? " 📱" : ""}</span>` }))
+    .concat(l.ajustes.filter(a => a.tipo === "incluir").map(a => ({ h: a.horario, html: `<span class="bt ajuste${a.substitui ? " editada" : ""}${clicaveis ? " edit" : ""}${dupC("a" + a.id)}" data-ba="${esc(a.id)}" title="${a.substitui ? "Editada" : "Incluída"} por ${esc(a.por)}: ${esc(a.motivo)}">${esc(a.horario)}${a.foto_id ? ` <a href="#" data-foto="${esc(a.foto_id)}" title="Ver a foto do comprovante">📷</a>` : ""}</span>` })));
   return bs.sort((a, b) => a.h.localeCompare(b.h)).map(x => x.html).join("");
 }
 function ligarFotos(c) {
