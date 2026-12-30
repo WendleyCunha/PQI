@@ -466,6 +466,8 @@ async function render() {
   const antes = S.rota && S.rota.v;
   lerRota(); desenharMenu(); topoAcoes("");
   if (antes === "organograma" && S.rota.v !== "organograma") recarregarBase().catch(() => {});   // pessoas mudaram lá dentro
+  // [v10.7] voltou de um processo (validou, ajustou o fluxograma…): a lista lê de novo para a Situação, passos e raias aparecerem na hora
+  if (antes === "processo" && S.rota.v !== "processo") { const rota = S.rota.v; recarregarBase().then(() => { if (S.rota.v === rota) render(); }).catch(() => {}); }
   const palco = $("#palco"); palco.classList.remove("frame"); palco.style.overflow = ""; palco.scrollTop = 0;
   if (!liberado(S.rota.v)) { migalha([[NOMES[S.rota.v]]]); palco.innerHTML = `<div class="pg"><div class="vazio"><b>Sem acesso</b>Peça liberação ao administrador em Segurança.</div></div>`; return; }
   try { await ({ painel: vPainel, organograma: vOrganograma, atividades: vAtividades, processos: vProcessos, processo: vProcesso, reunioes: vReunioes, validacoes: vValidacoes, melhorias: vMelhorias, conformidade: vConformidade, base: vBase, ajustes: vAjustes })[S.rota.v](palco); }
