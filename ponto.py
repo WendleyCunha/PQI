@@ -453,13 +453,25 @@ def pessoa(pid: str) -> dict:
                  "gestor": "", "escala": "", "horario": "", "email": ""}
     return {**base, "no_organograma": bool(o), "cpf": c.get("cpf") or "", "matricula": c.get("matricula") or "",
             "unidade_id": c.get("unidade_id") or "", "ativo": bool(c.get("ativo")),
-            "jornada": c.get("jornada") or jornada_do_horario(base.get("horario")),
+            "jornada": com_intervalo(c.get("jornada") or jornada_do_horario(base.get("horario"))),
             "jornada_sugerida": not c.get("jornada"),
             "app": bool(c.get("app")), "app_foto": bool(c.get("app_foto", True)),   # [v10.8] app de ponto do celular
             "email_login": (c.get("email_login") or base.get("email") or "").strip().lower(),   # [v10.9] login do PQI da pessoa
             "digitais": [{"dedo": x.get("dedo"), "qualidade": x.get("qualidade"), "em": x.get("em"), "por": x.get("por")}
                          for x in c.get("digitais") or []],
             "cadastrado": bool(c)}
+
+
+def com_intervalo(j: dict) -> dict:
+    """[v10.11] Jornada acima de 6 h sem intervalo cadastrado ganha o almoço padrão de 12:00 às 13:00
+    (vale para o previsto, o espelho e o "Ajustar para a jornada")."""
+    j = dict(j or {})
+    e, s_ = minutos(j.get("entrada")), minutos(j.get("saida"))
+    if e is not None and s_ is not None and not (j.get("saida_int") and j.get("retorno")):
+        dur = s_ - e if s_ > e else s_ + 1440 - e
+        if dur > 360 and e < 12 * 60 and s_ > 13 * 60:
+            j.update(saida_int="12:00", retorno="13:00")
+    return j
 
 
 def pessoas_todas() -> List[dict]:
