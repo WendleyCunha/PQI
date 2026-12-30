@@ -107,6 +107,38 @@ def main():
     x = c.post(f"/api/ponto/ferias/{fh['id']}/acao", json={"acao": "cancelar", "motivo": "voltou antes"}).json()
     ok(x["status"] == "cancelado", "RH cancela as férias (com motivo)")
     ok(not c.get(f"/api/ponto/espelho?pessoa=loja.p2&de={ini}&ate={ini}").json()["dias"][0]["ferias"], "cancelada: o dia volta ao normal")
+
+    print("Saldo, data limite, baixa de férias antigas, edição, pago")
+    P._fer = None
+    P._fs_todos  # noqa
+    for f in list(P.ferias_todas()):
+        f["status"] = "cancelado"
+    rs = c.get("/api/ponto/ferias/resumo").json()["pessoas"]
+    br = next(x for x in rs if x["pid"] == "loja.p2")
+    ok(br["saldo"] == 60 and br["sair_ate"] and br["periodos_abertos"] == 2, f"resumo: 60 dias em 2 períodos, sair até {br['sair_ate']}")
+    ok(br["nivel"] in ("bad", "warn", "ok") and br["limite"], "resumo traz alerta e data limite")
+    r = c.post("/api/ponto/ferias/baixa", json={"pessoa": "loja.p2", "periodo": 1, "dias": 31})
+    ok(r.status_code == 400, "baixa maior que o saldo: recusa")
+    bx = c.post("/api/ponto/ferias/baixa", json={"pessoa": "loja.p2", "periodo": 1, "dias": 20, "abono": 10, "pago": True}).json()
+    ok(bx["origem"] == "historico" and bx["pago"] and not bx["inicio"], "baixa de férias antigas sem datas (já pagas)")
+    br = next(x for x in c.get("/api/ponto/ferias/resumo").json()["pessoas"] if x["pid"] == "loja.p2")
+    ok(br["saldo"] == 30 and br["periodos_abertos"] == 1, "saldo abate 20 dias + 10 vendidos")
+    e = c.put(f"/api/ponto/ferias/{bx['id']}", json={"dias": 15, "abono": 0, "pago": False, "sem_regras": True, "motivo": "conferido com o contador"}).json()
+    ok(e["dias"] == 15 and not e["pago"] and "editou" in e["historico"][-1]["acao"], "edita (sem conferir regras) e registra no histórico")
+    ok(c.put(f"/api/ponto/ferias/{bx['id']}", json={"pago": True}).json()["pago"], "marca como paga")
+
+    print("Venda de dias (abono) e adiantamento do 13º")
+    s2 = prox(0, (date.fromisoformat(hoje) + timedelta(days=40)).isoformat())
+    r = c.post("/api/ponto/ferias", json={"pessoa": "loja.p2", "inicio": s2, "dias": 15, "abono": 11})
+    ok(r.status_code == 400 and "1/3" in r.json()["detail"], "vender mais de 10 dias: recusa")
+    r = c.post("/api/ponto/ferias", json={"pessoa": "loja.p2", "inicio": s2, "dias": 20, "abono": 10})
+    ok(r.status_code == 400 and "saldo" in r.json()["detail"], "descanso + venda acima do saldo: recusa")
+    v = c.post("/api/ponto/ferias", json={"pessoa": "loja.p2", "inicio": s2, "dias": 5, "abono": 10, "adiantar_13": True}).json()
+    ok(v.get("abono") == 10 and v.get("adiantar_13") and v.get("periodo") == 1, "15 de saldo = 5 de descanso + 10 vendidos, com 13º adiantado " + str(v.get("detail", "")))
+    ok(any("13º" in a for a in v["avisos"]) == (hoje[5:7] != "01"), "13º fora de janeiro: avisa que a empresa decide")
+    s3 = prox(0, v["fim"])
+    r = c.post("/api/ponto/ferias", json={"pessoa": "loja.p2", "inicio": s3, "dias": 15, "adiantar_13": True})
+    ok(r.status_code == 400 and "13º" in r.json()["detail"] or s3[:4] != s2[:4], "13º só uma vez por ano")
     T.ORG[0]["dados"]["pessoas"][1].pop("admissao", None)
     print(f"\n{OK} verificações ok.")
 
