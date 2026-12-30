@@ -139,7 +139,8 @@ ROTAS_PUBLICAS = {"/", "/healthz", "/_stcore/health", "/favicon.ico", "/ping",  
 ROTAS_PUBLICAS_PREFIXO = ("/api/auth/esqueci/",                      # [v4.2] consulta/conclusão do pedido
                           "/api/motorista/",                         # [v5.2] app do motorista: o login é a PLACA (motorista.py)
                           "/entrega/", "/api/entrega/",              # [v6.6] link de acompanhamento do cliente (o código do link é a chave)
-                          "/api/transportadora/")                    # [v8.6] portal da transportadora: login próprio (ocorrencias.py)
+                          "/api/transportadora/",                    # [v8.6] portal da transportadora: login próprio (ocorrencias.py)
+                          "/api/ponto-app/")                         # [v10.8] app de ponto do celular: token próprio (ponto_app.py)
 # [v5.2] App do motorista (instalável no Android). Não dá acesso a nada do PQI: tem cookie próprio.
 ROTAS_PUBLICAS |= {"/motorista", "/motorista/", "/motorista/sw.js", "/motorista/manifest.webmanifest",
                    "/motorista/icone-192.png", "/motorista/icone-512.png"}
@@ -730,6 +731,13 @@ def auth_esqueci_situacao(codigo: str):
 
 @app.post("/api/auth/esqueci/{codigo}/senha")
 def auth_esqueci_concluir(codigo: str, payload: EsqueciSenha, request: Request, response: Response):
+    u2 = _esqueci_concluir_nucleo(codigo, payload.senha)
+    _abrir_sessao(request, response, u2, payload.lembrar)
+    return _sessao_publica(u2)
+
+
+def _esqueci_concluir_nucleo(codigo: str, senha: str) -> dict:
+    """[v10.8] Grava a senha nova de um pedido liberado (usado pela tela de login e pelo app de ponto)."""
     p = dbs.pedido_ler(seg.resumo(codigo))
     p = _situacao_pedido(p) if p else None
     if not p or p.get("status") != "liberado":
@@ -739,12 +747,12 @@ def auth_esqueci_concluir(codigo: str, payload: EsqueciSenha, request: Request, 
     if not u or not u.get("ativo", True):
         raise HTTPException(status_code=400, detail="Esta conta está desativada. Fale com o administrador.")
     _cfg()
-    erro = seg.senha_aceitavel(payload.senha)
+    erro = seg.senha_aceitavel(senha)
     if erro:
         raise HTTPException(status_code=400, detail=erro)
     nova_versao = int(u.get("versao_sessao", 1)) + 1   # derruba todas as sessões antigas
     agora = datetime.now().isoformat()
-    db.usuario_atualizar(email, {"senha_hash": seg.gerar_hash(payload.senha), "versao_sessao": nova_versao,
+    db.usuario_atualizar(email, {"senha_hash": seg.gerar_hash(senha), "versao_sessao": nova_versao,
                                  "trocar_senha": False, "senha_trocada_em": agora, "ultimo_login": agora})
     _esquecer_cache(email)
     dbs.pedido_atualizar(p["id"], {"status": "concluido", "concluido_em": agora})
@@ -759,9 +767,7 @@ def auth_esqueci_concluir(codigo: str, payload: EsqueciSenha, request: Request, 
                           "descricao": f"Criou senha nova pelo “Esqueci minha senha” (liberado por {p.get('liberado_por_nome') or p.get('liberado_por') or '?'})"})
     except Exception:
         pass
-    u2 = {**u, "versao_sessao": nova_versao, "trocar_senha": False}
-    _abrir_sessao(request, response, u2, payload.lembrar)
-    return _sessao_publica(u2)
+    return {**u, "versao_sessao": nova_versao, "trocar_senha": False}
 
 
 # ──────────────────────────────────────────────────────────────────────────
@@ -3752,6 +3758,45 @@ cnf.ligar(app, procs=flx._procs, proc=flx._proc, eu=flx._eu, admin=flx._admin, q
 # [v5.1] PONTO — rotas em ponto.py (mesmo login e permissão por aba)
 import ponto as pto
 pto.ligar(app, usuario_atual=usuario_atual, exigir_aba=_exigir_aba, nivel_aba=_nivel_aba)
+
+
+# [v10.8] APP DE PONTO DO CELULAR — rotas em ponto_app.py. Entra uma vez com o login do PQI (mesmas travas
+# de senha errada → Liberações) e o celular fica com um token próprio; sem cookie, sem sessão do Painel.
+def _login_app_ponto(email: str, senha: str, request: Request) -> dict:
+    """Mesma conferência do /api/auth/login (bloqueio por tentativas, registro em Liberações),
+    sem abrir sessão do Painel. O administrador de fábrica não entra no app."""
+    email = (email or "").strip().lower()
+    chave_email, chave_ip = f"email:{email}", f"ip:{_ip(request)}"
+    for chave in (chave_email, chave_ip):
+        ate = seg.bloqueado_ate(chave)
+        if ate:
+            minutos = max(1, round((ate - time.time()) / 60))
+            raise HTTPException(status_code=429, detail=f"Muitas tentativas erradas. Tente de novo em {minutos} min.")
+    _cfg()
+    u = db.usuario_ler(email) if _EMAIL_VALIDO.match(email) and email != FAB_EMAIL else None
+    senha_ok = seg.conferir_senha(senha or "", (u or {}).get("senha_hash"))
+    if not u or not senha_ok or not u.get("ativo", True):
+        bloqueou = seg.registrar_falha(chave_email, "email")
+        seg.registrar_falha(chave_ip, "ip")
+        if bloqueou and u:
+            _esquecer_avisos()
+            try:
+                db.log_permissao({"por": email, "por_nome": u.get("nome") or email, "tipo": "senha", "alvo": email,
+                                  "descricao": f"Conta bloqueada por {seg.LIMITES['email'][0]} senhas erradas seguidas no app de ponto (IP {_ip(request)})"})
+            except Exception:
+                pass
+        raise HTTPException(status_code=401, detail="E-mail ou senha incorretos.")
+    seg.limpar_falhas(chave_email)
+    db.usuario_atualizar(email, {"ultimo_login": datetime.now().isoformat()})
+    _esquecer_cache(email)
+    return u
+
+
+import ponto_app as pta
+pta.ligar(app, login=_login_app_ponto,
+          esqueci=lambda email, request: auth_esqueci(EsqueciEntrada(email=email), request),
+          esqueci_situacao=auth_esqueci_situacao,
+          esqueci_concluir=lambda codigo, senha, request: _esqueci_concluir_nucleo(codigo, senha))
 
 
 for _rota, _arquivo in PAGINAS.items():

@@ -73,6 +73,21 @@ python testes_ponto.py
 
 56 verificações: apuração, terminal pelo login e unidade automática, NSR em paralelo, hash, assinatura, replay, ajuste, permissões por aba.
 
+## App de ponto do celular (v10.8)
+
+O app **Ponto** (https://wendleycunha.github.io/PratoDieta/Ponto_app/) fala com o PQI pela rota `/api/ponto-app/` (`ponto_app.py`).
+
+- **Entrar uma vez**: e-mail e senha do PQI (mesmas travas; errar a senha bloqueia e o pedido aparece em Liberações). O celular recebe uma chave própria; o PQI guarda só o hash dela. A senha nunca fica no celular.
+- **Esqueci minha senha** no app gera o mesmo pedido do PQI (Pedidos de acesso). Quando liberado, a pessoa cria a senha nova no próprio app.
+- **Quem pode usar**: pessoa no Organograma com o mesmo e-mail do login, **ativa no Ponto** e com **App liberado** (Cadastros › Colaborador › App de ponto).
+- **Digital do celular**: o leitor do próprio aparelho (passkey/WebAuthn). O PQI guarda só a chave pública; cada batida é assinada pelo celular e conferida aqui. Vira batida de verdade (`pto_marc`, NSR, selo), método `digital_app`, hora do servidor.
+- **GPS obrigatório**: só aceita dentro do raio de uma **unidade com latitude/longitude** (Cadastros › Unidades; raio padrão 200 m). A batida guarda lat/lng, precisão e distância. O GPS do celular pode ser falsificado — risco aceito.
+- **Foto do comprovante** (liga/desliga por pessoa): a marcação vai como **inclusão** no espelho, com a foto (📷 abre a imagem). Hora é a do comprovante, não do servidor — por isso é ajuste, não batida.
+- **Celular perdido ou trocado**: Cadastros › Colaborador › Bloquear. Trocar a senha **não** desconecta o celular.
+- A digital do celular confirma com a biometria **ou o PIN/padrão** do aparelho (é o celular que decide; não dá para exigir só o dedo).
+- Variável opcional: `PONTO_APP_ORIGENS` (padrão `https://wendleycunha.github.io`) — único endereço com CORS liberado, só para `/api/ponto-app/`.
+- Coleções novas: `pto_app_disp` (celulares) e `pto_app_foto` (fotos). Teste: `python testes_ponto_app.py`.
+
 ## Ainda não feito (próximas fases da especificação)
 
 - Driver do **leitor real** (depende do modelo escolhido) — ver `kingponto-agente/leitores/MODELO_DRIVER.md`.
